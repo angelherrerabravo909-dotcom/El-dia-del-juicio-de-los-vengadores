@@ -1,0 +1,6 @@
+{
+  "name": "Incursión: Araña",
+  "description": "Juego de acción 3D optimizado en un mundo desolado durante una incursión planetaria, protagonizado por un héroe arácnido clásico con balanceo de telarañas y combate.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

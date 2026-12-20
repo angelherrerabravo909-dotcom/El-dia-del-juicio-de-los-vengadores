@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Incursión Araña</string>
+    <string name="title_main">INCURSIÓN: ARAÑA</string>
+    <string name="mission_name">SOLO QUISE SALVAR LOS DOS PLANETAS</string>
+    <string name="subtitle_main">DOOMSDAY • PRUEBA 3D</string>
+    <string name="btn_play">JUGAR MISIÓN</string>
+    <string name="btn_free_roam">MODO LIBRE</string>
+    <string name="btn_skip_intro">SALTAR INTRO</string>
+    <string name="btn_resume">CONTINUAR</string>
+    <string name="btn_restart">REINTENTAR</string>
+    <string name="btn_menu">MENÚ</string>
+    <string name="btn_quality">CALIDAD</string>
+    <string name="label_health">SALUD</string>
+    <string name="label_incursion">INCURSIÓN</string>
+    <string name="label_score">PUNTOS</string>
+    <string name="label_phase">FASE</string>
+    <string name="label_time">TIEMPO</string>
+    <string name="label_combo">COMBO</string>
+    <string name="boss_wolverine">WOLVERINE</string>
+    <string name="boss_deadpool">DEADPOOL</string>
+    <string name="boss_magneto">MAGNETO</string>
+    <string name="objective_bomb">BOMBA HEXAGONAL</string>
+    <string name="action_swing">BALAN</string>
+    <string name="action_jump">SALTO</string>
+    <string name="action_web">RED</string>
+    <string name="action_punch">GOLPE</string>
+    <string name="action_zip">IMPUL</string>
+    <string name="quality_low">BAJO</string>
+    <string name="quality_med">MEDIO</string>
+    <string name="quality_high">ALTO</string>
+    <string name="paused_title">PAUSA</string>
+    <string name="victory_title">MISIÓN SUPERADA</string>
+    <string name="victory_subtitle">El sensor de la bomba detectó a Spider-Man… no logró desactivarla antes del corte.</string>
+    <string name="defeat_title">DERROTA</string>
+    <string name="defeat_subtitle">La incursión y tus rivales fueron demasiado fuertes.</string>
+    <string name="sensor_cut_text">SENSOR ACTIVADO</string>
+    <string name="desc_pause">Pausar juego</string>
+    <string name="desc_audio">Activar o silenciar sonido</string>
+    <string name="desc_planet_view">Mirar al planeta en incursión</string>
+    <string name="desc_joystick">Palanca de movimiento</string>
+    <string name="desc_swing">Mantener para balancearse con telaraña</string>
+    <string name="desc_jump">Saltar</string>
+    <string name="desc_web">Disparar telaraña</string>
+    <string name="desc_punch">Dar golpe cuerpo a cuerpo</string>
+    <string name="desc_zip">Impulso rápido con telaraña</string>
+</resources>
