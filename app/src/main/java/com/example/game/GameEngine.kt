@@ -46,6 +46,14 @@ class GameEngine(private val audio: GameAudio) {
     @Volatile var quality: QualityPreset = QualityPreset.MEDIUM
 
     val isPlayerDeadpool: Boolean get() = selectedCharacter == PlayableCharacter.DEADPOOL
+    @Volatile var travelPickerMode: Int = 0 // 0=Baxter/Latveria, 1=X-Mansion/Sentinel Zone
+    @Volatile var customGlbProfiles: List<CustomGlbProfile> = emptyList()
+        private set
+    @Volatile var activeGlbId: String? = null
+    @Volatile var pendingGlbLoadPath: String? = null
+    @Volatile var customPowers: List<CustomPower> = listOf(CustomPower.SUPER_JUMP, CustomPower.FLIGHT, CustomPower.SUPER_PUNCH)
+    @Volatile var customSizeMode: Int = 0 // -1=tiny (~1cm), 0=normal, +1=giant (+3m)
+    @Volatile var customScaleCurrent: Float = 1.0f
     private var transitionState = 0 // 0=none, 1=fadeOut, 2=hold, 3=fadeIn
     private var transitionHoldTimer = 0f
     private var transitionTargetZone: GameZone = GameZone.EARTH_1127_CITY
@@ -56,17 +64,54 @@ class GameEngine(private val audio: GameAudio) {
     private var rocketLaunchTimer: Float = 0f
     private var spaceOriginWorld: WorldId = WorldId.EARTH_1127
     private var doorCooldown = 0f
-    private var promptTargetAction: Int = 0 // 0=none, 1=boardGarageCar, 2=toPenthouse, 3=toGarage, 4=toExterior, 5=toDoomInterior, 6=toLatveria, 7=launchRocket, 8=boardOutsideFantasticar
+    @Volatile var vehicleSelectorOpen: Boolean = false
+    @Volatile var selectedVehicleKind: VehicleKind = VehicleKind.CLASSIC_CAR
+    @Volatile var selectedVehicleSkin: Int = 0
+    @Volatile var isDrivingVehicle: Boolean = false
+    @Volatile var drivingVehicleKind: VehicleKind = VehicleKind.CLASSIC_CAR
+    @Volatile var drivingVehicleSkin: Int = 0
+    @Volatile var drivingSpeed: Float = 0f
+    @Volatile var drivingSteerTilt: Float = 0f
+    @Volatile var wheelSpinDeg: Float = 0f
+    @Volatile var parkedVehicle: TrafficCar? = null
+    @Volatile var parkedVehicleZone: GameZone? = null
+    private var activeDrivenTrafficCar: TrafficCar? = null
+    private var nearbyVehicleToMount: TrafficCar? = null
+    private var promptTargetAction: Int = 0 // 0=none, 1=boardGarageCar, 2=toPenthouse, 3=toGarage, 4=toExterior, 5=toDoomInterior, 6=toLatveria, 7=launchRocket, 8=boardOutsideFantasticar, 9=toAvengersInt, 10=toEarth616, 11=toXMansionInt, 12=toXMansionExt, 13=toSentinelZone, 14=mountVehicle
 
     val trafficCars: ArrayList<TrafficCar> = ArrayList<TrafficCar>(Earth828Layout.baseTraffic.size).apply {
-        for (c in Earth828Layout.baseTraffic) {
-            add(TrafficCar(c.x, c.y, c.z, c.axisX, c.dir, c.speed, c.limit, c.flying, c.r, c.g, c.b, c.width, c.height, c.length, c.bobPhase))
+        for ((idx, c) in Earth828Layout.baseTraffic.withIndex()) {
+            val isBike = !c.flying && (idx % 3 == 1)
+            add(
+                TrafficCar(
+                    c.x, c.y, c.z, c.axisX, c.dir, c.speed, c.limit, c.flying,
+                    c.r, c.g, c.b,
+                    width = if (isBike) 1.35f else c.width,
+                    height = if (isBike) 1.55f else c.height,
+                    length = if (isBike) 3.45f else c.length,
+                    bobPhase = c.bobPhase,
+                    vehicleKind = if (isBike) VehicleKind.TURBO_BIKE else VehicleKind.CLASSIC_CAR,
+                    skinIndex = idx % 4
+                )
+            )
         }
     }
 
     val trafficCars616: ArrayList<TrafficCar> = ArrayList<TrafficCar>(Earth616Layout.baseTraffic.size).apply {
-        for (c in Earth616Layout.baseTraffic) {
-            add(TrafficCar(c.x, c.y, c.z, c.axisX, c.dir, c.speed, c.limit, c.flying, c.r, c.g, c.b, c.width, c.height, c.length, c.bobPhase))
+        for ((idx, c) in Earth616Layout.baseTraffic.withIndex()) {
+            val isBike = !c.flying && (idx % 3 == 1)
+            add(
+                TrafficCar(
+                    c.x, c.y, c.z, c.axisX, c.dir, c.speed, c.limit, c.flying,
+                    c.r, c.g, c.b,
+                    width = if (isBike) 1.35f else c.width,
+                    height = if (isBike) 1.55f else c.height,
+                    length = if (isBike) 3.45f else c.length,
+                    bobPhase = c.bobPhase,
+                    vehicleKind = if (isBike) VehicleKind.TURBO_BIKE else VehicleKind.CLASSIC_CAR,
+                    skinIndex = idx % 4
+                )
+            )
         }
     }
 
@@ -125,6 +170,8 @@ class GameEngine(private val audio: GameAudio) {
     val lightningStrikes = ArrayList<LightningStrike>(12)
     val forceDome = ForceDome()
     val shieldBoomerang = ShieldBoomerang()
+    val tsunamiWave = TsunamiWave()
+    private var tsunamiSprayAccum = 0f
     private var voidTrailAccum = 0f
     private var timeSinceHurt = 99f
     private var regenAccum = 0f
@@ -316,6 +363,7 @@ class GameEngine(private val audio: GameAudio) {
         activeZone = when (world) {
             WorldId.EARTH_828 -> GameZone.EARTH_828_CITY
             WorldId.EARTH_616 -> GameZone.EARTH_616_CITY
+            WorldId.EARTH_10005 -> GameZone.EARTH_10005_MANSION
             else -> GameZone.EARTH_1127_CITY
         }
         inBaxterInterior = false
@@ -329,6 +377,7 @@ class GameEngine(private val audio: GameAudio) {
         travelPickerOpen = false
         selectedCharacter = when (world) {
             WorldId.EARTH_828 -> PlayableCharacter.DEADPOOL
+            WorldId.EARTH_10005 -> PlayableCharacter.WOLVERINE
             else -> PlayableCharacter.SPIDER_MAN
         }
         selectedSkinIndex = 0
@@ -336,7 +385,8 @@ class GameEngine(private val audio: GameAudio) {
         when (world) {
             WorldId.EARTH_1127 -> showBanner("TIERRA-1127 — SUBE AL COHETE O AL CIELO PARA IR AL ESPACIO", 3.8f)
             WorldId.EARTH_828 -> showBanner("TIERRA-828 — TORRE BAXTER, FANTASTICAR Y COHETE DISPONIBLES", 4.2f)
-            WorldId.EARTH_616 -> showBanner("TIERRA-616 — TORRE NEW AVENGERS • MANHATTAN", 4.0f)
+            WorldId.EARTH_616 -> showBanner("TIERRA-616 — TORRE NEW AVENGERS • ENTRA POR LA PUERTA PRINCIPAL", 4.2f)
+            WorldId.EARTH_10005 -> showBanner("TIERRA-10005 — MANSIÓN X • VE AL BORDE PARA LA ZONA DE LOS CENTINELAS", 4.5f)
             else -> Unit
         }
     }
@@ -353,6 +403,15 @@ class GameEngine(private val audio: GameAudio) {
         isPilotingRocket = false
         rocketLaunching = false
         characterSelectorOpen = false
+        vehicleSelectorOpen = false
+        isDrivingVehicle = false
+        drivingSpeed = 0f
+        drivingSteerTilt = 0f
+        parkedVehicle = null
+        parkedVehicleZone = null
+        activeDrivenTrafficCar?.isPlayerParked = false
+        activeDrivenTrafficCar = null
+        nearbyVehicleToMount = null
         travelPickerOpen = false
         doomIntroActive = false
         selectedCharacter = PlayableCharacter.SPIDER_MAN
@@ -365,12 +424,171 @@ class GameEngine(private val audio: GameAudio) {
     // --- IN-GAME CHARACTER SELECTOR ---
     fun openCharacterSelector() {
         if (phase != GamePhase.PLAYING && phase != GamePhase.FREE_ROAM) return
+        vehicleSelectorOpen = false
         characterSelectorOpen = true
         emitHud()
     }
 
     fun closeCharacterSelector() {
         characterSelectorOpen = false
+        emitHud()
+    }
+
+    // --- IN-GAME VEHICLE SELECTOR & DRIVING ---
+    fun openVehicleSelector() {
+        if (phase != GamePhase.PLAYING && phase != GamePhase.FREE_ROAM) return
+        characterSelectorOpen = false
+        vehicleSelectorOpen = true
+        emitHud()
+    }
+
+    fun closeVehicleSelector() {
+        vehicleSelectorOpen = false
+        emitHud()
+    }
+
+    fun selectAndSpawnVehicle(kind: VehicleKind, skinIndex: Int, mountNow: Boolean) {
+        val clampedSkin = skinIndex.coerceIn(0, kind.skinLabels.lastIndex)
+        selectedVehicleKind = kind
+        selectedVehicleSkin = clampedSkin
+        vehicleSelectorOpen = false
+
+        if (phase != GamePhase.FREE_ROAM || activeZone == GameZone.SPACE) {
+            showBanner("${kind.displayName.uppercase()} SELECCIONADO", 2.0f)
+            emitHud()
+            return
+        }
+        val spawnDist = if (mountNow) 0f else 4.6f
+        val sx = playerX + Math3D.sinD(camYaw) * spawnDist
+        val sz = playerZ + Math3D.cosD(camYaw) * spawnDist
+        val baseY = if (activeZone == GameZone.LATVERIA_CITY) LatveriaLayout.getExteriorFloorY(sx, sz) else 0f
+        val colHex = kind.skinColors[clampedSkin]
+        val cr = ((colHex shr 16) and 0xFF) / 255f
+        val cg = ((colHex shr 8) and 0xFF) / 255f
+        val cb = (colHex and 0xFF) / 255f
+
+        val created = TrafficCar(
+            x = sx,
+            y = baseY + 0.72f,
+            z = sz,
+            axisX = false,
+            dir = 1f,
+            speed = 0f,
+            limit = 160f,
+            flying = false,
+            r = cr, g = cg, b = cb,
+            width = if (kind == VehicleKind.TURBO_BIKE) 1.35f else 2.4f,
+            height = if (kind == VehicleKind.TURBO_BIKE) 1.55f else 1.45f,
+            length = if (kind == VehicleKind.TURBO_BIKE) 3.45f else 4.9f,
+            vehicleKind = kind,
+            skinIndex = clampedSkin,
+            yawOverrideDeg = camYaw,
+            isPlayerParked = true
+        )
+        parkedVehicle = created
+        parkedVehicleZone = activeZone
+        activeDrivenTrafficCar = null
+
+        if (mountNow) {
+            isFlyingFantasticar = false
+            isSwinging = false; swingHeld = false; prevSwingHeld = false
+            isDrivingVehicle = true
+            drivingVehicleKind = kind
+            drivingVehicleSkin = clampedSkin
+            drivingSpeed = 0f
+            playerX = sx; playerY = baseY; playerZ = sz
+            playerYaw = camYaw
+            velX = 0f; velY = 0f; velZ = 0f
+            doorPrompt = null; promptActionAvailable = false; doorCooldown = 0.6f
+            audio.playZip()
+            spawnBurst(sx, baseY + 1.0f, sz, cr, cg, cb, 14, 6f)
+            showBanner("${kind.displayName.uppercase()} • ${kind.skinLabels[clampedSkin].uppercase()}", 2.2f)
+        } else {
+            spawnBurst(sx, baseY + 1.0f, sz, cr, cg, cb, 12, 5f)
+            showBanner("${kind.displayName.uppercase()} LISTO", 2.0f)
+        }
+        emitHud()
+    }
+
+    fun exitVehicle() {
+        if (!isDrivingVehicle) return
+        val baseY = if (activeZone == GameZone.LATVERIA_CITY) LatveriaLayout.getExteriorFloorY(playerX, playerZ) else playerY.coerceAtLeast(0f)
+        val colHex = drivingVehicleKind.skinColors[drivingVehicleSkin.coerceIn(0, drivingVehicleKind.skinColors.lastIndex)]
+        val cr = ((colHex shr 16) and 0xFF) / 255f
+        val cg = ((colHex shr 8) and 0xFF) / 255f
+        val cb = (colHex and 0xFF) / 255f
+        val saved = activeDrivenTrafficCar ?: TrafficCar(
+            x = playerX, y = baseY + 0.72f, z = playerZ,
+            axisX = false, dir = 1f, speed = 0f, limit = 160f, flying = false,
+            r = cr, g = cg, b = cb,
+            width = if (drivingVehicleKind == VehicleKind.TURBO_BIKE) 1.35f else 2.4f,
+            height = if (drivingVehicleKind == VehicleKind.TURBO_BIKE) 1.55f else 1.45f,
+            length = if (drivingVehicleKind == VehicleKind.TURBO_BIKE) 3.45f else 4.9f,
+            vehicleKind = drivingVehicleKind,
+            skinIndex = drivingVehicleSkin,
+            yawOverrideDeg = playerYaw,
+            isPlayerParked = true
+        )
+        saved.x = playerX
+        saved.y = baseY + 0.72f
+        saved.z = playerZ
+        saved.yawOverrideDeg = playerYaw
+        saved.isPlayerParked = true
+        parkedVehicle = saved
+        parkedVehicleZone = activeZone
+        activeDrivenTrafficCar = null
+        isDrivingVehicle = false
+        drivingSpeed = 0f
+        drivingSteerTilt = 0f
+
+        // Step off cleanly beside the left door
+        val sideX = -Math3D.cosD(playerYaw) * 2.9f
+        val sideZ = Math3D.sinD(playerYaw) * 2.9f
+        playerX += sideX
+        playerZ += sideZ
+        playerY = baseY + 0.1f
+        velX = 0f; velY = 0f; velZ = 0f
+        grounded = true
+        doorCooldown = 0.8f
+        showBanner("BAJASTE DEL VEHÍCULO", 1.6f)
+        emitHud()
+    }
+
+    private fun enterNearbyVehicle() {
+        val v = nearbyVehicleToMount ?: return
+        isFlyingFantasticar = false
+        isSwinging = false; swingHeld = false; prevSwingHeld = false
+        isDrivingVehicle = true
+        drivingVehicleKind = v.vehicleKind
+        drivingVehicleSkin = v.skinIndex.coerceIn(0, v.vehicleKind.skinLabels.lastIndex)
+        selectedVehicleKind = v.vehicleKind
+        selectedVehicleSkin = drivingVehicleSkin
+        drivingSpeed = 0f
+        drivingSteerTilt = 0f
+        val vYaw = v.yawOverrideDeg ?: when {
+            v.axisX && v.dir > 0f -> 90f
+            v.axisX -> -90f
+            v.dir > 0f -> 0f
+            else -> 180f
+        }
+        playerX = v.x
+        playerZ = v.z
+        playerY = (v.y - 0.72f).coerceAtLeast(0f)
+        playerYaw = vYaw
+        velX = 0f; velY = 0f; velZ = 0f
+        v.isPlayerParked = true
+        v.yawOverrideDeg = vYaw
+        if (v === parkedVehicle) {
+            activeDrivenTrafficCar = v
+        } else {
+            parkedVehicle = v
+            parkedVehicleZone = activeZone
+            activeDrivenTrafficCar = v
+        }
+        doorPrompt = null; promptActionAvailable = false; doorCooldown = 0.6f
+        audio.playZip()
+        spawnBurst(playerX, playerY + 1.0f, playerZ, v.r, v.g, v.b, 12, 5f)
+        showBanner("CONDUCIENDO ${v.vehicleKind.displayName.uppercase()}", 2.0f)
         emitHud()
     }
 
@@ -389,17 +607,90 @@ class GameEngine(private val audio: GameAudio) {
         selectedSkinIndex = skinIndex.coerceIn(0, (character.skinLabels.size - 1).coerceAtLeast(0))
         isVoidForm = (character == PlayableCharacter.SENTRY && selectedSkinIndex == 1)
         isOdinPower = (character == PlayableCharacter.THOR && selectedSkinIndex == 1)
+        if (character != PlayableCharacter.CUSTOM_GLB) {
+            customSizeMode = 0
+            customScaleCurrent = 1.0f
+        }
         characterSelectorOpen = false
         showBanner("${character.displayName.uppercase()} • ${character.skinLabels[selectedSkinIndex].uppercase()}", 2.2f)
         emitHud()
     }
 
+    // --- CUSTOM GLB HERO PROFILES & CONFIGURABLE POWERS ---
+    fun setCustomGlbProfiles(list: List<CustomGlbProfile>) {
+        customGlbProfiles = list
+        if (activeGlbId != null && list.none { it.id == activeGlbId }) {
+            activeGlbId = list.firstOrNull()?.id
+        }
+        emitHud()
+    }
+
+    fun selectCustomGlb(profile: CustomGlbProfile, updatedList: List<CustomGlbProfile>? = null) {
+        if (updatedList != null) customGlbProfiles = updatedList
+        activeGlbId = profile.id
+        pendingGlbLoadPath = profile.filePath
+        customPowers = profile.powers.take(3)
+        customSizeMode = 0
+        customScaleCurrent = 1.0f
+        releaseGrabbedCar()
+        isFlameOn = false
+        isInvisible = false
+        forceShieldTimer = 0f
+        specialCooldown = 0f
+        isSwinging = false
+        swingHeld = false
+        prevSwingHeld = false
+        previewAnchorValid = false
+        shieldBoomerang.active = false
+        selectedCharacter = PlayableCharacter.CUSTOM_GLB
+        selectedSkinIndex = 0
+        characterSelectorOpen = false
+        showBanner("${profile.name.uppercase()} • GLB LISTO", 2.6f)
+        emitHud()
+    }
+
+    fun updateCustomGlbPowersLocal(profileId: String, powers: List<CustomPower>, list: List<CustomGlbProfile>) {
+        customGlbProfiles = list
+        if (activeGlbId == profileId) {
+            customPowers = powers.take(3)
+        }
+        emitHud()
+    }
+
+    fun cycleCustomSizeMode() {
+        customSizeMode = when (customSizeMode) {
+            0 -> -1 // Shrink to ~1cm tiny!
+            -1 -> 1 // Grow to +3m giant!
+            else -> 0 // Normal height
+        }
+        val msg = when (customSizeMode) {
+            -1 -> "ENCORGER • 1 CM"
+            1 -> "CRECER • +3 METROS"
+            else -> "TAMAÑO NORMAL"
+        }
+        spawnBurst(playerX, playerY + 0.6f, playerZ, 0.92f, 0.32f, 1.0f, 14, 7f)
+        audio.playZip()
+        showBanner(msg, 1.8f)
+        emitHud()
+    }
+
+    private fun hasCustomPower(p: CustomPower): Boolean =
+        selectedCharacter == PlayableCharacter.CUSTOM_GLB && customPowers.contains(p)
+
+    private fun canPlayerSwingNow(): Boolean =
+        (selectedCharacter == PlayableCharacter.SPIDER_MAN || hasCustomPower(CustomPower.WEB_SWING)) &&
+            !inBaxterInterior &&
+            activeZone != GameZone.BAXTER_GARAGE &&
+            activeZone != GameZone.DOOM_CASTLE_INTERIOR &&
+            activeZone != GameZone.AVENGERS_INTERIOR &&
+            activeZone != GameZone.X_MANSION_INTERIOR
+
     // --- FREE ROAM WORLD-EDGE TRAVEL PICKER ---
     fun closeTravelPicker() {
         travelPickerOpen = false
         // Nudge slightly inward so the picker doesn't instantly re-open
-        playerX = playerX.coerceIn(-106f, 106f)
-        playerZ = playerZ.coerceIn(-106f, 106f)
+        playerX = playerX.coerceIn(-104f, 104f)
+        playerZ = playerZ.coerceIn(-104f, 104f)
         emitHud()
     }
 
@@ -410,6 +701,10 @@ class GameEngine(private val audio: GameAudio) {
             GameZone.EARTH_828_CITY -> "TORRE BAXTER • TIERRA-828"
             GameZone.LATVERIA_CITY -> "LATVERIA • CASTILLO DE DR. DOOM"
             GameZone.BAXTER_GARAGE -> "TORRE BAXTER • GARAJE"
+            GameZone.EARTH_10005_MANSION -> "MANSIÓN X • TIERRA-10005"
+            GameZone.SENTINEL_ZONE -> "ZONA DE LOS CENTINELAS"
+            GameZone.AVENGERS_INTERIOR -> "TORRE NEW AVENGERS • INTERIOR"
+            GameZone.X_MANSION_INTERIOR -> "MANSIÓN X • INTERIOR DESTRUIDO"
             else -> null
         }
         startZoneTransition(target, fly = fly, banner = banner)
@@ -417,7 +712,7 @@ class GameEngine(private val audio: GameAudio) {
 
     /** Triggered when player taps the contextual prompt button (or auto-enters doorway) */
     fun interactWithPrompt() {
-        if (transitionState != 0 || travelPickerOpen || characterSelectorOpen) return
+        if (transitionState != 0 || travelPickerOpen || characterSelectorOpen || vehicleSelectorOpen) return
         when (promptTargetAction) {
             1 -> startZoneTransition(GameZone.EARTH_828_CITY, fly = true, banner = "DIRÍGETE A LATVERIA")
             2 -> startZoneTransition(GameZone.BAXTER_PENTHOUSE, fly = false, banner = "TORRE BAXTER • SALÓN PRINCIPAL")
@@ -437,6 +732,12 @@ class GameEngine(private val audio: GameAudio) {
             6 -> startZoneTransition(GameZone.LATVERIA_CITY, fly = false, banner = "LATVERIA")
             7 -> triggerRocketLaunch()
             8 -> boardOutsideFantasticar()
+            9 -> startZoneTransition(GameZone.AVENGERS_INTERIOR, fly = false, banner = "TORRE NEW AVENGERS • INTERIOR")
+            10 -> startZoneTransition(GameZone.EARTH_616_CITY, fly = false, banner = "TIERRA-616 • MANHATTAN")
+            11 -> startZoneTransition(GameZone.X_MANSION_INTERIOR, fly = false, banner = "MANSIÓN X • INTERIOR DESTRUIDO")
+            12 -> startZoneTransition(GameZone.EARTH_10005_MANSION, fly = false, banner = "MANSIÓN X • EXTERIOR")
+            13 -> startZoneTransition(GameZone.SENTINEL_ZONE, fly = false, banner = "ZONA DE LOS CENTINELAS")
+            14 -> enterNearbyVehicle()
         }
     }
 
@@ -577,7 +878,8 @@ class GameEngine(private val audio: GameAudio) {
     }
 
     private fun isFlyingHeroActive(): Boolean = !isFlyingFantasticar && !inBaxterInterior &&
-        activeZone != GameZone.BAXTER_GARAGE && activeZone != GameZone.DOOM_CASTLE_INTERIOR && (
+        activeZone != GameZone.BAXTER_GARAGE && activeZone != GameZone.DOOM_CASTLE_INTERIOR &&
+        activeZone != GameZone.AVENGERS_INTERIOR && activeZone != GameZone.X_MANSION_INTERIOR && (
         activeZone == GameZone.SPACE ||
             (selectedCharacter == PlayableCharacter.JOHNNY_STORM && isFlameOn) ||
             selectedCharacter == PlayableCharacter.MAGNETO ||
@@ -585,7 +887,8 @@ class GameEngine(private val audio: GameAudio) {
             selectedCharacter == PlayableCharacter.THOR ||
             selectedCharacter == PlayableCharacter.STEVE_ROGERS ||
             selectedCharacter == PlayableCharacter.SAM_WILSON ||
-            selectedCharacter == PlayableCharacter.PROFESSOR_X
+            selectedCharacter == PlayableCharacter.PROFESSOR_X ||
+            hasCustomPower(CustomPower.FLIGHT)
         )
 
     fun addCameraDrag(dxPx: Float, dyPx: Float) {
@@ -613,6 +916,13 @@ class GameEngine(private val audio: GameAudio) {
                 playerYaw = Earth616Layout.SPAWN_YAW
                 camYaw = Earth616Layout.SPAWN_YAW; camPitch = 10f
             }
+            WorldId.EARTH_10005 -> {
+                playerX = Earth10005Layout.SPAWN_X
+                playerY = 0f
+                playerZ = Earth10005Layout.SPAWN_Z
+                playerYaw = Earth10005Layout.SPAWN_YAW
+                camYaw = Earth10005Layout.SPAWN_YAW; camPitch = 10f
+            }
             else -> {
                 playerX = 0f
                 playerY = 0f
@@ -629,6 +939,15 @@ class GameEngine(private val audio: GameAudio) {
         isSwinging = false
         swingHeld = false
         prevSwingHeld = false
+        isDrivingVehicle = false
+        drivingSpeed = 0f
+        drivingSteerTilt = 0f
+        vehicleSelectorOpen = false
+        parkedVehicle = null
+        parkedVehicleZone = null
+        activeDrivenTrafficCar?.isPlayerParked = false
+        activeDrivenTrafficCar = null
+        nearbyVehicleToMount = null
         planetViewActive = false
         hitFlash = 0f; hurtInvuln = 0f; flipTimer = 0f; landingCrouch = 0f
         zipCooldown = 0f; zipVisualTimer = 0f; webCooldown = 0f
@@ -637,7 +956,7 @@ class GameEngine(private val audio: GameAudio) {
         isVoidForm = (selectedCharacter == PlayableCharacter.SENTRY && selectedSkinIndex == 1)
         isOdinPower = (selectedCharacter == PlayableCharacter.THOR && selectedSkinIndex == 1)
         voidTrailPatches.clear(); lightningStrikes.clear()
-        forceDome.active = false; shieldBoomerang.active = false
+        forceDome.active = false; shieldBoomerang.active = false; tsunamiWave.active = false
         voidTrailAccum = 0f
         isPilotingRocket = false; rocketLaunching = false; rocketLaunchTimer = 0f
         specialCooldown = 0f; timeSinceHurt = 99f; regenAccum = 0f; flameTrailAccum = 0f; regenActiveNow = false
@@ -719,8 +1038,8 @@ class GameEngine(private val audio: GameAudio) {
 
         if (phase == GamePhase.PAUSED || phase == GamePhase.INTRO_VIDEO || phase == GamePhase.BOMB_CUTSCENE) return
 
-        // Freeze gameplay physics cleanly while Character Selector or Free-Roam Travel Picker is open
-        if (characterSelectorOpen || travelPickerOpen) {
+        // Freeze gameplay physics cleanly while Character/Vehicle Selector or Travel Picker is open
+        if (characterSelectorOpen || vehicleSelectorOpen || travelPickerOpen) {
             updateParticles(dt)
             updateCamera(dt)
             updatePose(dt)
@@ -863,6 +1182,8 @@ class GameEngine(private val audio: GameAudio) {
                 stepSpaceFlight(dt)
             } else if (isFlyingFantasticar) {
                 stepFantasticarFlight(dt)
+            } else if (isDrivingVehicle) {
+                stepDrivingVehicle(dt)
             } else {
                 stepPlayerPhysics(dt)
             }
@@ -965,6 +1286,76 @@ class GameEngine(private val audio: GameAudio) {
                 isFlyingFantasticar = false
                 enterSpaceFromZone(withRocket = false)
             }
+        }
+    }
+
+    /** Crisp ground driving physics for Auto Clásico & Moto Turbo in Free Roam */
+    private fun stepDrivingVehicle(dt: Float) {
+        val mx = inputMoveX.coerceIn(-1f, 1f)
+        val my = inputMoveY.coerceIn(-1f, 1f)
+        val fwdX = Math3D.sinD(camYaw)
+        val fwdZ = Math3D.cosD(camYaw)
+        val rightX = -Math3D.cosD(camYaw)
+        val rightZ = Math3D.sinD(camYaw)
+        val moveX = fwdX * (-my) + rightX * mx
+        val moveZ = fwdZ * (-my) + rightZ * mx
+        val moveMag = sqrt(moveX * moveX + moveZ * moveZ).coerceAtMost(1f)
+
+        var boost = 1f
+        if (pendingZip || pendingPunch) {
+            pendingZip = false; pendingPunch = false
+            zipCooldown = 0.9f; zipVisualTimer = 0.6f; camShake = 0.14f
+            audio.playZip()
+            val ex = playerX - Math3D.sinD(playerYaw) * 2.2f
+            val ez = playerZ - Math3D.cosD(playerYaw) * 2.2f
+            spawnBurst(ex, playerY + 0.55f, ez, 1.0f, 0.58f, 0.16f, 10, 5.5f)
+        }
+        if (zipVisualTimer > 0f) boost = 1.65f
+        if (pendingJump) { pendingJump = false }
+
+        val maxSpeed = (if (drivingVehicleKind == VehicleKind.TURBO_BIKE) 34f else 28f) * boost
+        val targetSpeed = maxSpeed * moveMag
+        drivingSpeed = Math3D.damp(drivingSpeed, targetSpeed, if (moveMag > 0.08f) 4.8f else 6.0f, dt)
+
+        if (moveMag > 0.08f) {
+            val targetYaw = Math3D.yawFromDir(moveX, moveZ)
+            val diff = Math3D.normalizeAngleDeg(targetYaw - playerYaw)
+            playerYaw = Math3D.lerpAngleDeg(playerYaw, targetYaw, dt * (if (drivingVehicleKind == VehicleKind.TURBO_BIKE) 8.5f else 6.2f))
+            drivingSteerTilt = Math3D.damp(drivingSteerTilt, (diff / 35f).coerceIn(-1f, 1f), 7f, dt)
+        } else {
+            drivingSteerTilt = Math3D.damp(drivingSteerTilt, 0f, 8f, dt)
+        }
+
+        val dirX = Math3D.sinD(playerYaw)
+        val dirZ = Math3D.cosD(playerYaw)
+        velX = dirX * drivingSpeed
+        velZ = dirZ * drivingSpeed
+        playerX += velX * dt
+        playerZ += velZ * dt
+        wheelSpinDeg = (wheelSpinDeg + drivingSpeed * dt * 115f) % 360f
+
+        val arenaHalf = when (activeZone) {
+            GameZone.EARTH_616_CITY -> Earth616Layout.ARENA_HALF - 4f
+            GameZone.EARTH_828_CITY -> Earth828Layout.ARENA_HALF - 4f
+            GameZone.LATVERIA_CITY -> LatveriaLayout.ARENA_HALF - 4f
+            GameZone.EARTH_10005_MANSION -> Earth10005Layout.MANSION_ARENA_HALF - 4f
+            GameZone.SENTINEL_ZONE -> Earth10005Layout.SENTINEL_ARENA_HALF - 4f
+            else -> 110f
+        }
+        playerX = playerX.coerceIn(-arenaHalf, arenaHalf)
+        playerZ = playerZ.coerceIn(-arenaHalf, arenaHalf)
+
+        velY -= 26f * dt
+        playerY += velY * dt
+        resolvePlayerCollisions()
+
+        activeDrivenTrafficCar?.let { c ->
+            c.x = playerX; c.y = playerY + 0.72f; c.z = playerZ
+            c.yawOverrideDeg = playerYaw
+        }
+        parkedVehicle?.takeIf { it === activeDrivenTrafficCar }?.let { c ->
+            c.x = playerX; c.y = playerY + 0.72f; c.z = playerZ
+            c.yawOverrideDeg = playerYaw
         }
     }
 
@@ -1118,6 +1509,7 @@ class GameEngine(private val audio: GameAudio) {
         val holdZ = playerZ + Math3D.cosD(playerYaw) * 9.5f
         for (i in cars.indices) {
             val c = cars[i]
+            if (c.isPlayerParked) continue
             if (c.grabbed) {
                 if (selectedCharacter != PlayableCharacter.MAGNETO) {
                     c.grabbed = false
@@ -1183,15 +1575,19 @@ class GameEngine(private val audio: GameAudio) {
                             when (spaceOriginWorld) {
                                 WorldId.EARTH_1127 -> {
                                     // Directly between Earth-1127 and Earth-10005 facing Magneto!
-                                    playerX = -120f; playerY = 14f; playerZ = 120f
-                                    playerYaw = 152f; camYaw = 152f; camPitch = 0f
+                                    playerX = -95f; playerY = 14f; playerZ = 95f
+                                    playerYaw = 142f; camYaw = 142f; camPitch = 0f
+                                }
+                                WorldId.EARTH_10005 -> {
+                                    playerX = 95f; playerY = 14f; playerZ = 95f
+                                    playerYaw = 218f; camYaw = 218f; camPitch = 0f
                                 }
                                 WorldId.EARTH_828 -> {
-                                    playerX = 0f; playerY = 210f; playerZ = -1720f
+                                    playerX = 0f; playerY = 220f; playerZ = -2050f
                                     playerYaw = 0f; camYaw = 0f; camPitch = 4f
                                 }
                                 WorldId.EARTH_616 -> {
-                                    playerX = 0f; playerY = -160f; playerZ = 1720f
+                                    playerX = 0f; playerY = -170f; playerZ = 2050f
                                     playerYaw = 180f; camYaw = 180f; camPitch = 4f
                                 }
                                 else -> {
@@ -1276,6 +1672,41 @@ class GameEngine(private val audio: GameAudio) {
                                 playerYaw = Earth616Layout.SPAWN_YAW; camYaw = Earth616Layout.SPAWN_YAW; camPitch = 10f
                             }
                         }
+                        GameZone.AVENGERS_INTERIOR -> {
+                            playerX = AvengersInteriorLayout.SPAWN_X
+                            playerY = 0f
+                            playerZ = AvengersInteriorLayout.SPAWN_Z
+                            playerYaw = AvengersInteriorLayout.SPAWN_YAW
+                            camYaw = AvengersInteriorLayout.SPAWN_YAW; camPitch = 8f
+                        }
+                        GameZone.EARTH_10005_MANSION -> {
+                            val pad = SpaceLayout.rocketPads[GameZone.EARTH_10005_MANSION]!!
+                            if (dropFromSky) {
+                                playerX = Earth10005Layout.SPAWN_X; playerY = 68f; playerZ = Earth10005Layout.SPAWN_Z; velY = -6f; grounded = false
+                                playerYaw = Earth10005Layout.SPAWN_YAW; camYaw = Earth10005Layout.SPAWN_YAW; camPitch = 28f
+                            } else if (transitionFromSpace && transitionEnterRocket) {
+                                playerX = pad.x - 4.2f; playerY = 0f; playerZ = pad.z
+                                playerYaw = Earth10005Layout.SPAWN_YAW; camYaw = Earth10005Layout.SPAWN_YAW; camPitch = 12f
+                            } else {
+                                playerX = Earth10005Layout.SPAWN_X
+                                playerY = 0f
+                                playerZ = Earth10005Layout.SPAWN_Z
+                                playerYaw = Earth10005Layout.SPAWN_YAW
+                                camYaw = Earth10005Layout.SPAWN_YAW; camPitch = 10f
+                            }
+                        }
+                        GameZone.X_MANSION_INTERIOR -> {
+                            playerX = 0f
+                            playerY = 0f
+                            playerZ = Earth10005Layout.INT_SPAWN_Z
+                            playerYaw = 180f; camYaw = 180f; camPitch = 8f
+                        }
+                        GameZone.SENTINEL_ZONE -> {
+                            playerX = Earth10005Layout.SENTINEL_SPAWN_X
+                            playerY = 0f
+                            playerZ = Earth10005Layout.SENTINEL_SPAWN_Z
+                            playerYaw = 180f; camYaw = 180f; camPitch = 10f
+                        }
                     }
                     transitionFromSpace = false
                     transitionTargetBanner?.let { showBanner(it, 3.6f) }
@@ -1299,11 +1730,12 @@ class GameEngine(private val audio: GameAudio) {
     }
 
     private fun updateDoorTriggers() {
-        if (transitionState != 0 || travelPickerOpen || characterSelectorOpen || activeZone == GameZone.SPACE || rocketLaunching) {
+        if (transitionState != 0 || travelPickerOpen || characterSelectorOpen || vehicleSelectorOpen || activeZone == GameZone.SPACE || rocketLaunching) {
             doorPrompt = null; promptActionAvailable = false; promptTargetAction = 0
             return
         }
         doorPrompt = null; promptActionAvailable = false; promptTargetAction = 0
+        nearbyVehicleToMount = null
 
         // Free-Roam sky exit upward into Space (disabled in Missions so Act 1 Magneto & Act 2 Latveria work smoothly!)
         if (phase == GamePhase.FREE_ROAM && doorCooldown <= 0f) {
@@ -1312,21 +1744,44 @@ class GameEngine(private val audio: GameAudio) {
                 GameZone.EARTH_828_CITY -> SpaceLayout.EXIT_HEIGHT_828
                 GameZone.EARTH_616_CITY -> SpaceLayout.EXIT_HEIGHT_616
                 GameZone.LATVERIA_CITY -> SpaceLayout.EXIT_HEIGHT_LATVERIA
+                GameZone.EARTH_10005_MANSION -> SpaceLayout.EXIT_HEIGHT_10005
+                GameZone.SENTINEL_ZONE -> SpaceLayout.EXIT_HEIGHT_SENTINEL
                 else -> Float.MAX_VALUE
             }
             if (playerY >= exitH) {
+                isDrivingVehicle = false
                 enterSpaceFromZone(withRocket = false)
                 return
             }
         }
 
-        // Rocket Launch Pad proximity check across ALL 4 outdoor zones (Free Roam only)
-        if (phase == GamePhase.FREE_ROAM && !isFlyingFantasticar) {
+        // Rocket Launch Pad proximity check across outdoor zones (Free Roam only)
+        if (phase == GamePhase.FREE_ROAM && !isFlyingFantasticar && !isDrivingVehicle) {
             SpaceLayout.rocketPads[activeZone]?.let { pad ->
                 val dPad = Math3D.dist(playerX, playerY, playerZ, pad.x, 1.5f, pad.z)
                 if (dPad < 8.0f && playerY < 8f) {
                     doorPrompt = "DESPEGAR COHETE AL ESPACIO"; promptActionAvailable = true; promptTargetAction = 7
                 }
+            }
+            // Mountable street car or motorcycle proximity check (spawned vehicle OR any ambient ground traffic vehicle!)
+            var bestV: TrafficCar? = null
+            var bestD = 5.8f
+            val pv = parkedVehicle
+            if (pv != null && parkedVehicleZone == activeZone) {
+                val dp = Math3D.dist(playerX, 0f, playerZ, pv.x, 0f, pv.z)
+                if (dp < bestD && playerY < 4.5f) { bestD = dp; bestV = pv }
+            }
+            if (activeZone == GameZone.EARTH_828_CITY || activeZone == GameZone.EARTH_616_CITY) {
+                for (c in activeTrafficCars()) {
+                    if (c.flying || c.grabbed) continue
+                    val dc = Math3D.dist(playerX, 0f, playerZ, c.x, 0f, c.z)
+                    if (dc < bestD && playerY < 4.5f) { bestD = dc; bestV = c }
+                }
+            }
+            if (bestV != null) {
+                nearbyVehicleToMount = bestV
+                val label = if (bestV.vehicleKind == VehicleKind.TURBO_BIKE) "MONTARSE EN MOTO" else "MONTARSE EN AUTO"
+                doorPrompt = label; promptActionAvailable = true; promptTargetAction = 14
             }
         }
 
@@ -1446,15 +1901,66 @@ class GameEngine(private val audio: GameAudio) {
                     }
                 }
             }
-            GameZone.EARTH_1127_CITY, GameZone.EARTH_616_CITY, GameZone.SPACE -> Unit
+            GameZone.EARTH_616_CITY -> {
+                val dx = abs(playerX - AvengersInteriorLayout.EXT_DOOR_X)
+                val dz = abs(playerZ - AvengersInteriorLayout.EXT_DOOR_Z)
+                if (dx < 8.5f && dz < 8.5f && playerY < 8f) {
+                    doorPrompt = "TORRE NEW AVENGERS • ENTRAR"; promptActionAvailable = true; promptTargetAction = 9
+                }
+                if (doorCooldown <= 0f && dx < 3.6f && dz < 3.2f && playerY < 5.5f) {
+                    startZoneTransition(GameZone.AVENGERS_INTERIOR, fly = false, banner = "TORRE NEW AVENGERS • INTERIOR")
+                }
+            }
+            GameZone.AVENGERS_INTERIOR -> {
+                val dx = abs(playerX - AvengersInteriorLayout.EXIT_X)
+                val dz = abs(playerZ - AvengersInteriorLayout.EXIT_Z)
+                if (dx < 5.0f && dz < 4.5f) {
+                    doorPrompt = "SALIR A MANHATTAN"; promptActionAvailable = true; promptTargetAction = 10
+                }
+                if (doorCooldown <= 0f && dx < 2.8f && dz < 2.0f) {
+                    startZoneTransition(GameZone.EARTH_616_CITY, fly = false, banner = "TIERRA-616 • MANHATTAN")
+                }
+            }
+            GameZone.EARTH_10005_MANSION -> {
+                val dx = abs(playerX - Earth10005Layout.DOOR_X)
+                val dz = abs(playerZ - Earth10005Layout.DOOR_Z)
+                if (dx < 8.0f && dz < 8.0f && playerY < 8f) {
+                    doorPrompt = "MANSIÓN X • ENTRAR"; promptActionAvailable = true; promptTargetAction = 11
+                }
+                if (doorCooldown <= 0f && dx < 3.4f && dz < 3.2f && playerY < 5.5f) {
+                    startZoneTransition(GameZone.X_MANSION_INTERIOR, fly = false, banner = "MANSIÓN X • INTERIOR DESTRUIDO")
+                    return
+                }
+                // Edge of X-Mansion grounds opens Travel Picker (Mansión X ↔ Zona de los Centinelas)
+                if (doorCooldown <= 0f && playerY < 26f && (abs(playerX) >= 112f || abs(playerZ) >= 112f)) {
+                    travelPickerMode = 1
+                    travelPickerOpen = true
+                    emitHud()
+                }
+            }
+            GameZone.X_MANSION_INTERIOR -> {
+                val dx = abs(playerX - Earth10005Layout.INT_EXIT_X)
+                val dz = abs(playerZ - Earth10005Layout.INT_EXIT_Z)
+                if (dx < 5.0f && dz < 4.2f) {
+                    doorPrompt = "SALIR A MANSIÓN X"; promptActionAvailable = true; promptTargetAction = 12
+                }
+                if (doorCooldown <= 0f && dx < 2.8f && dz < 2.0f) {
+                    startZoneTransition(GameZone.EARTH_10005_MANSION, fly = false, banner = "MANSIÓN X • EXTERIOR")
+                }
+            }
+            GameZone.SENTINEL_ZONE -> {
+                if (doorCooldown <= 0f && playerY < 28f && (abs(playerX) >= 104f || abs(playerZ) >= 104f)) {
+                    travelPickerMode = 1
+                    travelPickerOpen = true
+                    emitHud()
+                }
+            }
+            GameZone.EARTH_1127_CITY, GameZone.SPACE -> Unit
         }
     }
 
     private fun updateSwingCandidate() {
-        if (selectedCharacter != PlayableCharacter.SPIDER_MAN ||
-            isFlyingFantasticar || activeZone == GameZone.BAXTER_PENTHOUSE ||
-            activeZone == GameZone.BAXTER_GARAGE || activeZone == GameZone.DOOM_CASTLE_INTERIOR
-        ) {
+        if (!canPlayerSwingNow() || isFlyingFantasticar) {
             previewAnchorValid = false
             return
         }
@@ -1462,9 +1968,16 @@ class GameEngine(private val audio: GameAudio) {
             GameZone.EARTH_828_CITY -> Earth828Layout.anchors
             GameZone.EARTH_616_CITY -> Earth616Layout.anchors
             GameZone.LATVERIA_CITY -> LatveriaLayout.anchors
+            GameZone.EARTH_10005_MANSION -> Earth10005Layout.mansionAnchors
+            GameZone.SENTINEL_ZONE -> Earth10005Layout.sentinelAnchors
             else -> WorldLayout.anchors
         }
-        val arenaHalf = if (activeZone == GameZone.EARTH_616_CITY) Earth616Layout.ARENA_HALF else Earth828Layout.ARENA_HALF
+        val arenaHalf = when (activeZone) {
+            GameZone.EARTH_616_CITY -> Earth616Layout.ARENA_HALF
+            GameZone.EARTH_10005_MANSION -> Earth10005Layout.MANSION_ARENA_HALF
+            GameZone.SENTINEL_ZONE -> Earth10005Layout.SENTINEL_ARENA_HALF
+            else -> Earth828Layout.ARENA_HALF
+        }
         val fwdX = Math3D.sinD(camYaw)
         val fwdZ = Math3D.cosD(camYaw)
         var bestScore = Float.NEGATIVE_INFINITY
@@ -1562,8 +2075,8 @@ class GameEngine(private val audio: GameAudio) {
                 }
             }
         } else {
-            // ONLY Spider-Man can web-swing!
-            if (selectedCharacter == PlayableCharacter.SPIDER_MAN && swingHeld && !prevSwingHeld && !inBaxterInterior) {
+            // Spider-Man AND any imported GLB with WEB_SWING power can web-swing!
+            if (canPlayerSwingNow() && swingHeld && !prevSwingHeld) {
                 isSwinging = true
                 swingAnchorX = previewAnchorX; swingAnchorY = previewAnchorY; swingAnchorZ = previewAnchorZ
                 val d = Math3D.dist(playerX, playerY + 1.2f, playerZ, swingAnchorX, swingAnchorY, swingAnchorZ)
@@ -1585,22 +2098,29 @@ class GameEngine(private val audio: GameAudio) {
             } else if (selectedCharacter == PlayableCharacter.DR_DOOM && swingHeld && !grounded && velY < -2.2f) {
                 // Dr. Doom mystic cape glide!
                 velY = -2.2f
-            } else if (selectedCharacter != PlayableCharacter.SPIDER_MAN) {
+            } else if (!canPlayerSwingNow()) {
                 isSwinging = false
             }
 
             if (pendingJump) {
                 pendingJump = false
-                val baseJump = when (selectedCharacter) {
-                    PlayableCharacter.BEN_GRIMM -> 19.2f // Moderate super-jump for The Thing
-                    PlayableCharacter.RED_GUARDIAN -> 16.5f // Super-soldier leap
-                    PlayableCharacter.REED_RICHARDS -> 16.8f // Bouncy elastic leap
+                val hasSuperJump = hasCustomPower(CustomPower.SUPER_JUMP) || (selectedCharacter == PlayableCharacter.CUSTOM_GLB && customSizeMode == 1)
+                val baseJump = when {
+                    hasSuperJump -> 23.5f
+                    selectedCharacter == PlayableCharacter.BEAST -> 23.8f
+                    selectedCharacter == PlayableCharacter.SHANG_CHI -> 22.8f
+                    selectedCharacter == PlayableCharacter.BEN_GRIMM -> 19.2f // Moderate super-jump for The Thing
+                    selectedCharacter == PlayableCharacter.RED_GUARDIAN -> 16.5f // Super-soldier leap
+                    selectedCharacter == PlayableCharacter.REED_RICHARDS -> 16.8f // Bouncy elastic leap
                     else -> 14.2f
                 }
-                val doubleJumpImpulse = when (selectedCharacter) {
-                    PlayableCharacter.BEN_GRIMM -> 17.5f
-                    PlayableCharacter.RED_GUARDIAN -> 15.8f
-                    PlayableCharacter.REED_RICHARDS -> 16.2f
+                val doubleJumpImpulse = when {
+                    hasSuperJump -> 21.0f
+                    selectedCharacter == PlayableCharacter.BEAST -> 21.2f
+                    selectedCharacter == PlayableCharacter.SHANG_CHI -> 20.5f
+                    selectedCharacter == PlayableCharacter.BEN_GRIMM -> 17.5f
+                    selectedCharacter == PlayableCharacter.RED_GUARDIAN -> 15.8f
+                    selectedCharacter == PlayableCharacter.REED_RICHARDS -> 16.2f
                     else -> 15.5f
                 }
                 if (isSwinging) {
@@ -1698,6 +2218,8 @@ class GameEngine(private val audio: GameAudio) {
                     PlayableCharacter.THOR, PlayableCharacter.STEVE_ROGERS -> 0.26f
                     PlayableCharacter.PROFESSOR_X -> 0.32f
                     PlayableCharacter.SENTRY -> if (isVoidForm) 0.20f else 0.26f
+                    PlayableCharacter.SHANG_CHI -> 0.24f
+                    PlayableCharacter.NAMOR -> 0.22f
                     else -> 0.26f
                 }
                 firePlayerWebShot(fwdX, fwdZ)
@@ -1788,6 +2310,34 @@ class GameEngine(private val audio: GameAudio) {
                 if (playerZ < -bound) { playerZ = -bound; velZ = abs(velZ) * 0.3f }
                 if (playerZ > bound) { playerZ = bound; velZ = -abs(velZ) * 0.3f }
             }
+            GameZone.AVENGERS_INTERIOR -> {
+                val bx = AvengersInteriorLayout.HALF_W - 1.0f; val bz = AvengersInteriorLayout.HALF_D - 1.0f
+                if (playerX < -bx) { playerX = -bx; velX = 0f }
+                if (playerX > bx) { playerX = bx; velX = 0f }
+                if (playerZ < -bz) { playerZ = -bz; velZ = 0f }
+                if (playerZ > bz) { playerZ = bz; velZ = 0f }
+            }
+            GameZone.EARTH_10005_MANSION -> {
+                val bound = Earth10005Layout.MANSION_ARENA_HALF - 4f
+                if (playerX < -bound) { playerX = -bound; velX = abs(velX) * 0.3f }
+                if (playerX > bound) { playerX = bound; velX = -abs(velX) * 0.3f }
+                if (playerZ < -bound) { playerZ = -bound; velZ = abs(velZ) * 0.3f }
+                if (playerZ > bound) { playerZ = bound; velZ = -abs(velZ) * 0.3f }
+            }
+            GameZone.X_MANSION_INTERIOR -> {
+                val bx = Earth10005Layout.INT_HALF_W - 1.0f; val bz = Earth10005Layout.INT_HALF_D - 1.0f
+                if (playerX < -bx) { playerX = -bx; velX = 0f }
+                if (playerX > bx) { playerX = bx; velX = 0f }
+                if (playerZ < -bz) { playerZ = -bz; velZ = 0f }
+                if (playerZ > bz) { playerZ = bz; velZ = 0f }
+            }
+            GameZone.SENTINEL_ZONE -> {
+                val bound = Earth10005Layout.SENTINEL_ARENA_HALF - 4f
+                if (playerX < -bound) { playerX = -bound; velX = abs(velX) * 0.3f }
+                if (playerX > bound) { playerX = bound; velX = -abs(velX) * 0.3f }
+                if (playerZ < -bound) { playerZ = -bound; velZ = abs(velZ) * 0.3f }
+                if (playerZ > bound) { playerZ = bound; velZ = -abs(velZ) * 0.3f }
+            }
             GameZone.EARTH_1127_CITY -> {
                 val boundX = WorldLayout.ARENA_HALF - 4f
                 if (playerX < -boundX) { playerX = -boundX; velX = abs(velX) * 0.4f }
@@ -1797,6 +2347,14 @@ class GameEngine(private val audio: GameAudio) {
             }
             GameZone.SPACE -> Unit
         }
+        // Smoothly animate custom GLB size scale (-1 = ~1cm tiny, 0 = normal, +1 = +3m giant)
+        val targetScale = when {
+            selectedCharacter != PlayableCharacter.CUSTOM_GLB -> 1.0f
+            customSizeMode < 0 -> 0.06f
+            customSizeMode > 0 -> 2.65f
+            else -> 1.0f
+        }
+        customScaleCurrent += (targetScale - customScaleCurrent) * (dt * 6.5f).coerceAtMost(1f)
 
         val wasGrounded = grounded
         val fallSpeed = velY
@@ -1965,28 +2523,85 @@ class GameEngine(private val audio: GameAudio) {
                 }
                 emitHud()
             }
-            PlayableCharacter.BEN_GRIMM, PlayableCharacter.RED_GUARDIAN -> {
+            PlayableCharacter.BEN_GRIMM, PlayableCharacter.RED_GUARDIAN, PlayableCharacter.BEAST -> {
                 if (specialCooldown > 0f) return
                 specialCooldown = 2.0f
                 camShake = 0.56f
                 audio.playBossDefeated()
                 val isThingChar = selectedCharacter == PlayableCharacter.BEN_GRIMM
-                spawnBurst(playerX, playerY + 0.3f, playerZ, if (isThingChar) 0.96f else 0.88f, if (isThingChar) 0.62f else 0.22f, 0.22f, 26, 13f)
+                val isBeastChar = selectedCharacter == PlayableCharacter.BEAST
+                val br = if (isBeastChar) 0.22f else if (isThingChar) 0.96f else 0.88f
+                val bg = if (isBeastChar) 0.56f else if (isThingChar) 0.62f else 0.22f
+                val bb = if (isBeastChar) 1.0f else 0.22f
+                spawnBurst(playerX, playerY + 0.3f, playerZ, br, bg, bb, 26, 13f)
                 for (c in activeTrafficCars()) {
                     if (c.grabbed) continue
                     val d = Math3D.dist(playerX, playerY, playerZ, c.x, c.y, c.z)
-                    if (d < 18f && d > 0.05f) {
+                    if (d < 19f && d > 0.05f) {
                         val nx = (c.x - playerX) / d; val nz = (c.z - playerZ) / d
-                        c.thrownVx = nx * 30f; c.thrownVy = 15f; c.thrownVz = nz * 30f; c.thrownTimer = 2.5f
+                        c.thrownVx = nx * 32f; c.thrownVy = 16f; c.thrownVz = nz * 32f; c.thrownTimer = 2.5f
                     }
                 }
                 val boss = activeBoss()
-                if (boss != null && distPlayer(boss.x, boss.y + 1f, boss.z) < 11f) {
+                if (boss != null && distPlayer(boss.x, boss.y + 1f, boss.z) < 11.5f) {
                     val dx = boss.x - playerX; val dz = boss.z - playerZ
                     val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
-                    damageBoss(boss, if (isThingChar) 28f else 22f, dx / d, dz / d, knockback = 20f)
+                    damageBoss(boss, if (isBeastChar) 30f else if (isThingChar) 28f else 22f, dx / d, dz / d, knockback = 22f)
                 }
-                showBanner(if (isThingChar) "¡ES HORA DE PELEAR!" else "¡GOLPE DE GUARDIÁN ROJO!", 1.6f)
+                showBanner(
+                    when {
+                        isBeastChar -> "¡GOLPE DE BESTIA!"
+                        isThingChar -> "¡ES HORA DE PELEAR!"
+                        else -> "¡GOLPE DE GUARDIÁN ROJO!"
+                    },
+                    1.6f
+                )
+                emitHud()
+            }
+            PlayableCharacter.SHANG_CHI -> {
+                if (specialCooldown > 0f) return
+                specialCooldown = 1.6f
+                camShake = 0.42f
+                audio.playBossDefeated()
+                val baseYaw = Math3D.yawFromDir(fwdX, fwdZ) * Math3D.DEG_TO_RAD
+                for (i in -2..2) {
+                    val slot = projectiles.firstOrNull { !it.active } ?: break
+                    val ang = baseYaw + i * 0.14f
+                    val dx = sin(ang); val dz = cos(ang)
+                    slot.x = playerX + dx * 0.9f
+                    slot.y = playerY + 1.45f
+                    slot.z = playerZ + dz * 0.9f
+                    slot.vx = dx * 60f; slot.vy = 1.5f; slot.vz = dz * 60f
+                    slot.life = 1.25f; slot.isEnemy = false; slot.kind = 10; slot.active = true
+                }
+                spawnBurst(playerX + fwdX * 1.1f, playerY + 1.45f, playerZ + fwdZ * 1.1f, 1.0f, 0.80f, 0.18f, 22, 10f)
+                showBanner("¡RÁFAGA DE LOS DIEZ ANILLOS!", 1.8f)
+                emitHud()
+            }
+            PlayableCharacter.NAMOR -> {
+                if (specialCooldown > 0f) return
+                specialCooldown = 2.2f
+                camShake = 0.50f
+                audio.playBossDefeated()
+                val len = sqrt(fwdX * fwdX + fwdZ * fwdZ).coerceAtLeast(0.01f)
+                val nx = fwdX / len; val nz = fwdZ / len
+                val waveY = if (activeZone == GameZone.LATVERIA_CITY) LatveriaLayout.getExteriorFloorY(playerX, playerZ) else 0f
+                tsunamiWave.apply {
+                    active = true
+                    x = playerX + nx * 3.5f
+                    y = waveY
+                    z = playerZ + nz * 3.5f
+                    dirX = nx
+                    dirZ = nz
+                    speed = 26f
+                    width = 13f
+                    height = 5.0f
+                    maxLife = 1.9f
+                    life = maxLife
+                    hitBoss = false
+                }
+                spawnBurst(tsunamiWave.x, waveY + 1.6f, tsunamiWave.z, 0.24f, 0.86f, 1.0f, 26, 12f)
+                showBanner("¡TSUNAMI DE TALOKAN!", 1.9f)
                 emitHud()
             }
             PlayableCharacter.DR_DOOM -> {
@@ -1997,6 +2612,42 @@ class GameEngine(private val audio: GameAudio) {
                 firePlayerWebShot(fwdX, fwdZ)
                 emitHud()
             }
+            PlayableCharacter.CUSTOM_GLB -> {
+                when {
+                    hasCustomPower(CustomPower.SIZE_SHIFT) -> cycleCustomSizeMode()
+                    hasCustomPower(CustomPower.INVIS_DOME) -> {
+                        isInvisible = !isInvisible
+                        forceShieldTimer = 5.5f
+                        forceDome.x = playerX + fwdX * 7f; forceDome.y = playerY; forceDome.z = playerZ + fwdZ * 7f
+                        forceDome.radius = 6.8f; forceDome.maxLife = 5.5f; forceDome.life = 5.5f; forceDome.active = true
+                        audio.playZip(); emitHud()
+                    }
+                    hasCustomPower(CustomPower.SUPER_PUNCH) -> {
+                        if (specialCooldown > 0f) return
+                        specialCooldown = 1.8f; camShake = 0.56f; audio.playBossDefeated()
+                        spawnBurst(playerX, playerY + 0.4f, playerZ, 1.0f, 0.58f, 0.18f, 26, 13f)
+                        for (c in activeTrafficCars()) {
+                            if (c.grabbed) continue
+                            val d = Math3D.dist(playerX, playerY, playerZ, c.x, c.y, c.z)
+                            if (d < 18f && d > 0.05f) {
+                                val nx = (c.x - playerX) / d; val nz = (c.z - playerZ) / d
+                                c.thrownVx = nx * 30f; c.thrownVy = 15f; c.thrownVz = nz * 30f; c.thrownTimer = 2.5f
+                            }
+                        }
+                        emitHud()
+                    }
+                    hasCustomPower(CustomPower.LIGHTNING) -> {
+                        if (specialCooldown > 0f) return
+                        specialCooldown = 1.4f
+                        summonSkyLightning(playerX + fwdX * 14f, playerY, playerZ + fwdZ * 14f, isGold = false)
+                        emitHud()
+                    }
+                    hasCustomPower(CustomPower.VOID_SHADOW) -> {
+                        isVoidForm = !isVoidForm; audio.playZip(); emitHud()
+                    }
+                    else -> firePlayerWebShot(fwdX, fwdZ)
+                }
+            }
             else -> {
                 pendingZip = true
             }
@@ -2005,14 +2656,15 @@ class GameEngine(private val audio: GameAudio) {
 
     private fun performPunch(fwdX: Float, fwdZ: Float) {
         isSwinging = false
-        punchCooldown = if (selectedCharacter == PlayableCharacter.BEN_GRIMM) 0.34f else 0.28f
+        punchCooldown = if (selectedCharacter == PlayableCharacter.BEN_GRIMM || selectedCharacter == PlayableCharacter.BEAST) 0.32f else 0.28f
         punchTimer = 0.24f
         punchComboStep = (punchComboStep % 3) + 1
         punchComboReset = 0.85f
         squashY = 1.09f; squashVelY = 0.45f
         audio.playPunch()
 
-        val isThing = selectedCharacter == PlayableCharacter.BEN_GRIMM || selectedCharacter == PlayableCharacter.RED_GUARDIAN
+        val isThing = selectedCharacter == PlayableCharacter.BEN_GRIMM || selectedCharacter == PlayableCharacter.RED_GUARDIAN || selectedCharacter == PlayableCharacter.BEAST
+        val isShangChi = selectedCharacter == PlayableCharacter.SHANG_CHI
         val isReed = selectedCharacter == PlayableCharacter.REED_RICHARDS
         val boss = activeBoss()
         val lungeDirX: Float; val lungeDirZ: Float
@@ -2048,17 +2700,29 @@ class GameEngine(private val audio: GameAudio) {
         if (boss != null) {
             val hitRange = when {
                 isReed -> 7.2f
-                isThing -> 6.6f
+                isThing -> 6.8f
+                isShangChi -> 5.4f
                 else -> 4.7f
             }
             val dist = Math3D.dist(playerX + lungeDirX * 1.4f, playerY + 1.2f, playerZ + lungeDirZ * 1.4f, boss.x, boss.y + 1.1f, boss.z)
             if (dist < hitRange) {
-                val baseDmg = if (isThing) 22f else if (punchComboStep == 3) 18f else 11f
-                val kb = if (isThing) 18f else if (punchComboStep == 3) 13f else 6f
+                val baseDmg = when {
+                    selectedCharacter == PlayableCharacter.BEAST -> 25f
+                    isThing -> 22f
+                    isShangChi -> if (punchComboStep == 3) 26f else 18f
+                    punchComboStep == 3 -> 18f
+                    else -> 11f
+                }
+                val kb = when {
+                    isThing -> 19f
+                    isShangChi -> 14f
+                    punchComboStep == 3 -> 13f
+                    else -> 6f
+                }
                 damageBoss(boss, baseDmg, lungeDirX, lungeDirZ, knockback = kb)
-                spawnBurst(boss.x, boss.y + 1.4f, boss.z, 1.0f, 0.84f, 0.28f, if (isThing || punchComboStep == 3) 16 else 9, 8.5f)
+                spawnBurst(boss.x, boss.y + 1.4f, boss.z, 1.0f, 0.84f, 0.28f, if (isThing || isShangChi || punchComboStep == 3) 16 else 9, 8.5f)
                 audio.playHit()
-                camShake = if (isThing) 0.48f else if (punchComboStep == 3) 0.38f else 0.22f
+                camShake = if (isThing) 0.48f else if (isShangChi || punchComboStep == 3) 0.38f else 0.22f
                 return
             }
         }
@@ -2107,7 +2771,123 @@ class GameEngine(private val audio: GameAudio) {
             return
         }
 
-        // --- LATVERIA EXTERIOR CITY & CASTLE DOOM (solid houses, cliff, bridge deck, castle walls!) ---
+        // --- NEW AVENGERS TOWER INTERIOR (ALL props solid!) ---
+        if (activeZone == GameZone.AVENGERS_INTERIOR) {
+            val hw = AvengersInteriorLayout.HALF_W - r
+            val hd = AvengersInteriorLayout.HALF_D - r
+            if (playerX < -hw) { playerX = -hw; if (velX < 0f) velX = 0f }
+            if (playerX > hw) { playerX = hw; if (velX > 0f) velX = 0f }
+            if (playerZ < -hd) { playerZ = -hd; if (velZ < 0f) velZ = 0f }
+            if (playerZ > hd) { playerZ = hd; if (velZ > 0f) velZ = 0f }
+            // Raised dark platform on right beneath amber tower & stairs
+            floorY = resolveBoxFloor(13.5f, -11.5f, 13.0f, 9.0f, 0.48f, r, floorY)
+            // Amber backlit tower core + curved stone monolith
+            floorY = resolveSolidBox(7.2f, -12.8f, 3.2f, 2.2f, 0f, 12.5f, r, h, floorY, solidTop = false)
+            floorY = resolveSolidBox(2.2f, -11.4f, 1.9f, 1.4f, 0f, 9.2f, r, h, floorY, solidTop = false)
+            // Floating illuminated staircase treads (walkable!)
+            for (st in 0..10) {
+                val sx = 11.2f + st * 0.95f
+                val sy = 0.75f + st * 0.68f
+                val sz = -8.5f - st * 0.62f
+                floorY = resolveSolidBox(sx, sz, 1.2f, 0.55f, sy - 0.15f, sy + 0.1f, r, h, floorY, solidTop = true)
+            }
+            // Potted barrel trees
+            resolveSolidCircle(-17f, -16f, 0.9f, 4.2f, r, h)
+            resolveSolidCircle(20f, -16f, 0.9f, 4.6f, r, h)
+            if (playerY <= floorY) { playerY = floorY; velY = 0f; grounded = true } else grounded = false
+            if (playerY > AvengersInteriorLayout.HEIGHT - 2.2f) { playerY = AvengersInteriorLayout.HEIGHT - 2.2f; velY = 0f }
+            return
+        }
+
+        // --- DESTROYED X-MANSION INTERIOR (ALL columns, table, stairs, debris & beams solid!) ---
+        if (activeZone == GameZone.X_MANSION_INTERIOR) {
+            val hw = Earth10005Layout.INT_HALF_W - r
+            val hd = Earth10005Layout.INT_HALF_D - r
+            if (playerX < -hw) { playerX = -hw; if (velX < 0f) velX = 0f }
+            if (playerX > hw) { playerX = hw; if (velX > 0f) velX = 0f }
+            if (playerZ < -hd) { playerZ = -hd; if (velZ < 0f) velZ = 0f }
+            if (playerZ > hd) { playerZ = hd; if (velZ > 0f) velZ = 0f }
+            // Grand center stairs & landing (walkable!)
+            var mFloor = if (playerZ < -7.5f && abs(playerX) < 5.2f) {
+                ((-7.5f - playerZ) / 9.0f).coerceIn(0f, 1f) * 3.8f
+            } else 0f
+            mFloor = resolveSolidBox(0f, -16.2f, 4.2f, 2.1f, 0f, 4.8f, r, h, mFloor, solidTop = true)
+            // Split upper balconies
+            mFloor = resolveSolidBox(-hw + 2.8f, -2f, 3.1f, hd * 0.8f, 6.8f, 7.6f, r, h, mFloor, solidTop = true)
+            mFloor = resolveSolidBox(hw - 2.8f, -2f, 3.1f, hd * 0.8f, 6.8f, 7.6f, r, h, mFloor, solidTop = true)
+            // 4 marble columns + plinths
+            for (cx in floatArrayOf(-14.5f, 14.5f)) {
+                for (cz in floatArrayOf(-7.5f, 8.5f)) {
+                    mFloor = resolveSolidBox(cx, cz, 1.15f, 1.15f, 0f, 13.0f, r, h, mFloor, solidTop = false)
+                }
+            }
+            // Broken tilted mahogany center table + pedestal
+            mFloor = resolveSolidBox(-0.6f, 1.2f, 2.4f, 1.7f, 0f, 1.6f, r, h, mFloor, solidTop = true)
+            // Crashed chandelier on floor
+            resolveSolidCircle(7.6f, 4.8f, 1.9f, 1.6f, r, h)
+            // Fallen rubble chunks inside foyer
+            for (rb in Earth10005Layout.mansionRubble) {
+                mFloor = resolveSolidBox(rb.x * 0.72f, rb.z * 0.55f + 2f, rb.sx * 0.34f, rb.sz * 0.34f, 0f, rb.sy * 0.75f, r, h, mFloor, solidTop = true)
+            }
+            // Withered barrel tree
+            resolveSolidCircle(-10.5f, -2.5f, 0.85f, 3.8f, r, h)
+            if (playerY <= mFloor) { playerY = mFloor; velY = 0f; grounded = true } else grounded = false
+            if (playerY > Earth10005Layout.INT_HEIGHT - 2.2f) { playerY = Earth10005Layout.INT_HEIGHT - 2.2f; velY = 0f }
+            return
+        }
+
+        // --- X-MANSION EXTERIOR & SENTINEL ZONE (ALL buildings, steps, lamps, trunks, rubble, fountain & trees solid!) ---
+        if (activeZone == GameZone.EARTH_10005_MANSION || activeZone == GameZone.SENTINEL_ZONE) {
+            val isMansion = activeZone == GameZone.EARTH_10005_MANSION
+            val list = if (isMansion) Earth10005Layout.mansionBuildings else Earth10005Layout.sentinelBuildings
+            for (b in list) {
+                floorY = resolveSolidBox(b.x, b.z, b.halfW, b.halfD, 0f, b.height, r, h, floorY, solidTop = b.solidTop)
+            }
+            if (isMansion) {
+                // Connecting corridors & front steps
+                floorY = resolveSolidBox(-13f, -30.5f, 4.0f, 7.0f, 0f, 10.4f, r, h, floorY, solidTop = true)
+                floorY = resolveSolidBox(13f, -30.5f, 4.0f, 7.0f, 0f, 10.4f, r, h, floorY, solidTop = true)
+                floorY = resolveSolidBox(0f, -16.8f, 4.1f, 1.6f, 0f, 0.56f, r, h, floorY, solidTop = true)
+                // Side glass conservatories
+                floorY = resolveSolidBox(-24f, -18.6f, 2.9f, 1.7f, 0f, 4.6f, r, h, floorY, solidTop = true)
+                floorY = resolveSolidBox(24f, -18.6f, 2.9f, 1.7f, 0f, 4.6f, r, h, floorY, solidTop = true)
+                // Fallen trunks
+                floorY = resolveSolidBox(-16f, 14f, 3.6f, 0.65f, 0f, 0.9f, r, h, floorY, solidTop = true)
+                floorY = resolveSolidBox(17f, 2f, 2.8f, 0.65f, 0f, 0.9f, r, h, floorY, solidTop = true)
+                // Driveway lamp posts
+                for (side in floatArrayOf(-1f, 1f)) {
+                    for ((li, lpz) in floatArrayOf(4f, 16f, 28f).withIndex()) {
+                        resolveSolidCircle(side * (8.5f + li * 8.5f), lpz, 0.35f, 5.2f, r, h)
+                    }
+                }
+                for (rb in Earth10005Layout.mansionRubble) {
+                    floorY = resolveSolidBox(rb.x, rb.z, rb.sx * 0.48f, rb.sz * 0.48f, 0f, rb.y + rb.sy * 0.45f, r, h, floorY, solidTop = true)
+                }
+                for (tr in Earth10005Layout.mansionTrees) {
+                    resolveSolidCircle(tr.x, tr.z, if (tr.inBarrel) 0.72f else 0.55f * tr.scale, 6.5f * tr.scale, r, h)
+                }
+            } else {
+                // Sentinel Zone: cantilevered ruined ledge, gothic fountain, rubble & withered trees
+                floorY = resolveSolidBox(-44f, -49f, 12f, 11f, 24.4f, 27.6f, r, h, floorY, solidTop = true)
+                resolveSolidCircle(22f, 4f, 6.0f, 3.2f, r, h)
+                for (rb in Earth10005Layout.sentinelRubble) {
+                    floorY = resolveSolidBox(rb.x, rb.z, rb.sx * 0.48f, rb.sz * 0.48f, 0f, rb.y + rb.sy * 0.45f, r, h, floorY, solidTop = true)
+                }
+                for (tr in Earth10005Layout.sentinelTrees) {
+                    resolveSolidCircle(tr.x, tr.z, if (tr.inBarrel) 0.72f else 0.55f * tr.scale, 6.5f * tr.scale, r, h)
+                }
+            }
+            // Rocket pad pedestal collision (skip if currently driving past far edge)
+            if (phase == GamePhase.FREE_ROAM) {
+                SpaceLayout.rocketPads[activeZone]?.let { pad ->
+                    floorY = resolveBoxFloor(pad.x, pad.z, 3.6f, 3.6f, 0.35f, r, floorY)
+                }
+            }
+            if (playerY <= floorY) { playerY = floorY; velY = 0f; grounded = true } else grounded = false
+            return
+        }
+
+        // --- LATVERIA EXTERIOR CITY & CASTLE DOOM (solid houses, cliff, bridge deck, castle walls, trees & lamps!) ---
         if (activeZone == GameZone.LATVERIA_CITY) {
             var latFloor = LatveriaLayout.getExteriorFloorY(playerX, playerZ)
             // Keep player off the river surface unless standing solidly on the bridge deck
@@ -2116,23 +2896,14 @@ class GameEngine(private val audio: GameAudio) {
                 velZ = 0f
             }
             for (vh in LatveriaLayout.villageHouses) {
-                val minX = vh.minX - r; val maxX = vh.maxX + r
-                val minZ = vh.minZ - r; val maxZ = vh.maxZ + r
-                if (playerX in minX..maxX && playerZ in minZ..maxZ) {
-                    val topY = vh.height + vh.roofH * 0.65f
-                    if (playerY >= topY - 1.2f && velY <= 0f) {
-                        if (topY > latFloor) latFloor = topY
-                    } else if (playerY < topY - 0.25f) {
-                        val dl = abs(playerX - minX); val dr = abs(maxX - playerX)
-                        val db = abs(playerZ - minZ); val df = abs(maxZ - playerZ)
-                        when (minOf(dl, dr, db, df)) {
-                            dl -> { playerX = minX; if (velX > 0f) velX = 0f }
-                            dr -> { playerX = maxX; if (velX < 0f) velX = 0f }
-                            db -> { playerZ = minZ; if (velZ > 0f) velZ = 0f }
-                            else -> { playerZ = maxZ; if (velZ < 0f) velZ = 0f }
-                        }
-                    }
-                }
+                val topY = vh.height + vh.roofH * 0.65f
+                latFloor = resolveSolidBox(vh.x, vh.z, vh.width * 0.5f, vh.depth * 0.5f, 0f, topY, r, h, latFloor, solidTop = true)
+            }
+            for (tr in LatveriaLayout.trees) {
+                resolveSolidCircle(tr.x, tr.z, (tr.radius * 0.25f).coerceIn(0.45f, 0.95f), tr.y + tr.height, r, h)
+            }
+            for (lm in LatveriaLayout.streetLamps) {
+                resolveSolidCircle(lm.x, lm.z, 0.32f, 4.8f, r, h)
             }
             resolveSolidList(LatveriaLayout.solidObstacles, r, h, latFloor, 200f)
             return
@@ -2188,6 +2959,7 @@ class GameEngine(private val audio: GameAudio) {
             }
             // SOLID street cars & flying cars collision (can stand/surf on roof or bump cleanly off sides!)
             for (c in trafficCars) {
+                if (c === activeDrivenTrafficCar && isDrivingVehicle) continue
                 val hw = (if (c.axisX) c.length else c.width) * 0.5f + r
                 val hd = (if (c.axisX) c.width else c.length) * 0.5f + r
                 val topY = c.y + c.height * 0.5f
@@ -2207,6 +2979,9 @@ class GameEngine(private val audio: GameAudio) {
                     }
                 }
             }
+            for (lm in Earth828Layout.lamps) {
+                resolveSolidCircle(lm.x, lm.z, 0.34f, 5.2f, r, h)
+            }
             if (playerY <= floorY) {
                 playerY = floorY; velY = 0f; grounded = true
             } else {
@@ -2215,45 +2990,19 @@ class GameEngine(private val audio: GameAudio) {
             return
         }
 
-        // --- TIERRA-616: MIDTOWN MANHATTAN (solid skyscrapers, landmarks, planters & NYC street traffic!) ---
+        // --- TIERRA-616: MIDTOWN MANHATTAN (solid skyscrapers, landmarks, planters, lamps & NYC street traffic!) ---
         if (activeZone == GameZone.EARTH_616_CITY) {
             for (b in Earth616Layout.buildings) {
-                val minX = b.minX - r; val maxX = b.maxX + r
-                val minZ = b.minZ - r; val maxZ = b.maxZ + r
-                if (playerX in minX..maxX && playerZ in minZ..maxZ) {
-                    if (b.solidTop && playerY >= b.height - 1.35f && velY <= 0f) {
-                        if (b.height > floorY) floorY = b.height
-                    } else if (playerY < b.height - 0.4f && playerY + h > 0f) {
-                        val dl = abs(playerX - minX); val dr = abs(maxX - playerX)
-                        val db = abs(playerZ - minZ); val df = abs(maxZ - playerZ)
-                        when (minOf(dl, dr, db, df)) {
-                            dl -> { playerX = minX; if (velX > 0f) velX = 0f }
-                            dr -> { playerX = maxX; if (velX < 0f) velX = 0f }
-                            db -> { playerZ = minZ; if (velZ > 0f) velZ = 0f }
-                            else -> { playerZ = maxZ; if (velZ < 0f) velZ = 0f }
-                        }
-                    }
-                }
+                floorY = resolveSolidBox(b.x, b.z, b.halfW, b.halfD, 0f, b.height, r, h, floorY, solidTop = b.solidTop)
             }
             for (pr in Earth616Layout.planters) {
-                val hw = pr.sx * 0.5f + r; val hd = pr.sz * 0.5f + r
-                if (playerX in (pr.x - hw)..(pr.x + hw) && playerZ in (pr.z - hd)..(pr.z + hd)) {
-                    val topY = pr.y + pr.sy * 0.5f
-                    if (playerY >= topY - 0.55f && velY <= 0f) {
-                        if (topY > floorY) floorY = topY
-                    } else if (playerY < topY - 0.1f) {
-                        val dl = abs(playerX - (pr.x - hw)); val dr = abs((pr.x + hw) - playerX)
-                        val db = abs(playerZ - (pr.z - hd)); val df = abs((pr.z + hd) - playerZ)
-                        when (minOf(dl, dr, db, df)) {
-                            dl -> { playerX = pr.x - hw; velX = 0f }
-                            dr -> { playerX = pr.x + hw; velX = 0f }
-                            db -> { playerZ = pr.z - hd; velZ = 0f }
-                            else -> { playerZ = pr.z + hd; velZ = 0f }
-                        }
-                    }
-                }
+                floorY = resolveSolidBox(pr.x, pr.z, pr.sx * 0.5f, pr.sz * 0.5f, 0f, pr.y + pr.sy * 0.5f, r, h, floorY, solidTop = true)
+            }
+            for (lm in Earth616Layout.lamps) {
+                resolveSolidCircle(lm.x, lm.z, 0.34f, 5.2f, r, h)
             }
             for (c in trafficCars616) {
+                if (c === activeDrivenTrafficCar && isDrivingVehicle) continue
                 val hw = (if (c.axisX) c.length else c.width) * 0.5f + r
                 val hd = (if (c.axisX) c.width else c.length) * 0.5f + r
                 val topY = c.y + c.height * 0.5f
@@ -2365,11 +3114,28 @@ class GameEngine(private val audio: GameAudio) {
             PlayableCharacter.THOR -> if (isOdinPower) 8 else 7  // Odin golden lightning OR Asgard blue lightning
             PlayableCharacter.STEVE_ROGERS -> 7 // Blue lightning ONLY
             PlayableCharacter.PROFESSOR_X -> 9  // Psychic energy ring
+            PlayableCharacter.SHANG_CHI -> 10   // Golden Ten Ring (massive damage!)
+            PlayableCharacter.NAMOR -> 11       // High-pressure hydro water blast
+            PlayableCharacter.CUSTOM_GLB -> when {
+                hasCustomPower(CustomPower.FIRE_BLAST) -> 1
+                hasCustomPower(CustomPower.LIGHTNING) -> 7
+                hasCustomPower(CustomPower.MAGNETISM) -> 4
+                hasCustomPower(CustomPower.PSYCHIC) -> 9
+                hasCustomPower(CustomPower.VOID_SHADOW) -> 6
+                hasCustomPower(CustomPower.INVIS_DOME) -> 3
+                hasCustomPower(CustomPower.SHIELD_THROW) -> {
+                    launchOrRecallShield(fwdX, fwdZ)
+                    return
+                }
+                else -> 0
+            }
             else -> 0                           // Classic Spider-Man web shot
         }
         val speed = when (kind) {
             2 -> 74f
             7, 8 -> 68f
+            10 -> 62f
+            11 -> 54f
             1 -> 52f
             9 -> 44f
             else -> 48f
@@ -2391,6 +3157,8 @@ class GameEngine(private val audio: GameAudio) {
             7 -> Triple(0.28f, 0.82f, 1.0f)
             8 -> Triple(1.0f, 0.86f, 0.18f)
             9 -> Triple(0.95f, 0.82f, 0.30f)
+            10 -> Triple(1.0f, 0.80f, 0.16f)
+            11 -> Triple(0.18f, 0.84f, 1.0f)
             else -> Triple(0.92f, 0.96f, 1.0f)
         }
         spawnBurst(startX + dx / len * 0.9f, startY, startZ + dz / len * 0.9f, br, bg, bb, 5, 3.6f)
@@ -2538,6 +3306,51 @@ class GameEngine(private val audio: GameAudio) {
                     shieldBoomerang.z += (dz / d) * spd * dt
                 }
             }
+        }
+
+        // 5. Namor's sweeping ocean Tsunami wave!
+        if (tsunamiWave.active) {
+            val w = tsunamiWave
+            w.life -= dt
+            w.x += w.dirX * w.speed * dt
+            w.z += w.dirZ * w.speed * dt
+            if (activeZone == GameZone.LATVERIA_CITY) {
+                w.y = LatveriaLayout.getExteriorFloorY(w.x, w.z)
+            }
+            tsunamiSprayAccum += dt
+            if (tsunamiSprayAccum >= 0.06f) {
+                tsunamiSprayAccum = 0f
+                val perpX = -w.dirZ
+                val perpZ = w.dirX
+                val off = (rng.nextFloat() - 0.5f) * w.width * 0.9f
+                spawnBurst(w.x + perpX * off, w.y + w.height * 0.65f, w.z + perpZ * off, 0.72f, 0.95f, 1.0f, 3, 5.5f)
+            }
+            val boss = activeBoss()
+            if (boss != null && !w.hitBoss) {
+                val dx = boss.x - w.x; val dz = boss.z - w.z
+                val along = dx * w.dirX + dz * w.dirZ
+                val across = abs(-dx * w.dirZ + dz * w.dirX)
+                if (abs(along) < 3.4f && across < w.width * 0.58f) {
+                    w.hitBoss = true
+                    boss.stunTimer = (boss.stunTimer + 1.0f).coerceAtMost(2.2f)
+                    damageBoss(boss, 30f, w.dirX, w.dirZ, knockback = 24f)
+                    spawnBurst(boss.x, boss.y + 1.8f, boss.z, 0.45f, 0.92f, 1.0f, 18, 10f)
+                    audio.playHit()
+                }
+            }
+            for (c in activeTrafficCars()) {
+                if (c.grabbed) continue
+                val dx = c.x - w.x; val dz = c.z - w.z
+                val along = dx * w.dirX + dz * w.dirZ
+                val across = abs(-dx * w.dirZ + dz * w.dirX)
+                if (abs(along) < 3.6f && across < w.width * 0.60f && c.thrownTimer < 1.2f) {
+                    c.thrownVx = w.dirX * 28f
+                    c.thrownVy = 12f
+                    c.thrownVz = w.dirZ * 28f
+                    c.thrownTimer = 2.0f
+                }
+            }
+            if (w.life <= 0f) w.active = false
         }
     }
 
@@ -2788,6 +3601,8 @@ class GameEngine(private val audio: GameAudio) {
                     7 -> Triple(11f, 0.55f, 8f)
                     8 -> Triple(16f, 0.75f, 12f)
                     9 -> Triple(9f, 1.15f, 10f)
+                    10 -> Triple(34f, 0.85f, 18f) // Shang-Chi Ten Rings massive damage!
+                    11 -> Triple(11f, 0.60f, 14f) // Namor hydro water blast
                     else -> Triple(5f, 0.65f, 2.5f)
                 }
                 boss.stunTimer = (boss.stunTimer + stun).coerceAtMost(1.8f)
@@ -2922,6 +3737,16 @@ class GameEngine(private val audio: GameAudio) {
                 targetCamY = targetCamY.coerceIn(1.2f, LatveriaLayout.DOOM_INT_CEIL_H - 0.9f)
                 targetCamZ = targetCamZ.coerceIn(-LatveriaLayout.DOOM_INT_HALF_D + 1.0f, LatveriaLayout.DOOM_INT_HALF_D - 1.0f)
             }
+            GameZone.AVENGERS_INTERIOR -> {
+                targetCamX = targetCamX.coerceIn(-AvengersInteriorLayout.HALF_W + 1.0f, AvengersInteriorLayout.HALF_W - 1.0f)
+                targetCamY = targetCamY.coerceIn(1.2f, AvengersInteriorLayout.HEIGHT - 0.9f)
+                targetCamZ = targetCamZ.coerceIn(-AvengersInteriorLayout.HALF_D + 1.0f, AvengersInteriorLayout.HALF_D - 1.0f)
+            }
+            GameZone.X_MANSION_INTERIOR -> {
+                targetCamX = targetCamX.coerceIn(-Earth10005Layout.INT_HALF_W + 1.0f, Earth10005Layout.INT_HALF_W - 1.0f)
+                targetCamY = targetCamY.coerceIn(1.2f, Earth10005Layout.INT_HEIGHT - 0.9f)
+                targetCamZ = targetCamZ.coerceIn(-Earth10005Layout.INT_HALF_D + 1.0f, Earth10005Layout.INT_HALF_D - 1.0f)
+            }
             GameZone.EARTH_1127_CITY -> {
                 val cdx = targetCamX - WorldLayout.PLANET_X
                 val cdy = targetCamY - WorldLayout.PLANET_Y
@@ -3005,6 +3830,8 @@ class GameEngine(private val audio: GameAudio) {
             }
             GameZone.BAXTER_GARAGE -> 0.03f
             GameZone.DOOM_CASTLE_INTERIOR -> LatveriaLayout.getDoomInteriorFloorY(playerX, playerZ) + 0.03f
+            GameZone.AVENGERS_INTERIOR -> 0.03f
+            GameZone.X_MANSION_INTERIOR -> if (playerZ < -7.5f && abs(playerX) < 5.2f) ((-7.5f - playerZ) / 9.0f).coerceIn(0f, 1f) * 3.8f + 0.03f else 0.03f
             GameZone.LATVERIA_CITY -> LatveriaLayout.getExteriorFloorY(playerX, playerZ) + 0.04f
             GameZone.SPACE -> playerY - 12f
             else -> if (onAlternatePlanet) playerY - 0.1f else 0.04f
@@ -3118,6 +3945,48 @@ class GameEngine(private val audio: GameAudio) {
         pose.leftKneePitch = 0f; pose.rightKneePitch = 0f
         headBobY = Math3D.damp(headBobY, targetHeadBob, 16f, dt)
         pose.headBobY = headBobY
+    }
+
+    private fun resolveBoxFloor(cx: Float, cz: Float, hw: Float, hd: Float, topY: Float, r: Float, curFloor: Float): Float {
+        return if (playerX in (cx - hw - r)..(cx + hw + r) && playerZ in (cz - hd - r)..(cz + hd + r) && playerY >= topY - 0.7f && topY > curFloor) topY else curFloor
+    }
+
+    private fun resolveSolidBox(
+        cx: Float, cz: Float, hw: Float, hd: Float, minY: Float, maxY: Float,
+        r: Float, h: Float, curFloor: Float, solidTop: Boolean
+    ): Float {
+        var outFloor = curFloor
+        val minX = cx - hw - r; val maxX = cx + hw + r
+        val minZ = cz - hd - r; val maxZ = cz + hd + r
+        if (playerX in minX..maxX && playerZ in minZ..maxZ) {
+            if (solidTop && playerY >= maxY - 1.1f && velY <= 0f) {
+                if (maxY > outFloor) outFloor = maxY
+            } else if (playerY < maxY - 0.25f && playerY + h > minY) {
+                val dl = abs(playerX - minX); val dr = abs(maxX - playerX)
+                val db = abs(playerZ - minZ); val df = abs(maxZ - playerZ)
+                when (minOf(dl, dr, db, df)) {
+                    dl -> { playerX = minX; if (velX > 0f) velX = 0f }
+                    dr -> { playerX = maxX; if (velX < 0f) velX = 0f }
+                    db -> { playerZ = minZ; if (velZ > 0f) velZ = 0f }
+                    else -> { playerZ = maxZ; if (velZ < 0f) velZ = 0f }
+                }
+            }
+        }
+        return outFloor
+    }
+
+    private fun resolveSolidCircle(cx: Float, cz: Float, radius: Float, topY: Float, r: Float, h: Float) {
+        if (playerY >= topY - 0.2f || playerY + h < 0f) return
+        val dx = playerX - cx
+        val dz = playerZ - cz
+        val minD = radius + r
+        val d2 = dx * dx + dz * dz
+        if (d2 < minD * minD && d2 > 0.0001f) {
+            val d = sqrt(d2)
+            val push = minD - d
+            playerX += (dx / d) * push
+            playerZ += (dz / d) * push
+        }
     }
 
     private fun resolveSolidList(solids: List<Earth828Layout.SolidBox>, r: Float, h: Float, baseFloorY: Float, ceilH: Float) {
@@ -3254,12 +4123,18 @@ class GameEngine(private val audio: GameAudio) {
             isOdinPower = isOdinPower,
             isShieldOut = shieldBoomerang.active,
             hasActiveDome = forceDome.active,
-            canSwing = selectedCharacter == PlayableCharacter.SPIDER_MAN && !inBaxterInterior,
+            canSwing = canPlayerSwingNow(),
             regenActive = regenActiveNow,
             isInSpace = activeZone == GameZone.SPACE,
             isPilotingRocket = isPilotingRocket,
             rocketLaunching = rocketLaunching,
             canExitFantasticar = activeZone == GameZone.EARTH_828_CITY && isFlyingFantasticar,
+            vehicleSelectorOpen = vehicleSelectorOpen,
+            selectedVehicleKind = selectedVehicleKind,
+            selectedVehicleSkin = selectedVehicleSkin,
+            isDrivingVehicle = isDrivingVehicle,
+            canExitVehicle = isDrivingVehicle,
+            isTsunamiActive = tsunamiWave.active,
             spacePlanetDistances = if (activeZone == GameZone.SPACE) {
                 buildList {
                     for (pl in SpaceLayout.planets) {
@@ -3279,7 +4154,12 @@ class GameEngine(private val audio: GameAudio) {
                     add(SpaceMarker("MAGNETO", dm, am, 0xFFC06CFF))
                 }
             } else emptyList(),
-            eventBanner = eventBanner
+            eventBanner = eventBanner,
+            customGlbProfiles = customGlbProfiles,
+            activeGlbId = activeGlbId,
+            customSizeMode = customSizeMode,
+            customPowers = customPowers,
+            travelPickerMode = travelPickerMode
         )
     }
 }

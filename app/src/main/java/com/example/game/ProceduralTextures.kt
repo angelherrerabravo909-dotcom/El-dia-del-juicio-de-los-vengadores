@@ -1921,4 +1921,656 @@ object ProceduralTextures {
         }
         return loadTexture(bmp, repeat = true)
     }
+
+    /** Organic alpha-cutout branch & dense leaf cluster matching the Sketchfab tree references */
+    fun createLeafClusterTexture(withered: Boolean = false): Int {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.TRANSPARENT)
+        val c = Canvas(bmp)
+        val rng = Random(if (withered) 9012 else 4512)
+
+        // Fine branching twigs radiating outward from bottom center
+        val twig = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (withered) Color.rgb(66, 52, 42) else Color.rgb(74, 58, 38)
+            strokeCap = Paint.Cap.ROUND
+            style = Paint.Style.STROKE
+        }
+        twig.strokeWidth = 6f
+        c.drawLine(s * 0.5f, s * 0.96f, s * 0.5f, s * 0.24f, twig)
+        twig.strokeWidth = 4f
+        val branches = listOf(
+            floatArrayOf(0.50f, 0.78f, 0.16f, 0.44f),
+            floatArrayOf(0.50f, 0.74f, 0.84f, 0.42f),
+            floatArrayOf(0.50f, 0.58f, 0.20f, 0.26f),
+            floatArrayOf(0.50f, 0.56f, 0.82f, 0.24f),
+            floatArrayOf(0.50f, 0.42f, 0.30f, 0.14f),
+            floatArrayOf(0.50f, 0.40f, 0.72f, 0.14f)
+        )
+        for (b in branches) {
+            c.drawLine(b[0] * s, b[1] * s, b[2] * s, b[3] * s, twig)
+        }
+
+        // Dense individual pointed leaves layered with sunlit highlights & deep inner shadows
+        val leafPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val count = if (withered) 115 else 195
+        for (i in 0 until count) {
+            val angle = rng.nextFloat() * Math.PI.toFloat() * 2f
+            val rad = (rng.nextFloat() * 0.86f + 0.14f) * s * 0.42f
+            val lx = s * 0.5f + kotlin.math.cos(angle) * rad * 1.05f
+            val ly = s * 0.46f + kotlin.math.sin(angle) * rad * 0.92f
+            val lw = (9f + rng.nextFloat() * 14f)
+            val lh = (4.5f + rng.nextFloat() * 6.5f)
+            val rot = rng.nextFloat() * 360f
+            val shade = rng.nextFloat()
+            leafPaint.color = if (withered) {
+                when {
+                    shade < 0.35f -> Color.rgb(78, 66, 38)
+                    shade < 0.68f -> Color.rgb(104, 82, 42)
+                    else -> Color.rgb(66, 76, 36)
+                }
+            } else {
+                when {
+                    shade < 0.28f -> Color.rgb(38, 72, 22)
+                    shade < 0.58f -> Color.rgb(66, 112, 28)
+                    shade < 0.84f -> Color.rgb(98, 146, 34)
+                    else -> Color.rgb(128, 174, 44)
+                }
+            }
+            c.save()
+            c.translate(lx, ly)
+            c.rotate(rot)
+            val p = Path().apply {
+                moveTo(-lw, 0f)
+                quadTo(0f, -lh * 1.45f, lw, 0f)
+                quadTo(0f, lh * 1.45f, -lw, 0f)
+                close()
+            }
+            c.drawPath(p, leafPaint)
+            c.restore()
+        }
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Deeply fissured organic tree bark texture */
+    fun createBarkTexture(): Int {
+        val w = 256; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(78, 62, 46))
+        val rng = Random(3131)
+        val furrow = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until 120) {
+            val x = rng.nextFloat() * w
+            val y = rng.nextFloat() * h
+            val len = 30f + rng.nextFloat() * 90f
+            val thick = 2f + rng.nextFloat() * 5f
+            val v = rng.nextInt(40)
+            furrow.color = Color.argb(175, 42 + v, 34 + v / 2, 24 + v / 2)
+            furrow.strokeWidth = thick
+            c.drawLine(x, y, x + (rng.nextFloat() - 0.5f) * 8f, y + len, furrow)
+        }
+        val moss = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(72, 68, 92, 42) }
+        repeat(16) {
+            c.drawCircle(rng.nextFloat() * w, rng.nextFloat() * h, 10f + rng.nextFloat() * 22f, moss)
+        }
+        return loadTexture(bmp, repeat = true)
+    }
+
+    /** Weathered rusted steel drum texture matching the "Árbol en lata" Sketchfab reference */
+    fun createRustyBarrelTexture(): Int {
+        val w = 256; val h = 128
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(92, 72, 62))
+        val rng = Random(8801)
+        val rust = Paint(Paint.ANTI_ALIAS_FLAG)
+        repeat(160) {
+            val tone = rng.nextFloat()
+            rust.color = when {
+                tone < 0.45f -> Color.argb(120, 128, 72, 44)
+                tone < 0.78f -> Color.argb(110, 68, 60, 56)
+                else -> Color.argb(100, 154, 96, 56)
+            }
+            c.drawCircle(rng.nextFloat() * w, rng.nextFloat() * h, 6f + rng.nextFloat() * 20f, rust)
+        }
+        val seam = Paint().apply { color = Color.argb(150, 38, 28, 24); strokeWidth = 4f }
+        c.drawLine(0f, 12f, w.toFloat(), 12f, seam)
+        c.drawLine(0f, h - 12f, w.toFloat(), h - 12f, seam)
+        return loadTexture(bmp, repeat = true)
+    }
+
+    /** Stately weathered red-brick masonry texture for X-Mansion exterior */
+    fun createRedBrickTexture(): Int {
+        val w = 256; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(164, 154, 146)) // mortar
+        val rng = Random(10005)
+        val brick = Paint()
+        val rows = 16; val cols = 6
+        val bh = h.toFloat() / rows; val bw = w.toFloat() / cols
+        for (r in 0 until rows) {
+            val off = if (r % 2 == 0) 0f else bw * 0.5f
+            for (col in -1..cols) {
+                val x0 = col * bw + off + 1.5f
+                val y0 = r * bh + 1.5f
+                val d = rng.nextInt(34) - 17
+                brick.color = Color.rgb((138 + d).coerceIn(90, 185), (68 + d / 2).coerceIn(40, 100), (62 + d / 2).coerceIn(36, 94))
+                c.drawRect(x0, y0, x0 + bw - 3f, y0 + bh - 3f, brick)
+            }
+        }
+        // Subtle soot/damage streaks for ruined X-Mansion mood
+        val soot = Paint(Paint.ANTI_ALIAS_FLAG)
+        repeat(10) {
+            soot.color = Color.argb(45, 24, 20, 18)
+            c.drawCircle(rng.nextFloat() * w, rng.nextFloat() * h, 18f + rng.nextFloat() * 34f, soot)
+        }
+        return loadTexture(bmp, repeat = true)
+    }
+
+    /** Ornate crimson, cream, navy & gold Persian foyer rug matching the X-Mansion interior photo */
+    fun createPersianRugTexture(): Int {
+        val w = 512; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(112, 34, 30))
+        val borderCream = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(206, 184, 144); style = Paint.Style.STROKE; strokeWidth = 24f }
+        val borderNavy = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(34, 42, 62); style = Paint.Style.STROKE; strokeWidth = 10f }
+        val gold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(194, 152, 74); style = Paint.Style.STROKE; strokeWidth = 6f }
+        val creamFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(196, 174, 134); style = Paint.Style.FILL }
+        c.drawRect(22f, 22f, w - 22f, h - 22f, borderCream)
+        c.drawRect(44f, 44f, w - 44f, h - 44f, borderNavy)
+        c.drawRect(66f, 66f, w - 66f, h - 66f, gold)
+        // Central medallion
+        val med = Path().apply {
+            moveTo(256f, 118f); lineTo(368f, 256f); lineTo(256f, 394f); lineTo(144f, 256f); close()
+        }
+        c.drawPath(med, creamFill)
+        c.drawPath(med, borderNavy)
+        c.drawCircle(256f, 256f, 68f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(98, 28, 24) })
+        c.drawCircle(256f, 256f, 68f, gold)
+        c.drawCircle(256f, 256f, 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(204, 168, 96) })
+        // Weathered dust/ash scorch patches for destroyed X-Mansion mood
+        val rng = Random(7741)
+        val ash = Paint(Paint.ANTI_ALIAS_FLAG)
+        repeat(18) {
+            ash.color = Color.argb(46, 36, 30, 26)
+            c.drawCircle(rng.nextFloat() * w, rng.nextFloat() * h, 18f + rng.nextFloat() * 44f, ash)
+        }
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Dark warm mahogany hardwood plank floor for X-Mansion foyer */
+    fun createDarkWoodFloorTexture(): Int {
+        val w = 256; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(84, 52, 32))
+        val rng = Random(5150)
+        val plank = Paint()
+        val line = Paint().apply { color = Color.rgb(38, 22, 12); strokeWidth = 2.5f }
+        for (row in 0 until 8) {
+            val y = row * 32f
+            val d = rng.nextInt(26) - 13
+            plank.color = Color.rgb((88 + d).coerceIn(50, 125), (54 + d / 2).coerceIn(30, 82), (32 + d / 2).coerceIn(18, 55))
+            c.drawRect(0f, y, w.toFloat(), y + 32f, plank)
+            c.drawLine(0f, y, w.toFloat(), y, line)
+            val seamX = ((row * 97) % 256).toFloat()
+            c.drawLine(seamX, y, seamX, y + 32f, line)
+        }
+        return loadTexture(bmp, repeat = true)
+    }
+
+    /** Sleek dark reflective concrete floor texture matching the New Avengers Tower interior photo */
+    fun createDarkConcreteFloorTexture(): Int {
+        val w = 256; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(54, 58, 64))
+        val rng = Random(6169)
+        val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
+        repeat(60) {
+            val bright = rng.nextInt(32) - 14
+            sheen.color = Color.argb(45, (64 + bright).coerceIn(30, 118), (68 + bright).coerceIn(34, 122), (74 + bright).coerceIn(38, 128))
+            c.drawCircle(rng.nextFloat() * w, rng.nextFloat() * h, 14f + rng.nextFloat() * 44f, sheen)
+        }
+        val joint = Paint().apply { color = Color.argb(95, 28, 30, 34); strokeWidth = 2f }
+        for (i in 0..4) {
+            val p = i * 64f
+            c.drawLine(p, 0f, p, h.toFloat(), joint)
+            c.drawLine(0f, p, w.toFloat(), p, joint)
+        }
+        return loadTexture(bmp, repeat = true)
+    }
+
+    /** Warm backlit amber-orange glass grid column matching the New Avengers Tower interior photo */
+    fun createAmberGridTexture(): Int {
+        val w = 256; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val grad = Paint().apply {
+            shader = LinearGradient(0f, 0f, 0f, h.toFloat(), Color.rgb(252, 168, 42), Color.rgb(218, 98, 16), Shader.TileMode.CLAMP)
+        }
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), grad)
+        val cell = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rng = Random(6167)
+        for (r in 0 until 8) {
+            for (col in 0 until 4) {
+                val glow = rng.nextInt(40) - 12
+                cell.color = Color.rgb((248 + glow).coerceIn(195, 255), (156 + glow).coerceIn(92, 212), (42 + glow / 2).coerceIn(18, 90))
+                c.drawRect(col * 64f + 4f, r * 32f + 3f, (col + 1) * 64f - 4f, (r + 1) * 32f - 3f, cell)
+            }
+        }
+        val bar = Paint().apply { color = Color.rgb(38, 28, 20); strokeWidth = 4f }
+        for (r in 0..8) c.drawLine(0f, r * 32f, w.toFloat(), r * 32f, bar)
+        for (col in 0..4) c.drawLine(col * 64f, 0f, col * 64f, h.toFloat(), bar)
+        return loadTexture(bmp, repeat = true)
+    }
+
+    /** Weathered ruined rubble stone texture for Sentinel Zone battlefield */
+    fun createRuinedStoneTexture(): Int {
+        val w = 256; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(58, 62, 64))
+        val rng = Random(1999)
+        val patch = Paint(Paint.ANTI_ALIAS_FLAG)
+        repeat(180) {
+            val d = rng.nextInt(40) - 20
+            patch.color = Color.argb(120, (62 + d).coerceIn(24, 110), (66 + d).coerceIn(28, 112), (66 + d).coerceIn(28, 114))
+            c.drawRect(rng.nextFloat() * w, rng.nextFloat() * h, rng.nextFloat() * w, rng.nextFloat() * h, patch)
+        }
+        val crack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(22, 24, 24); strokeWidth = 3.5f; style = Paint.Style.STROKE }
+        repeat(14) {
+            val p = Path()
+            var x = rng.nextFloat() * w; var y = rng.nextFloat() * h
+            p.moveTo(x, y)
+            repeat(4) {
+                x += (rng.nextFloat() - 0.5f) * 56f
+                y += (rng.nextFloat() - 0.5f) * 56f
+                p.lineTo(x, y)
+            }
+            c.drawPath(p, crack)
+        }
+        return loadTexture(bmp, repeat = true)
+    }
+
+    /** Authentic brick-stud top surface texture (white base so it tints cleanly to lavender, white, orange, etc.) */
+    fun createStudPlateTexture(): Int {
+        val w = 256; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(242, 242, 246))
+        val cell = 64f
+        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(58, 40, 40, 56) }
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 255, 255) }
+        val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(228, 228, 234) }
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(72, 110, 110, 128)
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+        }
+        for (ry in 0 until 4) {
+            for (rx in 0 until 4) {
+                val cx = rx * cell + cell * 0.5f
+                val cy = ry * cell + cell * 0.5f
+                c.drawCircle(cx + 2.5f, cy + 3.5f, 19.5f, shadow)
+                c.drawCircle(cx, cy, 19f, rim)
+                c.drawCircle(cx, cy, 15f, inner)
+                c.drawCircle(cx, cy, 19f, ring)
+            }
+        }
+        val seam = Paint().apply { color = Color.argb(26, 50, 50, 68); strokeWidth = 2f }
+        c.drawLine(0f, 128f, w.toFloat(), 128f, seam)
+        return loadTexture(bmp, repeat = true)
+    }
+
+    /** Split 2x2 louvered metallic silver vertical-bar grille matching the classic brick car front screenshot */
+    fun createCarGrilleTexture(): Int {
+        val w = 256; val h = 128
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(168, 166, 162))
+        val slotDark = Paint().apply { color = Color.rgb(52, 50, 50) }
+        val bezel = Paint().apply {
+            color = Color.rgb(206, 204, 198)
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+        }
+        val frameDark = Paint().apply {
+            color = Color.rgb(98, 96, 92)
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+        }
+        for (row in 0..1) {
+            for (col in 0..1) {
+                val x0 = col * 128f + 10f
+                val y0 = row * 64f + 8f
+                val x1 = (col + 1) * 128f - 10f
+                val y1 = (row + 1) * 64f - 8f
+                c.drawRect(x0, y0, x1, y1, Paint().apply { color = Color.rgb(142, 140, 136) })
+                // 4 crisp vertical dark louver slots inside each bay
+                for (s in 0..3) {
+                    val sx = x0 + 14f + s * 22f
+                    c.drawRect(sx, y0 + 8f, sx + 10f, y1 - 8f, slotDark)
+                }
+                c.drawRect(x0, y0, x1, y1, bezel)
+                c.drawRect(x0 - 2f, y0 - 2f, x1 + 2f, y1 + 2f, frameDark)
+            }
+        }
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Deep chevron grooved black rubber tire tread texture matching both car & motorcycle wheels */
+    fun createTireTreadTexture(): Int {
+        val w = 128; val h = 128
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(22, 23, 26))
+        val groove = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(6, 6, 8)
+            strokeWidth = 6f
+            style = Paint.Style.STROKE
+        }
+        val lug = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(42, 44, 48)
+            strokeWidth = 4f
+            style = Paint.Style.STROKE
+        }
+        var y = 0f
+        while (y < h) {
+            c.drawLine(0f, y, 64f, y + 12f, groove)
+            c.drawLine(64f, y + 12f, 128f, y, groove)
+            c.drawLine(0f, y + 8f, 64f, y + 20f, lug)
+            c.drawLine(64f, y + 20f, 128f, y + 8f, lug)
+            y += 22f
+        }
+        c.drawLine(64f, 0f, 64f, h.toFloat(), groove)
+        return loadTexture(bmp, repeat = true)
+    }
+
+    /** Dark Technic chassis beam texture with evenly spaced recessed circular pin holes */
+    fun createTechnicBeamTexture(): Int {
+        val w = 256; val h = 64
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(26, 28, 32))
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(58, 60, 68); style = Paint.Style.STROKE; strokeWidth = 3f }
+        val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(8, 9, 11) }
+        for (i in 0 until 6) {
+            val cx = 22f + i * 42f
+            c.drawCircle(cx, 32f, 15f, hole)
+            c.drawCircle(cx, 32f, 15f, rim)
+        }
+        return loadTexture(bmp, repeat = true)
+    }
+
+    // ==================== SHANG-CHI, NAMOR & BEAST TEXTURES ====================
+
+    /** Red armored martial-arts tunic torso matching Shang-Chi minifigure reference */
+    fun createShangChiTorsoTexture(): Int {
+        val w = 1024; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(176, 22, 26))
+        val darkRed = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(122, 14, 18); style = Paint.Style.FILL }
+        val seam = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(28, 22, 24); strokeWidth = 9f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        val thinSeam = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(34, 26, 28); strokeWidth = 5f; style = Paint.Style.STROKE }
+        val trimGrey = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(66, 62, 64); style = Paint.Style.FILL }
+        val cx = 256f
+
+        // Shaded inner chest V & darker waist armor panels
+        val vChest = Path().apply { moveTo(cx - 110f, 90f); lineTo(cx + 110f, 90f); lineTo(cx, 250f); close() }
+        c.drawPath(vChest, darkRed)
+        c.drawRect(0f, 360f, 82f, 512f, trimGrey)
+        c.drawRect(430f, 360f, 512f, 512f, trimGrey)
+        // Crossed diagonal martial-arts straps across chest
+        for (o in listOf(-32f, 0f, 32f, 64f)) {
+            c.drawLine(cx - 190f, 130f + o, cx + 60f, 440f + o * 0.4f, seam)
+            c.drawLine(cx + 190f, 130f + o, cx - 60f, 440f + o * 0.4f, seam)
+        }
+        // Central placket & geometric rib stitching
+        c.drawLine(cx, 120f, cx, 500f, seam)
+        c.drawLine(cx - 18f, 220f, cx - 18f, 500f, thinSeam)
+        c.drawLine(cx + 18f, 220f, cx + 18f, 500f, thinSeam)
+        // Horizontal dark waist armor tabs
+        for (y in listOf(388f, 424f, 460f)) {
+            c.drawLine(14f, y, 76f, y, thinSeam)
+            c.drawLine(436f, y, 498f, y, thinSeam)
+        }
+        // Back tunic panel lines
+        val bx = 768f
+        c.drawLine(bx, 60f, bx, 500f, seam)
+        c.drawLine(bx - 165f, 140f, bx, 310f, seam)
+        c.drawLine(bx + 165f, 140f, bx, 310f, seam)
+        c.drawRect(512f, 420f, 1024f, 466f, trimGrey)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Serious peach minifigure face matching Shang-Chi reference */
+    fun createShangChiFaceTexture(): Int {
+        val w = 512; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(236, 196, 170))
+        val cx = w * 0.5f; val cy = h * 0.52f
+        val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 18, 22); style = Paint.Style.FILL }
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(252, 252, 254); style = Paint.Style.FILL }
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(34, 24, 20); strokeWidth = 6f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        val cheek = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(168, 114, 88); strokeWidth = 4f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        // Determined eyebrows angled slightly inward
+        c.drawLine(cx - 50f, cy - 26f, cx - 12f, cy - 18f, line)
+        c.drawLine(cx + 50f, cy - 26f, cx + 12f, cy - 18f, line)
+        c.drawLine(cx - 4f, cy - 22f, cx + 4f, cy - 22f, cheek)
+        // Sharp black eyes with crisp white glint
+        c.drawCircle(cx - 24f, cy - 6f, 10f, black)
+        c.drawCircle(cx + 24f, cy - 6f, 10f, black)
+        c.drawCircle(cx - 21f, cy - 9f, 3.2f, white)
+        c.drawCircle(cx + 27f, cy - 9f, 3.2f, white)
+        // Sculpted cheek lines & downturned serious mouth
+        c.drawLine(cx - 56f, cy + 12f, cx - 44f, cy + 32f, cheek)
+        c.drawLine(cx + 56f, cy + 12f, cx + 44f, cy + 32f, cheek)
+        val mouth = Path().apply { moveTo(cx - 20f, cy + 34f); quadTo(cx, cy + 26f, cx + 20f, cy + 34f) }
+        c.drawPath(mouth, line)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Jet-black legs with vertical wavy silver-white stripe & subtle dark red/grey toe caps */
+    fun createShangChiLegAtlasTexture(): Int {
+        val w = 256; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(20, 22, 26))
+        val stripe = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(220, 226, 232); strokeWidth = 9f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        val seam = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(122, 128, 136); strokeWidth = 4f; style = Paint.Style.STROKE }
+        val wave = Path().apply {
+            moveTo(w * 0.50f, 10f)
+            quadTo(w * 0.42f, 54f, w * 0.54f, 96f)
+            quadTo(w * 0.62f, 138f, w * 0.46f, 180f)
+            quadTo(w * 0.40f, 206f, w * 0.52f, 224f)
+        }
+        c.drawPath(wave, stripe)
+        c.drawLine(w * 0.22f, 14f, w * 0.22f, 185f, seam)
+        // Subtle red & charcoal shoe toe cap trim at bottom
+        c.drawRect(12f, 226f, w - 12f, 240f, Paint().apply { color = Color.rgb(52, 54, 60) })
+        c.drawRect(12f, 240f, w - 12f, 250f, Paint().apply { color = Color.rgb(146, 24, 28) })
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Bare muscular bronze torso with ornate golden Talokanil collar necklace & Mesoamerican belt */
+    fun createNamorTorsoTexture(): Int {
+        val w = 1024; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(196, 114, 58))
+        val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(148, 76, 34); strokeWidth = 7f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        val gold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(242, 194, 46); style = Paint.Style.FILL }
+        val goldDark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(156, 98, 20); strokeWidth = 5f; style = Paint.Style.STROKE }
+        val redBead = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(138, 34, 24); style = Paint.Style.FILL }
+        val whiteBead = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(246, 242, 226); style = Paint.Style.FILL }
+        val teal = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(34, 178, 168); style = Paint.Style.FILL }
+        val cx = 256f
+
+        // Muscular bronze pectoral & abs shading
+        val pec = Path().apply { moveTo(cx - 126f, 232f); quadTo(cx - 56f, 272f, cx, 244f); quadTo(cx + 56f, 272f, cx + 126f, 232f) }
+        c.drawPath(pec, shade)
+        c.drawLine(cx, 248f, cx, 398f, shade)
+        c.drawLine(cx - 64f, 304f, cx + 64f, 304f, shade)
+        c.drawLine(cx - 56f, 356f, cx + 56f, 356f, shade)
+
+        // Ornate multi-row golden collar necklace on upper chest
+        c.drawArc(cx - 196f, -158f, cx + 196f, 184f, 0f, 180f, false, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(138, 34, 24); strokeWidth = 76f; style = Paint.Style.STROKE
+        })
+        c.drawArc(cx - 188f, -150f, cx + 188f, 176f, 0f, 180f, false, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(242, 194, 46); strokeWidth = 42f; style = Paint.Style.STROKE
+        })
+        for (i in 0..14) {
+            val ang = Math.toRadians(14.0 + i * 10.8)
+            val rx = cx + (Math.cos(ang) * 182.0).toFloat()
+            val ry = 14f + (Math.sin(ang) * 172.0).toFloat()
+            c.drawCircle(rx, ry, 9f, whiteBead)
+            c.drawCircle(rx, ry - 18f, 6f, redBead)
+            c.drawCircle(rx, ry + 18f, 7f, gold)
+        }
+        // Ornate Mesoamerican gold belt with central carved emblem
+        c.drawRect(0f, 404f, 512f, 492f, gold)
+        c.drawRect(0f, 404f, 512f, 418f, redBead)
+        c.drawRect(0f, 478f, 512f, 492f, teal)
+        for (x in 16 until 500 step 42) {
+            c.drawRect(x.toFloat(), 426f, (x + 26).toFloat(), 470f, goldDark)
+        }
+        // Central carved gold medallion buckle
+        c.drawRoundRect(cx - 56f, 386f, cx + 56f, 496f, 20f, 20f, gold)
+        c.drawRoundRect(cx - 56f, 386f, cx + 56f, 496f, 20f, 20f, goldDark)
+        c.drawCircle(cx, 441f, 24f, goldDark)
+        c.drawCircle(cx, 441f, 12f, teal)
+
+        // Back shading & golden belt continuation
+        val bx = 768f
+        c.drawLine(bx, 120f, bx, 396f, shade)
+        c.drawLine(bx - 96f, 148f, bx - 44f, 272f, shade)
+        c.drawLine(bx + 96f, 148f, bx + 44f, 272f, shade)
+        c.drawRect(512f, 404f, 1024f, 492f, gold)
+        c.drawRect(512f, 404f, 1024f, 418f, redBead)
+        c.drawRect(512f, 478f, 1024f, 492f, teal)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Intense bronze minifigure face matching Namor reference */
+    fun createNamorFaceTexture(): Int {
+        val w = 512; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(196, 114, 58))
+        val cx = w * 0.5f; val cy = h * 0.52f
+        val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 16, 18); style = Paint.Style.FILL }
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(252, 252, 254); style = Paint.Style.FILL }
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(28, 18, 14); strokeWidth = 6.5f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        val cheek = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(138, 68, 28); strokeWidth = 4f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        // Fierce sharply angled brows
+        val lBrow = Path().apply { moveTo(cx - 56f, cy - 18f); lineTo(cx - 34f, cy - 30f); lineTo(cx - 10f, cy - 16f) }
+        val rBrow = Path().apply { moveTo(cx + 56f, cy - 18f); lineTo(cx + 34f, cy - 30f); lineTo(cx + 10f, cy - 16f) }
+        c.drawPath(lBrow, line); c.drawPath(rBrow, line)
+        // Glossy eyes
+        c.drawCircle(cx - 24f, cy - 6f, 10f, black); c.drawCircle(cx + 24f, cy - 6f, 10f, black)
+        c.drawCircle(cx - 21f, cy - 9f, 3.2f, white); c.drawCircle(cx + 27f, cy - 9f, 3.2f, white)
+        c.drawLine(cx - 58f, cy + 12f, cx - 44f, cy + 32f, cheek)
+        c.drawLine(cx + 58f, cy + 12f, cx + 44f, cy + 32f, cheek)
+        // Stern flat mouth
+        c.drawLine(cx - 24f, cy + 30f, cx + 24f, cy + 30f, line)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Bare bronze legs topped with turquoise-teal & gold Aztec/Talokanil chevron trunks */
+    fun createNamorLegAtlasTexture(classicGreen: Boolean): Int {
+        val w = 256; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(196, 114, 58))
+        val trunksBase = if (classicGreen) Color.rgb(20, 112, 68) else Color.rgb(28, 178, 168)
+        c.drawRect(0f, 0f, w.toFloat(), 96f, Paint().apply { color = trunksBase })
+        val gold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(242, 198, 48); strokeWidth = 9f; style = Paint.Style.STROKE }
+        val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(14, 88, 92); strokeWidth = 5f; style = Paint.Style.STROKE }
+        // Diagonal geometric chevron pattern matching reference shorts
+        for (x in -32 until w + 48 step 36) {
+            c.drawLine(x.toFloat(), 0f, (x + 48).toFloat(), 92f, gold)
+            c.drawLine((x + 18).toFloat(), 0f, (x - 30).toFloat(), 92f, dark)
+        }
+        c.drawRect(0f, 84f, w.toFloat(), 98f, Paint().apply { color = Color.rgb(242, 194, 46) })
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Royal cobalt-blue furry body texture with dark navy fur tufts matching Beast BigFig reference */
+    fun createBeastFurTexture(): Int {
+        val w = 256; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(26, 86, 162))
+        val darkFur = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(12, 42, 88); strokeWidth = 4.5f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        val hiFur = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(52, 118, 200); strokeWidth = 3f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        val rng = Random(10005)
+        for (i in 0 until 72) {
+            val x = rng.nextFloat() * w
+            val y = rng.nextFloat() * h
+            val p = Path().apply {
+                moveTo(x, y)
+                lineTo(x + 7f, y + 12f)
+                lineTo(x + 14f, y + 2f)
+                lineTo(x + 21f, y + 15f)
+            }
+            c.drawPath(p, if (i % 4 == 0) hiFur else darkFur)
+        }
+        return loadTexture(bmp, repeat = true)
+    }
+
+    /** Beast cobalt-blue fanged face texture (with optional round black scientist glasses matching inset!) */
+    fun createBeastFaceTexture(withGlasses: Boolean): Int {
+        val w = 512; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(28, 90, 168))
+        val cx = w * 0.5f; val cy = h * 0.52f
+        val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(14, 16, 22); style = Paint.Style.FILL }
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(252, 252, 255); style = Paint.Style.FILL }
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(10, 26, 52); strokeWidth = 7f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        val darkFur = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(14, 46, 94); strokeWidth = 5f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+
+        // Bushy dark furrowed brows
+        c.drawLine(cx - 56f, cy - 30f, cx - 10f, cy - 16f, black)
+        c.drawLine(cx + 56f, cy - 30f, cx + 10f, cy - 16f, black)
+        c.drawLine(cx - 56f, cy - 30f, cx - 10f, cy - 16f, line)
+        c.drawLine(cx + 56f, cy - 30f, cx + 10f, cy - 16f, line)
+        // Cheek fur creases
+        c.drawLine(cx - 64f, cy + 6f, cx - 44f, cy + 22f, darkFur)
+        c.drawLine(cx + 64f, cy + 6f, cx + 44f, cy + 22f, darkFur)
+        // Expressive eyes
+        c.drawCircle(cx - 26f, cy - 4f, 11f, black)
+        c.drawCircle(cx + 26f, cy - 4f, 11f, black)
+        c.drawCircle(cx - 23f, cy - 7f, 3.8f, white)
+        c.drawCircle(cx + 29f, cy - 7f, 3.8f, white)
+        // Broad blue nose bridge hint
+        c.drawLine(cx - 10f, cy + 12f, cx + 10f, cy + 12f, darkFur)
+        // Scowl mouth with two crisp white lower fangs!
+        val mouth = Path().apply { moveTo(cx - 32f, cy + 32f); quadTo(cx, cy + 26f, cx + 32f, cy + 32f) }
+        c.drawPath(mouth, line)
+        val fL = Path().apply { moveTo(cx - 22f, cy + 31f); lineTo(cx - 17f, cy + 19f); lineTo(cx - 12f, cy + 30f); close() }
+        val fR = Path().apply { moveTo(cx + 12f, cy + 30f); lineTo(cx + 17f, cy + 19f); lineTo(cx + 22f, cy + 31f); close() }
+        c.drawPath(fL, white); c.drawPath(fR, white)
+
+        if (withGlasses) {
+            // Iconic round black-rimmed glasses with bright diagonal glass reflection!
+            val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(16, 18, 22); strokeWidth = 6.5f; style = Paint.Style.STROKE }
+            val glare = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(130, 240, 248, 255); strokeWidth = 5f; style = Paint.Style.STROKE }
+            c.drawCircle(cx - 26f, cy - 4f, 20f, rim)
+            c.drawCircle(cx + 26f, cy - 4f, 20f, rim)
+            c.drawLine(cx - 6f, cy - 4f, cx + 6f, cy - 4f, rim)
+            c.drawLine(cx - 46f, cy - 6f, cx - 78f, cy - 10f, rim)
+            c.drawLine(cx + 46f, cy - 6f, cx + 78f, cy - 10f, rim)
+            c.drawLine(cx - 35f, cy + 4f, cx - 18f, cy - 14f, glare)
+            c.drawLine(cx + 17f, cy + 4f, cx + 34f, cy - 14f, glare)
+        }
+        return loadTexture(bmp, repeat = false)
+    }
 }

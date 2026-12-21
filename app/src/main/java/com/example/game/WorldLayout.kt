@@ -11,16 +11,16 @@ import kotlin.random.Random
 object WorldLayout {
     const val ARENA_HALF = 108f
 
-    // Shared exact coordinates for the solid colliding planet — farther back & higher, looming directly ABOVE Magneto!
+    // Shared exact coordinates for the solid colliding planet — looming CLOSE directly ABOVE Magneto (Incursion with Tierra-10005!)
     const val PLANET_X = -10f
-    const val PLANET_Y = 98f
-    const val PLANET_Z = -168f
-    const val PLANET_RADIUS = 50f
+    const val PLANET_Y = 92f
+    const val PLANET_Z = -146f
+    const val PLANET_RADIUS = 54f
 
     // Magneto floats statically right BELOW the colliding Earth so the giant planet hovers directly above him!
     const val MAGNETO_X = PLANET_X
-    const val MAGNETO_Y = PLANET_Y - PLANET_RADIUS - 13f // y = 35m (planet bottom is at y = 48m!)
-    const val MAGNETO_Z = PLANET_Z + 34f // z = -134m, clearly visible in front/below the planet
+    const val MAGNETO_Y = PLANET_Y - PLANET_RADIUS - 12f // y = 26m (planet bottom is at y = 38m!)
+    const val MAGNETO_Z = PLANET_Z + 32f // z = -114m, clearly visible in front/below the planet
 
     // Bomb ascends toward Magneto right underneath the looming planet
     const val BOMB_X = MAGNETO_X

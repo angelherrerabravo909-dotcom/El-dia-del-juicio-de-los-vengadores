@@ -92,6 +92,7 @@ object Shaders {
             vec3 base = uColor;
             if (uUseTex > 0.5) {
                 vec4 t = texture2D(uTex, vUv);
+                if (uUseTex > 1.5 && t.a < 0.32) discard;
                 base *= t.rgb;
             }
             float hemi = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);

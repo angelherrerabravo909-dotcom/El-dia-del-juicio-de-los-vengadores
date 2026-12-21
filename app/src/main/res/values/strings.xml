@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Incursión Araña</string>
-    <string name="title_main">INCURSIÓN: ARAÑA</string>
+    <string name="app_name">El Fin de los Héroes</string>
+    <string name="title_main">EL FIN DE LOS HÉROES</string>
     <string name="mission_name">SOLO QUISE SALVAR LOS DOS PLANETAS</string>
     <string name="subtitle_main">DOOMSDAY • PRUEBA 3D</string>
-    <string name="btn_play">JUGAR MISIÓN</string>
+    <string name="btn_play">MODO HISTORIA</string>
     <string name="btn_free_roam">MODO LIBRE</string>
     <string name="btn_skip_intro">SALTAR INTRO</string>
     <string name="btn_resume">CONTINUAR</string>
@@ -105,4 +105,23 @@
     <string name="action_shield_out">VOLV.</string>
     <string name="action_force_dome">CAMPO</string>
     <string name="action_hover">FLOTAR</string>
+    <string name="btn_import_glb">IMPORTAR GLB</string>
+    <string name="travel_x_mansion">MANSIÓN X</string>
+    <string name="travel_sentinel_zone">CENTINELAS</string>
+    <string name="action_size_shift">TAMAÑO</string>
+    <string name="label_avengers_int">TORRE AVENGERS • INTERIOR</string>
+    <string name="label_earth_10005_badge">TIERRA-10005</string>
+    <string name="label_x_mansion">MANSIÓN X</string>
+    <string name="label_x_mansion_int">MANSIÓN X • DESTRUIDA</string>
+    <string name="label_sentinel_zone">ZONA DE LOS CENTINELAS</string>
+    <string name="desc_vehicles">Selector de vehículos</string>
+    <string name="vehicle_selector_title">VEHÍCULOS</string>
+    <string name="vehicle_spawn">SACAR</string>
+    <string name="vehicle_drive">MONTAR</string>
+    <string name="action_exit_vehicle">BAJAR</string>
+    <string name="desc_exit_vehicle">Bajar del vehículo</string>
+    <string name="action_rings">ANILLOS</string>
+    <string name="action_ring_burst">10 ANILLOS</string>
+    <string name="action_water">AGUA</string>
+    <string name="action_tsunami">TSUNAMI</string>
 </resources>

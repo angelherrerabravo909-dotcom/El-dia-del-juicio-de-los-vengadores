@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.FrontHand
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
@@ -82,6 +83,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.game.CustomPower
 import com.example.game.GameEngine
 import com.example.game.GameHudState
 import com.example.game.GamePhase
@@ -168,9 +170,14 @@ fun GameHudOverlay(
             CharacterSelectorOverlay(hud = hud, engine = engine)
         }
 
-        // Free Roam World-Edge Destination Travel Picker (Torre Baxter / Latveria)
+        // In-game Vehicle Selector (beside Character Selector in HUD!)
+        if (hud.vehicleSelectorOpen) {
+            VehicleSelectorOverlay(hud = hud, engine = engine)
+        }
+
+        // Free Roam World-Edge Destination Travel Picker (Torre Baxter/Latveria OR Mansión X/Centinelas)
         if (hud.travelPickerOpen) {
-            TravelPickerOverlay(engine = engine)
+            TravelPickerOverlay(engine = engine, mode = hud.travelPickerMode)
         }
 
         // Edge-to-edge black fade overlay for Baxter, Fantasticar & Latveria transitions
@@ -501,36 +508,101 @@ private fun MenuOverlay(hud: GameHudState, engine: GameEngine) {
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // MODO LIBRE is active and primary
                 Button(
-                    onClick = { engine.startMission() },
+                    onClick = { engine.startFreeRoam() },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SpiderCrimson,
                         contentColor = SilverWeb
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
-                        .height(50.dp)
-                        .testTag("play_mission_button")
+                        .height(52.dp)
+                        .testTag("free_roam_button")
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.btn_play), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.btn_free_roam), style = MaterialTheme.typography.labelLarge)
                 }
 
-                OutlinedButton(
-                    onClick = { engine.startFreeRoam() },
+                // MODO HISTORIA marked as PRÓXIMAMENTE while story missions are polished
+                Surface(
+                    color = Color(0x660D1320),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color(0x550D1320),
-                        contentColor = SilverWeb
-                    ),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, IncursionEmerald.copy(alpha = 0.7f)),
                     modifier = Modifier
-                        .height(50.dp)
-                        .testTag("free_roam_button")
+                        .height(52.dp)
+                        .border(1.dp, SoftBorder, RoundedCornerShape(14.dp))
+                        .testTag("story_mode_soon")
                 ) {
-                    Text(stringResource(R.string.btn_free_roam), style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = MutedAsh,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.btn_play),
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                color = SilverWeb.copy(alpha = 0.78f)
+                            )
+                            Text(
+                                text = stringResource(R.string.world_coming_soon),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                color = MoltenGold.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Upcoming sections requested: Batallas & Tutorial (Próximamente)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(
+                    Pair(R.string.btn_battles, "menu_battles_soon"),
+                    Pair(R.string.btn_tutorial, "menu_tutorial_soon")
+                ).forEach { (titleRes, tag) ->
+                    Surface(
+                        color = Color(0x550D1320),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .border(1.dp, SoftBorder, RoundedCornerShape(12.dp))
+                            .testTag(tag)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = MutedAsh,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = stringResource(titleRes),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = SilverWeb.copy(alpha = 0.78f)
+                                )
+                                Text(
+                                    text = stringResource(R.string.world_coming_soon),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                    color = MutedAsh
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -649,6 +721,14 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                                 "${stringResource(R.string.label_latveria)} • ${hud.selectedCharacter.displayName.uppercase()}"
                             hud.activeZone == GameZone.DOOM_CASTLE_INTERIOR ->
                                 "${stringResource(R.string.label_doom_castle)} • ${hud.selectedCharacter.displayName.uppercase()}"
+                            hud.activeZone == GameZone.AVENGERS_INTERIOR ->
+                                "${stringResource(R.string.label_avengers_int)} • ${hud.selectedCharacter.displayName.uppercase()}"
+                            hud.activeZone == GameZone.X_MANSION_INTERIOR ->
+                                "${stringResource(R.string.label_x_mansion_int)} • ${hud.selectedCharacter.displayName.uppercase()}"
+                            hud.activeZone == GameZone.SENTINEL_ZONE ->
+                                "${stringResource(R.string.label_sentinel_zone)} • ${hud.selectedCharacter.displayName.uppercase()}"
+                            hud.activeZone == GameZone.EARTH_10005_MANSION ->
+                                "${stringResource(R.string.label_earth_10005_badge)} • ${hud.selectedCharacter.displayName.uppercase()}"
                             hud.phase == GamePhase.FREE_ROAM && hud.activeWorld == WorldId.EARTH_828 ->
                                 "${stringResource(R.string.label_earth_828_badge)} • ${hud.selectedCharacter.displayName.uppercase()}"
                             hud.phase == GamePhase.FREE_ROAM && hud.activeWorld == WorldId.EARTH_616 ->
@@ -663,6 +743,8 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                         val modeColor = when {
                             hud.activeZone == GameZone.SPACE -> Color(0xFF7EC8FF)
                             hud.activeZone == GameZone.LATVERIA_CITY || hud.activeZone == GameZone.DOOM_CASTLE_INTERIOR -> IncursionEmerald
+                            hud.activeZone == GameZone.SENTINEL_ZONE -> Color(0xFFFF8844)
+                            hud.activeWorld == WorldId.EARTH_10005 -> IncursionEmerald
                             hud.activeWorld == WorldId.EARTH_828 -> Color(0xFF39A8E8)
                             hud.activeWorld == WorldId.EARTH_616 -> MoltenGold
                             else -> IncursionEmerald
@@ -911,13 +993,20 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                 GameZone.BAXTER_GARAGE -> stringResource(R.string.label_baxter_garage)
                 GameZone.LATVERIA_CITY -> stringResource(R.string.label_latveria)
                 GameZone.DOOM_CASTLE_INTERIOR -> stringResource(R.string.label_doom_castle)
+                GameZone.AVENGERS_INTERIOR -> stringResource(R.string.label_avengers_int)
+                GameZone.EARTH_10005_MANSION -> stringResource(R.string.label_x_mansion)
+                GameZone.X_MANSION_INTERIOR -> stringResource(R.string.label_x_mansion_int)
+                GameZone.SENTINEL_ZONE -> stringResource(R.string.label_sentinel_zone)
                 else -> null
             }
             AnimatedVisibility(visible = zoneBadge != null, enter = fadeIn(), exit = fadeOut()) {
                 zoneBadge?.let { label ->
                     val badgeAccent = when {
                         hud.activeZone == GameZone.SPACE -> Color(0xFF7EC8FF)
-                        hud.activeZone == GameZone.LATVERIA_CITY || hud.activeZone == GameZone.DOOM_CASTLE_INTERIOR -> IncursionEmerald
+                        hud.activeZone == GameZone.SENTINEL_ZONE -> Color(0xFFFF8844)
+                        hud.activeZone == GameZone.AVENGERS_INTERIOR -> MoltenGold
+                        hud.activeZone == GameZone.LATVERIA_CITY || hud.activeZone == GameZone.DOOM_CASTLE_INTERIOR ||
+                            hud.activeZone == GameZone.EARTH_10005_MANSION || hud.activeZone == GameZone.X_MANSION_INTERIOR -> IncursionEmerald
                         else -> Color(0xFF39A8E8)
                     }
                     Surface(
@@ -1070,6 +1159,25 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                 }
             }
 
+            // Vehicle Selector button right next to Character Selector!
+            Surface(
+                color = CardGlass,
+                shape = CircleShape,
+                modifier = Modifier.border(1.dp, Color(hud.selectedVehicleKind.primaryColor).copy(alpha = 0.85f), CircleShape)
+            ) {
+                IconButton(
+                    onClick = { engine.openVehicleSelector() },
+                    modifier = Modifier.testTag("vehicle_selector_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DirectionsCar,
+                        contentDescription = stringResource(R.string.desc_vehicles),
+                        tint = SilverWeb,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
             if (hud.activeZone == GameZone.EARTH_1127_CITY) {
                 Surface(
                     color = if (hud.planetViewActive) IncursionEmerald.copy(alpha = 0.28f) else CardGlass,
@@ -1154,21 +1262,24 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
         }
 
         AnimatedVisibility(
-            visible = hud.canExitFantasticar,
+            visible = hud.canExitFantasticar || hud.canExitVehicle,
             enter = fadeIn() + scaleIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = if (hud.speedKmh >= 24) 38.dp else 14.dp)
         ) {
-            val exitDesc = stringResource(R.string.desc_exit_car)
+            val exitDesc = if (hud.canExitVehicle) stringResource(R.string.desc_exit_vehicle) else stringResource(R.string.desc_exit_car)
+            val exitLabel = if (hud.canExitVehicle) stringResource(R.string.action_exit_vehicle) else stringResource(R.string.action_exit_car)
             Surface(
                 color = Color(0xEE0A1624),
                 shape = RoundedCornerShape(50.dp),
                 modifier = Modifier
                     .border(1.5.dp, Color(0xFF39A8E8), RoundedCornerShape(50.dp))
                     .semantics { contentDescription = exitDesc }
-                    .clickable { engine.exitOutsideFantasticar() }
+                    .clickable {
+                        if (hud.canExitVehicle) engine.exitVehicle() else engine.exitOutsideFantasticar()
+                    }
                     .testTag("exit_fantasticar_button")
             ) {
                 Row(
@@ -1183,7 +1294,7 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = stringResource(R.string.action_exit_car),
+                        text = exitLabel,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = SilverWeb
                     )
@@ -1192,6 +1303,7 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
         }
 
         val isVehicleFlight = hud.isFlyingFantasticar || hud.isPilotingRocket
+        val isAnyVehicle = isVehicleFlight || hud.isDrivingVehicle
 
         // BOTTOM RIGHT: Ergonomic 5-button Spider-Man Action Cluster with dedicated GOLPE button!
         Box(
@@ -1202,9 +1314,9 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
         ) {
             // Large primary melee PUNCH / BOOST button
             TapActionButton(
-                label = if (isVehicleFlight) stringResource(R.string.action_fly_boost) else stringResource(R.string.action_punch),
-                icon = if (isVehicleFlight) Icons.Rounded.Speed else Icons.Rounded.FrontHand,
-                accentColor = if (isVehicleFlight) Color(0xFF39A8E8) else SpiderCrimson,
+                label = if (isAnyVehicle) stringResource(R.string.action_fly_boost) else stringResource(R.string.action_punch),
+                icon = if (isAnyVehicle) Icons.Rounded.Speed else Icons.Rounded.FrontHand,
+                accentColor = if (isAnyVehicle) Color(0xFF39A8E8) else SpiderCrimson,
                 size = 74.dp,
                 description = stringResource(R.string.desc_punch),
                 testTag = "punch_button",
@@ -1212,31 +1324,52 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                 modifier = Modifier.align(Alignment.BottomEnd)
             )
 
-            // Large HOLD button: VOLAR (Johnny Flame-On / Magneto) / PLANEAR (Doom) / SUBIR (Fantasticar or Rocket) / BALAN
-            val swingLabel = when {
-                isVehicleFlight -> stringResource(R.string.action_fly_up)
-                hud.isFlyingHero -> stringResource(R.string.action_fly)
-                hud.selectedCharacter == PlayableCharacter.DR_DOOM -> stringResource(R.string.action_glide)
-                else -> stringResource(R.string.action_swing)
+            // Large HOLD button: ONLY shown for Spider-Man, flying heroes, Dr. Doom, flying vehicles, and custom GLB with FLIGHT/WEB_SWING
+            val isCustomGlb = hud.selectedCharacter == PlayableCharacter.CUSTOM_GLB
+            val customHasFlight = isCustomGlb && hud.customPowers.contains(CustomPower.FLIGHT)
+            val customHasSwing = isCustomGlb && hud.customPowers.contains(CustomPower.WEB_SWING)
+            val showHoldAction = !hud.isDrivingVehicle && (
+                isVehicleFlight ||
+                    hud.isFlyingHero ||
+                    hud.selectedCharacter == PlayableCharacter.SPIDER_MAN ||
+                    hud.selectedCharacter == PlayableCharacter.DR_DOOM ||
+                    customHasFlight || customHasSwing
+                )
+            if (showHoldAction) {
+                val swingLabel = when {
+                    isVehicleFlight -> stringResource(R.string.action_fly_up)
+                    customHasFlight -> stringResource(R.string.action_fly)
+                    customHasSwing -> stringResource(R.string.action_swing)
+                    hud.selectedCharacter == PlayableCharacter.PROFESSOR_X -> stringResource(R.string.action_hover)
+                    hud.isFlyingHero -> stringResource(R.string.action_fly)
+                    hud.selectedCharacter == PlayableCharacter.DR_DOOM -> stringResource(R.string.action_glide)
+                    else -> stringResource(R.string.action_swing)
+                }
+                val swingAccent = when {
+                    hud.isSwinging || isVehicleFlight || customHasFlight -> IncursionEmerald
+                    hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM && hud.isFlameOn -> Color(0xFFFF8822)
+                    hud.selectedCharacter == PlayableCharacter.MAGNETO -> Color(0xFFC06CFF)
+                    hud.selectedCharacter == PlayableCharacter.SENTRY -> if (hud.isVoidForm) Color(0xFF9EA7B8) else MoltenGold
+                    hud.selectedCharacter == PlayableCharacter.THOR -> if (hud.isOdinPower) Color(0xFFFFD84D) else Color(0xFF5CE1FF)
+                    hud.selectedCharacter == PlayableCharacter.STEVE_ROGERS -> Color(0xFF5CE1FF)
+                    hud.selectedCharacter == PlayableCharacter.PROFESSOR_X -> MoltenGold
+                    hud.selectedCharacter == PlayableCharacter.SAM_WILSON -> Color(0xFF4BA6FF)
+                    hud.isFlyingHero -> IncursionEmerald
+                    else -> MoltenGold
+                }
+                HoldActionButton(
+                    label = swingLabel,
+                    icon = Icons.Rounded.Bolt,
+                    accentColor = swingAccent,
+                    size = 66.dp,
+                    description = stringResource(R.string.desc_swing),
+                    testTag = "swing_button",
+                    onHoldChanged = { held -> engine.swingHeld = held },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 26.dp, end = 4.dp)
+                )
             }
-            val swingAccent = when {
-                hud.isSwinging || isVehicleFlight || hud.isFlyingHero -> IncursionEmerald
-                hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM && hud.isFlameOn -> Color(0xFFFF8822)
-                hud.selectedCharacter == PlayableCharacter.MAGNETO -> Color(0xFFC06CFF)
-                else -> MoltenGold
-            }
-            HoldActionButton(
-                label = swingLabel,
-                icon = Icons.Rounded.Bolt,
-                accentColor = swingAccent,
-                size = 66.dp,
-                description = stringResource(R.string.desc_swing),
-                testTag = "swing_button",
-                onHoldChanged = { held -> engine.swingHeld = held },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 26.dp, end = 4.dp)
-            )
 
             // Secondary tap button: SALTO / BAJAR (descend in Fantasticar or Rocket!)
             TapActionButton(
@@ -1252,22 +1385,56 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                     .padding(start = 98.dp, bottom = 4.dp)
             )
 
-            // Secondary tap button: Ranged Power / Weapon (FUEGO, DISPARO, ONDA, PULSO, ENERGÍA, RED)
+            // Secondary tap button: Ranged Power / Weapon
             if (!isVehicleFlight) {
-                val rangedLabel = when (hud.selectedCharacter) {
-                    PlayableCharacter.JOHNNY_STORM -> stringResource(R.string.action_fireball)
-                    PlayableCharacter.DEADPOOL -> stringResource(R.string.action_shoot)
-                    PlayableCharacter.SUE_STORM -> stringResource(R.string.action_force_blast)
-                    PlayableCharacter.MAGNETO -> stringResource(R.string.action_magnet_pulse)
-                    PlayableCharacter.DR_DOOM -> stringResource(R.string.action_energy)
+                val rangedLabel = when {
+                    isCustomGlb -> when {
+                        hud.customPowers.contains(CustomPower.FIRE_BLAST) -> stringResource(R.string.action_fireball)
+                        hud.customPowers.contains(CustomPower.LIGHTNING) -> stringResource(R.string.action_lightning)
+                        hud.customPowers.contains(CustomPower.MAGNETISM) -> stringResource(R.string.action_magnet_pulse)
+                        hud.customPowers.contains(CustomPower.PSYCHIC) -> stringResource(R.string.action_psychic)
+                        hud.customPowers.contains(CustomPower.VOID_SHADOW) -> stringResource(R.string.action_void_blast)
+                        hud.customPowers.contains(CustomPower.INVIS_DOME) -> stringResource(R.string.action_force_blast)
+                        hud.customPowers.contains(CustomPower.SHIELD_THROW) -> stringResource(R.string.action_shield)
+                        else -> stringResource(R.string.action_web)
+                    }
+                    hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM -> stringResource(R.string.action_fireball)
+                    hud.selectedCharacter == PlayableCharacter.DEADPOOL || hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN -> stringResource(R.string.action_shoot)
+                    hud.selectedCharacter == PlayableCharacter.SUE_STORM -> stringResource(R.string.action_force_blast)
+                    hud.selectedCharacter == PlayableCharacter.MAGNETO -> stringResource(R.string.action_magnet_pulse)
+                    hud.selectedCharacter == PlayableCharacter.DR_DOOM -> stringResource(R.string.action_energy)
+                    hud.selectedCharacter == PlayableCharacter.SENTRY -> stringResource(if (hud.isVoidForm) R.string.action_void_blast else R.string.action_energy)
+                    hud.selectedCharacter == PlayableCharacter.THOR || hud.selectedCharacter == PlayableCharacter.STEVE_ROGERS -> stringResource(R.string.action_lightning)
+                    hud.selectedCharacter == PlayableCharacter.PROFESSOR_X -> stringResource(R.string.action_psychic)
+                    hud.selectedCharacter == PlayableCharacter.SAM_WILSON -> stringResource(if (hud.isShieldOut) R.string.action_shield_out else R.string.action_shield)
+                    hud.selectedCharacter == PlayableCharacter.SHANG_CHI -> stringResource(R.string.action_rings)
+                    hud.selectedCharacter == PlayableCharacter.NAMOR -> stringResource(R.string.action_water)
                     else -> stringResource(R.string.action_web)
                 }
-                val rangedAccent = when (hud.selectedCharacter) {
-                    PlayableCharacter.JOHNNY_STORM -> Color(0xFFFF8822)
-                    PlayableCharacter.DEADPOOL -> MoltenGold
-                    PlayableCharacter.SUE_STORM -> Color(0xFF5CE1FF)
-                    PlayableCharacter.MAGNETO -> Color(0xFFC06CFF)
-                    PlayableCharacter.DR_DOOM -> IncursionEmerald
+                val rangedAccent = when {
+                    isCustomGlb -> when {
+                        hud.customPowers.contains(CustomPower.FIRE_BLAST) -> Color(0xFFFF8822)
+                        hud.customPowers.contains(CustomPower.LIGHTNING) -> Color(0xFF5CE1FF)
+                        hud.customPowers.contains(CustomPower.MAGNETISM) -> Color(0xFFC06CFF)
+                        hud.customPowers.contains(CustomPower.PSYCHIC) -> Color(0xFFFFE066)
+                        hud.customPowers.contains(CustomPower.VOID_SHADOW) -> Color(0xFF8C96AA)
+                        hud.customPowers.contains(CustomPower.INVIS_DOME) -> Color(0xFF5CE1FF)
+                        hud.customPowers.contains(CustomPower.SHIELD_THROW) -> SpiderCrimson
+                        else -> SilverWeb
+                    }
+                    hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM -> Color(0xFFFF8822)
+                    hud.selectedCharacter == PlayableCharacter.DEADPOOL -> MoltenGold
+                    hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN -> Color(0xFFFF6D5A)
+                    hud.selectedCharacter == PlayableCharacter.SUE_STORM -> Color(0xFF5CE1FF)
+                    hud.selectedCharacter == PlayableCharacter.MAGNETO -> Color(0xFFC06CFF)
+                    hud.selectedCharacter == PlayableCharacter.DR_DOOM -> IncursionEmerald
+                    hud.selectedCharacter == PlayableCharacter.SENTRY -> if (hud.isVoidForm) Color(0xFF8C96AA) else MoltenGold
+                    hud.selectedCharacter == PlayableCharacter.THOR -> if (hud.isOdinPower) Color(0xFFFFD84D) else Color(0xFF5CE1FF)
+                    hud.selectedCharacter == PlayableCharacter.STEVE_ROGERS -> Color(0xFF5CE1FF)
+                    hud.selectedCharacter == PlayableCharacter.PROFESSOR_X -> Color(0xFFFFE066)
+                    hud.selectedCharacter == PlayableCharacter.SAM_WILSON -> if (hud.isShieldOut) WarningCoral else SpiderCrimson
+                    hud.selectedCharacter == PlayableCharacter.SHANG_CHI -> Color(0xFFFFC928)
+                    hud.selectedCharacter == PlayableCharacter.NAMOR -> Color(0xFF28D2E8)
                     else -> SilverWeb
                 }
                 TapActionButton(
@@ -1283,42 +1450,126 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                         .padding(start = 78.dp, bottom = 18.dp)
                 )
 
-                // Secondary tap button: Unique Character Special Power (¡LLAMAS!, INVIS., IMÁN/LANZAR, APLASTAR, IMPUL)
-                val hasSpecial = hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM ||
-                    hud.selectedCharacter == PlayableCharacter.SUE_STORM ||
-                    hud.selectedCharacter == PlayableCharacter.MAGNETO ||
-                    hud.selectedCharacter == PlayableCharacter.BEN_GRIMM ||
-                    hud.selectedCharacter == PlayableCharacter.DR_DOOM
-                val specialLabel = when (hud.selectedCharacter) {
-                    PlayableCharacter.JOHNNY_STORM -> stringResource(if (hud.isFlameOn) R.string.action_flame_off else R.string.action_flame_on)
-                    PlayableCharacter.SUE_STORM -> stringResource(R.string.action_invis)
-                    PlayableCharacter.MAGNETO -> stringResource(if (hud.hasGrabbedCar) R.string.action_magnet_throw else R.string.action_magnet_grab)
-                    PlayableCharacter.BEN_GRIMM -> stringResource(R.string.action_smash)
-                    PlayableCharacter.DR_DOOM -> stringResource(R.string.action_energy)
-                    else -> stringResource(R.string.action_zip)
+                // Dedicated INVOCAR button for Thor & Steve Rogers (sky-to-ground lightning strike)
+                if (hud.selectedCharacter == PlayableCharacter.THOR || hud.selectedCharacter == PlayableCharacter.STEVE_ROGERS) {
+                    val summonAccent = if (hud.selectedCharacter == PlayableCharacter.THOR && hud.isOdinPower) {
+                        Color(0xFFFFD84D)
+                    } else {
+                        Color(0xFF5CE1FF)
+                    }
+                    TapActionButton(
+                        label = stringResource(R.string.action_summon_bolt),
+                        icon = Icons.Rounded.Bolt,
+                        accentColor = summonAccent,
+                        size = 54.dp,
+                        cooldownFraction = hud.zipCooldownFraction,
+                        description = stringResource(R.string.action_summon_bolt),
+                        testTag = "summon_lightning_button",
+                        onTap = { engine.requestZip() },
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 12.dp, bottom = 18.dp)
+                    )
                 }
-                val specialAccent = when (hud.selectedCharacter) {
-                    PlayableCharacter.JOHNNY_STORM -> if (hud.isFlameOn) WarningCoral else Color(0xFFFF8822)
-                    PlayableCharacter.SUE_STORM -> if (hud.forceShieldActive || hud.isInvisible) Color(0xFF5CE1FF) else SilverWeb
-                    PlayableCharacter.MAGNETO -> if (hud.hasGrabbedCar) WarningCoral else Color(0xFFC06CFF)
-                    PlayableCharacter.BEN_GRIMM -> Color(0xFFFF9032)
-                    PlayableCharacter.DR_DOOM -> IncursionEmerald
-                    else -> IncursionEmerald
+
+                // Secondary tap button: Unique Character Special Power (incl. Custom GLB SIZE_SHIFT 1cm/3m!)
+                val showSpecialButton = hud.selectedCharacter != PlayableCharacter.STEVE_ROGERS
+                if (showSpecialButton) {
+                    val customHasSpecial = isCustomGlb && (
+                        hud.customPowers.contains(CustomPower.SIZE_SHIFT) ||
+                            hud.customPowers.contains(CustomPower.INVIS_DOME) ||
+                            hud.customPowers.contains(CustomPower.SUPER_PUNCH) ||
+                            hud.customPowers.contains(CustomPower.LIGHTNING) ||
+                            hud.customPowers.contains(CustomPower.VOID_SHADOW)
+                        )
+                    val hasSpecial = customHasSpecial ||
+                        hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM ||
+                        hud.selectedCharacter == PlayableCharacter.SUE_STORM ||
+                        hud.selectedCharacter == PlayableCharacter.MAGNETO ||
+                        hud.selectedCharacter == PlayableCharacter.BEN_GRIMM ||
+                        hud.selectedCharacter == PlayableCharacter.DR_DOOM ||
+                        hud.selectedCharacter == PlayableCharacter.SENTRY ||
+                        hud.selectedCharacter == PlayableCharacter.THOR ||
+                        hud.selectedCharacter == PlayableCharacter.PROFESSOR_X ||
+                        hud.selectedCharacter == PlayableCharacter.SAM_WILSON ||
+                        hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN ||
+                        hud.selectedCharacter == PlayableCharacter.SHANG_CHI ||
+                        hud.selectedCharacter == PlayableCharacter.NAMOR ||
+                        hud.selectedCharacter == PlayableCharacter.BEAST
+                    val specialLabel = when {
+                        isCustomGlb -> when {
+                            hud.customPowers.contains(CustomPower.SIZE_SHIFT) -> when {
+                                hud.customSizeMode < 0 -> "1 CM"
+                                hud.customSizeMode > 0 -> "3 M"
+                                else -> stringResource(R.string.action_size_shift)
+                            }
+                            hud.customPowers.contains(CustomPower.INVIS_DOME) -> stringResource(R.string.action_force_dome)
+                            hud.customPowers.contains(CustomPower.SUPER_PUNCH) -> stringResource(R.string.action_smash)
+                            hud.customPowers.contains(CustomPower.LIGHTNING) -> stringResource(R.string.action_summon_bolt)
+                            hud.customPowers.contains(CustomPower.VOID_SHADOW) -> stringResource(R.string.action_void_on)
+                            else -> stringResource(R.string.action_zip)
+                        }
+                        hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM -> stringResource(if (hud.isFlameOn) R.string.action_flame_off else R.string.action_flame_on)
+                        hud.selectedCharacter == PlayableCharacter.SUE_STORM -> stringResource(R.string.action_force_dome)
+                        hud.selectedCharacter == PlayableCharacter.MAGNETO -> stringResource(if (hud.hasGrabbedCar) R.string.action_magnet_throw else R.string.action_magnet_grab)
+                        hud.selectedCharacter == PlayableCharacter.BEN_GRIMM || hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN || hud.selectedCharacter == PlayableCharacter.BEAST -> stringResource(R.string.action_smash)
+                        hud.selectedCharacter == PlayableCharacter.DR_DOOM -> stringResource(R.string.action_energy)
+                        hud.selectedCharacter == PlayableCharacter.SENTRY -> stringResource(if (hud.isVoidForm) R.string.action_void_off else R.string.action_void_on)
+                        hud.selectedCharacter == PlayableCharacter.THOR -> stringResource(if (hud.isOdinPower) R.string.action_odin_off else R.string.action_odin_on)
+                        hud.selectedCharacter == PlayableCharacter.PROFESSOR_X -> stringResource(R.string.action_mind_pulse)
+                        hud.selectedCharacter == PlayableCharacter.SAM_WILSON -> stringResource(R.string.action_force_blast)
+                        hud.selectedCharacter == PlayableCharacter.SHANG_CHI -> stringResource(R.string.action_ring_burst)
+                        hud.selectedCharacter == PlayableCharacter.NAMOR -> stringResource(R.string.action_tsunami)
+                        else -> stringResource(R.string.action_zip)
+                    }
+                    val specialAccent = when {
+                        isCustomGlb -> when {
+                            hud.customPowers.contains(CustomPower.SIZE_SHIFT) -> Color(0xFFE84CFF)
+                            hud.customPowers.contains(CustomPower.INVIS_DOME) -> Color(0xFF5CE1FF)
+                            hud.customPowers.contains(CustomPower.SUPER_PUNCH) -> Color(0xFFFF8A33)
+                            hud.customPowers.contains(CustomPower.LIGHTNING) -> Color(0xFF5CE1FF)
+                            hud.customPowers.contains(CustomPower.VOID_SHADOW) -> Color(0xFF7D869A)
+                            else -> IncursionEmerald
+                        }
+                        hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM -> if (hud.isFlameOn) WarningCoral else Color(0xFFFF8822)
+                        hud.selectedCharacter == PlayableCharacter.SUE_STORM -> if (hud.hasActiveDome || hud.forceShieldActive || hud.isInvisible) Color(0xFF5CE1FF) else SilverWeb
+                        hud.selectedCharacter == PlayableCharacter.MAGNETO -> if (hud.hasGrabbedCar) WarningCoral else Color(0xFFC06CFF)
+                        hud.selectedCharacter == PlayableCharacter.BEN_GRIMM -> Color(0xFFFF9032)
+                        hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN -> Color(0xFFD94A38)
+                        hud.selectedCharacter == PlayableCharacter.DR_DOOM -> IncursionEmerald
+                        hud.selectedCharacter == PlayableCharacter.SENTRY -> if (hud.isVoidForm) MoltenGold else Color(0xFF7D869A)
+                        hud.selectedCharacter == PlayableCharacter.THOR -> if (hud.isOdinPower) Color(0xFF5CE1FF) else Color(0xFFFFD84D)
+                        hud.selectedCharacter == PlayableCharacter.PROFESSOR_X -> Color(0xFFFFE066)
+                        hud.selectedCharacter == PlayableCharacter.SAM_WILSON -> Color(0xFF4BA6FF)
+                        hud.selectedCharacter == PlayableCharacter.SHANG_CHI -> Color(0xFFFFC928)
+                        hud.selectedCharacter == PlayableCharacter.NAMOR -> if (hud.isTsunamiActive) Color(0xFF7CF4FF) else Color(0xFF1BB8E0)
+                        hud.selectedCharacter == PlayableCharacter.BEAST -> Color(0xFF3E84E8)
+                        else -> IncursionEmerald
+                    }
+                    val showSpecialCooldown = hud.selectedCharacter == PlayableCharacter.BEN_GRIMM ||
+                        hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN ||
+                        hud.selectedCharacter == PlayableCharacter.BEAST ||
+                        hud.selectedCharacter == PlayableCharacter.SHANG_CHI ||
+                        hud.selectedCharacter == PlayableCharacter.NAMOR ||
+                        hud.selectedCharacter == PlayableCharacter.DR_DOOM ||
+                        hud.selectedCharacter == PlayableCharacter.PROFESSOR_X ||
+                        hud.selectedCharacter == PlayableCharacter.SAM_WILSON ||
+                        hud.selectedCharacter == PlayableCharacter.SPIDER_MAN
+                    val specialCooldown = if (hasSpecial) hud.specialCooldownFraction else hud.zipCooldownFraction
+                    TapActionButton(
+                        label = specialLabel,
+                        icon = Icons.Rounded.Navigation,
+                        accentColor = specialAccent,
+                        size = 54.dp,
+                        cooldownFraction = if (showSpecialCooldown) specialCooldown else 0f,
+                        description = stringResource(if (hasSpecial) R.string.desc_special else R.string.desc_zip),
+                        testTag = "zip_button",
+                        onTap = { if (hasSpecial) engine.requestSpecial() else engine.requestZip() },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 6.dp, end = 12.dp)
+                    )
                 }
-                val specialCooldown = if (hasSpecial) hud.specialCooldownFraction else hud.zipCooldownFraction
-                TapActionButton(
-                    label = specialLabel,
-                    icon = Icons.Rounded.Navigation,
-                    accentColor = specialAccent,
-                    size = 54.dp,
-                    cooldownFraction = if (hud.selectedCharacter == PlayableCharacter.BEN_GRIMM || hud.selectedCharacter == PlayableCharacter.DR_DOOM) specialCooldown else 0f,
-                    description = stringResource(if (hasSpecial) R.string.desc_special else R.string.desc_zip),
-                    testTag = "zip_button",
-                    onTap = { if (hasSpecial) engine.requestSpecial() else engine.requestZip() },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 6.dp, end = 12.dp)
-                )
             }
         }
     }

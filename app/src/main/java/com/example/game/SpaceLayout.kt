@@ -18,6 +18,8 @@ object SpaceLayout {
     const val EXIT_HEIGHT_828 = 112f
     const val EXIT_HEIGHT_616 = 118f
     const val EXIT_HEIGHT_LATVERIA = 108f
+    const val EXIT_HEIGHT_10005 = 82f
+    const val EXIT_HEIGHT_SENTINEL = 94f
 
     // Space Magneto hovering dramatically between Tierra-1127 and Tierra-10005 (X-Men)
     const val SPACE_MAGNETO_X = 0f
@@ -31,7 +33,9 @@ object SpaceLayout {
         GameZone.EARTH_1127_CITY to RocketPad(GameZone.EARTH_1127_CITY, -16f, 14f),
         GameZone.EARTH_828_CITY to RocketPad(GameZone.EARTH_828_CITY, 20f, 28f),
         GameZone.EARTH_616_CITY to RocketPad(GameZone.EARTH_616_CITY, 20f, 20f),
-        GameZone.LATVERIA_CITY to RocketPad(GameZone.LATVERIA_CITY, -18f, 84f)
+        GameZone.LATVERIA_CITY to RocketPad(GameZone.LATVERIA_CITY, -18f, 84f),
+        GameZone.EARTH_10005_MANSION to RocketPad(GameZone.EARTH_10005_MANSION, 24f, 26f),
+        GameZone.SENTINEL_ZONE to RocketPad(GameZone.SENTINEL_ZONE, -20f, 26f)
     )
 
     // Drivable Fantasticar parked outside the Baxter Building on Tierra-828's main promenade
@@ -70,46 +74,47 @@ object SpaceLayout {
         val shade: Float
     )
 
-    // 4 major planets positioned ~2100m apart (~30s flight at 72 m/s), each with its own solid colliding Moon!
+    // Tierra-1127 & Tierra-10005 are CLOSE because they are actively in incursion!
+    // Tierra-828 & Tierra-616 are FAR away across deep space, each with its own solid colliding Moon.
     val planets: List<SpacePlanet> = listOf(
         SpacePlanet(
             id = WorldId.EARTH_1127,
             label = "TIERRA-1127",
-            x = -1180f, y = 0f, z = 0f,
-            radius = 148f,
-            entryRadius = 188f,
+            x = -560f, y = 0f, z = 0f,
+            radius = 152f,
+            entryRadius = 192f,
             glowR = 0.96f, glowG = 0.42f, glowB = 0.22f,
-            moonX = -1180f + 195f, moonY = 92f, moonZ = -180f, moonRadius = 32f,
+            moonX = -560f + 165f, moonY = 98f, moonZ = -195f, moonRadius = 30f,
             enterZone = GameZone.EARTH_1127_CITY
         ),
         SpacePlanet(
             id = WorldId.EARTH_10005,
             label = "TIERRA-10005",
-            x = 1180f, y = 0f, z = 0f,
-            radius = 148f,
-            entryRadius = 178f,
+            x = 560f, y = 0f, z = 0f,
+            radius = 152f,
+            entryRadius = 192f,
             glowR = 0.16f, glowG = 0.96f, glowB = 0.58f,
-            moonX = 1180f - 190f, moonY = 86f, moonZ = 185f, moonRadius = 30f,
-            enterZone = null
+            moonX = 560f - 165f, moonY = 92f, moonZ = 195f, moonRadius = 30f,
+            enterZone = GameZone.EARTH_10005_MANSION
         ),
         SpacePlanet(
             id = WorldId.EARTH_828,
             label = "TIERRA-828",
-            x = 0f, y = 210f, z = -2050f,
-            radius = 152f,
+            x = 0f, y = 220f, z = -2380f,
+            radius = 148f,
             entryRadius = 194f,
             glowR = 0.22f, glowG = 0.80f, glowB = 0.98f,
-            moonX = 215f, moonY = 278f, moonZ = -1890f, moonRadius = 34f,
+            moonX = 215f, moonY = 285f, moonZ = -2200f, moonRadius = 32f,
             enterZone = GameZone.EARTH_828_CITY
         ),
         SpacePlanet(
             id = WorldId.EARTH_616,
             label = "TIERRA-616",
-            x = 0f, y = -160f, z = 2050f,
-            radius = 152f,
+            x = 0f, y = -170f, z = 2380f,
+            radius = 148f,
             entryRadius = 194f,
             glowR = 0.98f, glowG = 0.72f, glowB = 0.28f,
-            moonX = -210f, moonY = -92f, moonZ = 1895f, moonRadius = 34f,
+            moonX = -210f, moonY = -98f, moonZ = 2210f, moonRadius = 32f,
             enterZone = GameZone.EARTH_616_CITY
         )
     )

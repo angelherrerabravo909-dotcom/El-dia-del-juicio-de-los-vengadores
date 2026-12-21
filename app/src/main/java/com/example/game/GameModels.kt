@@ -22,7 +22,7 @@ enum class WorldId(
     EARTH_1127("Tierra-1127", "Tierra de Spider-Man", true, "Protagonista: Spider-Man"),
     EARTH_828("Tierra-828", "Tierra Fantástica • Torre Baxter", true, "Prueba: Deadpool"),
     EARTH_616("Tierra-616", "Tierra de los Vengadores", true, "Torre New Avengers"),
-    EARTH_10005("Tierra-10005", "Tierra X-Men", false, "Próximamente"),
+    EARTH_10005("Tierra-10005", "Tierra X-Men • Mansión X", true, "Mansión X • Centinelas"),
     BATTLEWORLD("Battleworld", "Mundo de Batalla", false, "Próximamente")
 }
 
@@ -35,6 +35,10 @@ enum class GameZone {
     LATVERIA_CITY,
     DOOM_CASTLE_INTERIOR,
     EARTH_616_CITY,
+    AVENGERS_INTERIOR,
+    EARTH_10005_MANSION,
+    X_MANSION_INTERIOR,
+    SENTINEL_ZONE,
     SPACE
 }
 
@@ -78,8 +82,42 @@ enum class PlayableCharacter(
     PROFESSOR_X("Dr. X", "Profesor X", 0xFFF2D422, 0xFF1F5D46, listOf("Silla Clásica", "Astral")),
     STEVE_ROGERS("Steve Rogers", "Digno • Mjolnir", 0xFF59687A, 0xFF4CC9FF, listOf("Nómada", "Mjolnir")),
     SAM_WILSON("Sam Wilson", "Capitán América", 0xFF1C62CC, 0xFFE02B2B, listOf("Clásico", "Vuelo")),
-    RED_GUARDIAN("Guardián Rojo", "Super Soldado", 0xFF8C1C22, 0xFFD8B86A, listOf("Táctico", "Blindado"))
+    RED_GUARDIAN("Guardián Rojo", "Super Soldado", 0xFF8C1C22, 0xFFD8B86A, listOf("Táctico", "Blindado")),
+    SHANG_CHI("Shang-Chi", "Diez Anillos", 0xFFC21E22, 0xFFF2B624, listOf("Clásico", "Maestro")),
+    NAMOR("Namor", "Rey de Talokan", 0xFF1D9FA8, 0xFFE8B42A, listOf("Talokan", "Clásico")),
+    BEAST("Bestia", "X-Men • Hank", 0xFF1C529E, 0xFFF2D22E, listOf("Clásico", "Con Gafas"), isBigFig = true),
+    CUSTOM_GLB("GLB Propio", "Modelo 3D Importado", 0xFF14D4A0, 0xFFFFD84D, listOf("Personalizado"))
 }
+
+/** Selectable powers users can assign to any imported GLB character (3 slots) */
+enum class CustomPower(
+    val displayName: String,
+    val shortLabel: String,
+    val colorHex: Long,
+    val isHold: Boolean = false
+) {
+    SUPER_JUMP("Súper Salto", "SALTO+", 0xFF5CE1FF),
+    FLIGHT("Volar", "VOLAR", 0xFF1ED6A0, isHold = true),
+    SUPER_PUNCH("Súper Golpe", "APLAST.", 0xFFFF8A33),
+    SIZE_SHIFT("Encoger 1cm / Crecer 3m", "TAMAÑO", 0xFFE84CFF),
+    WEB_SWING("Telaraña / Balanceo", "BALAN", 0xFFE2E8F0, isHold = true),
+    FIRE_BLAST("Fuego", "FUEGO", 0xFFFF6D28),
+    LIGHTNING("Rayo", "RAYO", 0xFF4CC9FF),
+    INVIS_DOME("Invis. / Domo", "DOMO", 0xFF5CE1FF),
+    MAGNETISM("Imán", "IMÁN", 0xFFC06CFF),
+    PSYCHIC("Psíquico", "PSÍQ.", 0xFFFFE066),
+    SHIELD_THROW("Escudo Bumerán", "ESCUDO", 0xFFD92626),
+    VOID_SHADOW("El Vacío", "SOMBRA", 0xFF7D869A)
+}
+
+data class CustomGlbProfile(
+    val id: String,
+    val name: String,
+    val filePath: String,
+    val powers: List<CustomPower>,
+    val accentHex: Long = 0xFF14D4A0,
+    val vertexCount: Int = 0
+)
 
 /** Named cutscene slots so future uploaded intros can be plugged right into exact fight moments */
 enum class IntroSlot {
@@ -107,6 +145,30 @@ enum class BossKind(val displayName: String) {
     DEADPOOL("DEADPOOL")
 }
 
+/** Selectable drivable street vehicles with detailed brick-built models & skins */
+enum class VehicleKind(
+    val displayName: String,
+    val subtitle: String,
+    val primaryColor: Long,
+    val skinLabels: List<String>,
+    val skinColors: List<Long>
+) {
+    CLASSIC_CAR(
+        displayName = "Auto Clásico",
+        subtitle = "Sedán retro con detalles",
+        primaryColor = 0xFFDFC8EA,
+        skinLabels = listOf("Lavanda", "Rojo Carmín", "Azul Noche", "Crema"),
+        skinColors = listOf(0xFFDFC8EA, 0xFFC9343A, 0xFF2B5CA8, 0xFFE9E2CE)
+    ),
+    TURBO_BIKE(
+        displayName = "Moto Turbo",
+        subtitle = "Deportiva doble escape",
+        primaryColor = 0xFFEE8624,
+        skinLabels = listOf("Naranja", "Rojo Fuego", "Azul Turbo", "Verde Doom"),
+        skinColors = listOf(0xFFEE8624, 0xFFD92B2B, 0xFF2488E6, 0xFF22A648)
+    )
+}
+
 class TrafficCar(
     var x: Float,
     var y: Float,
@@ -128,7 +190,11 @@ class TrafficCar(
     var thrownVx: Float = 0f,
     var thrownVy: Float = 0f,
     var thrownVz: Float = 0f,
-    var thrownTimer: Float = 0f
+    var thrownTimer: Float = 0f,
+    val vehicleKind: VehicleKind = VehicleKind.CLASSIC_CAR,
+    var skinIndex: Int = 0,
+    var yawOverrideDeg: Float? = null,
+    var isPlayerParked: Boolean = false
 )
 
 data class GameHudState(
@@ -195,7 +261,18 @@ data class GameHudState(
     val rocketLaunching: Boolean = false,
     val canExitFantasticar: Boolean = false,
     val spacePlanetDistances: List<SpaceMarker> = emptyList(),
-    val eventBanner: String? = null
+    val eventBanner: String? = null,
+    val customGlbProfiles: List<CustomGlbProfile> = emptyList(),
+    val activeGlbId: String? = null,
+    val customSizeMode: Int = 0, // -1 = tiny (~1cm), 0 = normal, +1 = giant (+3m)
+    val customPowers: List<CustomPower> = listOf(CustomPower.SUPER_JUMP, CustomPower.FLIGHT, CustomPower.SUPER_PUNCH),
+    val travelPickerMode: Int = 0, // 0 = Baxter/Latveria, 1 = X-Mansion/Sentinel Zone
+    val vehicleSelectorOpen: Boolean = false,
+    val selectedVehicleKind: VehicleKind = VehicleKind.CLASSIC_CAR,
+    val selectedVehicleSkin: Int = 0,
+    val isDrivingVehicle: Boolean = false,
+    val canExitVehicle: Boolean = false,
+    val isTsunamiActive: Boolean = false
 )
 
 data class VoidShadowPatch(
@@ -237,6 +314,21 @@ data class ShieldBoomerang(
     var spinDeg: Float = 0f,
     var returning: Boolean = false,
     var life: Float = 0f
+)
+
+data class TsunamiWave(
+    var active: Boolean = false,
+    var x: Float = 0f,
+    var y: Float = 0f,
+    var z: Float = 0f,
+    var dirX: Float = 0f,
+    var dirZ: Float = 1f,
+    var speed: Float = 26f,
+    var width: Float = 13f,
+    var height: Float = 5.0f,
+    var life: Float = 0f,
+    var maxLife: Float = 1.9f,
+    var hitBoss: Boolean = false
 )
 
 data class SpaceMarker(
@@ -374,7 +466,7 @@ class WebProjectile(
     var life: Float = 0f,
     var active: Boolean = false,
     var isEnemy: Boolean = false,
-    var kind: Int = 0 // 0=web, 1=fire, 2=bullet, 3=force, 4=magnetic, 5=doomEnergy, 6=voidShadow, 7=lightningBlue, 8=lightningGold, 9=psychic
+    var kind: Int = 0 // 0=web, 1=fire, 2=bullet, 3=force, 4=magnetic, 5=doomEnergy, 6=voidShadow, 7=lightningBlue, 8=lightningGold, 9=psychic, 10=tenRing, 11=waterBlast
 )
 
 class Particle(
