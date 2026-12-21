@@ -2,6 +2,7 @@ package com.example.game
 
 enum class GamePhase {
     MENU,
+    WORLD_SELECT,
     INTRO_VIDEO,
     PLAYING,
     FREE_ROAM,
@@ -11,11 +12,82 @@ enum class GamePhase {
     DEFEAT
 }
 
+/** Playable and upcoming multiverse worlds for Free Roam */
+enum class WorldId(
+    val title: String,
+    val subtitle: String,
+    val available: Boolean,
+    val heroNote: String
+) {
+    EARTH_1127("Tierra-1127", "Tierra de Spider-Man", true, "Protagonista: Spider-Man"),
+    EARTH_828("Tierra-828", "Tierra Fantástica • Torre Baxter", true, "Prueba: Deadpool"),
+    EARTH_616("Tierra-616", "Tierra de los Vengadores", true, "Torre New Avengers"),
+    EARTH_10005("Tierra-10005", "Tierra X-Men", false, "Próximamente"),
+    BATTLEWORLD("Battleworld", "Mundo de Batalla", false, "Próximamente")
+}
+
+/** Specific playable zone inside the active multiverse world */
+enum class GameZone {
+    EARTH_1127_CITY,
+    EARTH_828_CITY,
+    BAXTER_PENTHOUSE,
+    BAXTER_GARAGE,
+    LATVERIA_CITY,
+    DOOM_CASTLE_INTERIOR,
+    EARTH_616_CITY,
+    SPACE
+}
+
+/** Connected road segment aligned strictly with block footprints and traffic lanes */
+data class RoadSegment(
+    val x: Float,
+    val z: Float,
+    val w: Float,
+    val d: Float,
+    val alongX: Boolean
+)
+
+/** Raised curbed sidewalk pad framing each city block */
+data class SidewalkPad(
+    val x: Float,
+    val z: Float,
+    val w: Float,
+    val d: Float
+)
+
+/** Full playable minifigure roster for the in-game Character Selector */
+enum class PlayableCharacter(
+    val displayName: String,
+    val subtitle: String,
+    val primaryColor: Long,
+    val accentColor: Long,
+    val skinLabels: List<String>,
+    val isBigFig: Boolean = false
+) {
+    SPIDER_MAN("Spider-Man", "Tobey Maguire", 0xFFD91E2A, 0xFF1D4CA3, listOf("Clásico", "Traje Negro")),
+    REED_RICHARDS("Reed Richards", "Mr. Fantástico", 0xFF1557B8, 0xFF6BC5FF, listOf("Clásico 4F", "Futuro")),
+    SUE_STORM("Sue Storm", "Mujer Invisible", 0xFF1557B8, 0xFF9EE6FF, listOf("Clásico 4F", "Escudo")),
+    JOHNNY_STORM("Johnny Storm", "Antorcha Humana", 0xFF1557B8, 0xFFFF9820, listOf("Clásico 4F", "En Llamas")),
+    BEN_GRIMM("La Mole", "Ben Grimm", 0xFFEA761C, 0xFF1557B8, listOf("Clásico", "Roca Intensa"), isBigFig = true),
+    DR_DOOM("Dr. Doom", "Victor Von Doom", 0xFF188C34, 0xFFD2D8DC, listOf("Clásico", "Infame")),
+    WOLVERINE("Wolverine", "X-Men", 0xFFE8B916, 0xFF1B458B, listOf("Clásico", "X-Force")),
+    DEADPOOL("Deadpool", "Mercenario", 0xFFBE181E, 0xFF1A1A20, listOf("Clásico", "X-Force")),
+    MAGNETO("Magneto", "Hermandad", 0xFFBA1A24, 0xFF5A3296, listOf("Clásico", "Oscuro")),
+    SENTRY("Sentry", "El Vacío", 0xFFF2C924, 0xFF1A2238, listOf("Sentry", "El Vacío")),
+    THOR("Thor", "Dios del Trueno", 0xFF39A8E8, 0xFFD92626, listOf("Trueno", "Odín")),
+    PROFESSOR_X("Dr. X", "Profesor X", 0xFFF2D422, 0xFF1F5D46, listOf("Silla Clásica", "Astral")),
+    STEVE_ROGERS("Steve Rogers", "Digno • Mjolnir", 0xFF59687A, 0xFF4CC9FF, listOf("Nómada", "Mjolnir")),
+    SAM_WILSON("Sam Wilson", "Capitán América", 0xFF1C62CC, 0xFFE02B2B, listOf("Clásico", "Vuelo")),
+    RED_GUARDIAN("Guardián Rojo", "Super Soldado", 0xFF8C1C22, 0xFFD8B86A, listOf("Táctico", "Blindado"))
+}
+
 /** Named cutscene slots so future uploaded intros can be plugged right into exact fight moments */
 enum class IntroSlot {
     WOLVERINE_INTRO,
     DEADPOOL_INTRO,
-    MAGNETO_INTRO
+    MAGNETO_INTRO,
+    BOMB_ENDING,
+    CASTLE_DOOM_INTRO
 }
 
 enum class QualityPreset(val renderScale: Float, val maxParticles: Int, val maxDebris: Int, val label: String) {
@@ -35,8 +107,48 @@ enum class BossKind(val displayName: String) {
     DEADPOOL("DEADPOOL")
 }
 
+class TrafficCar(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    val axisX: Boolean, // true = drives along X axis, false = along Z axis
+    val dir: Float,     // +1f or -1f
+    val speed: Float,
+    val limit: Float,
+    val flying: Boolean,
+    val r: Float,
+    val g: Float,
+    val b: Float,
+    val width: Float = 2.4f,
+    val height: Float = 1.45f,
+    val length: Float = 4.9f,
+    val bobPhase: Float = 0f,
+    val baseY: Float = y,
+    var grabbed: Boolean = false,
+    var thrownVx: Float = 0f,
+    var thrownVy: Float = 0f,
+    var thrownVz: Float = 0f,
+    var thrownTimer: Float = 0f
+)
+
 data class GameHudState(
     val phase: GamePhase = GamePhase.MENU,
+    val activeWorld: WorldId = WorldId.EARTH_1127,
+    val activeZone: GameZone = GameZone.EARTH_1127_CITY,
+    val inBaxterInterior: Boolean = false,
+    val isPlayerDeadpool: Boolean = false,
+    val selectedCharacter: PlayableCharacter = PlayableCharacter.SPIDER_MAN,
+    val selectedSkinIndex: Int = 0,
+    val characterSelectorOpen: Boolean = false,
+    val travelPickerOpen: Boolean = false,
+    val isFlyingFantasticar: Boolean = false,
+    val missionAct: Int = 1,
+    val missionObjective: String? = null,
+    val doomIntroActive: Boolean = false,
+    val victoryIsDoomAct: Boolean = false,
+    val transitionAlpha: Float = 0f,
+    val doorPrompt: String? = null,
+    val promptActionAvailable: Boolean = false,
     val activeIntroSlot: IntroSlot = IntroSlot.WOLVERINE_INTRO,
     val health: Int = 120,
     val maxHealth: Int = 120,
@@ -66,7 +178,72 @@ data class GameHudState(
     val muted: Boolean = false,
     val planetViewActive: Boolean = false,
     val zipCooldownFraction: Float = 0f,
+    val specialCooldownFraction: Float = 0f,
+    val isFlameOn: Boolean = false,
+    val isInvisible: Boolean = false,
+    val forceShieldActive: Boolean = false,
+    val hasGrabbedCar: Boolean = false,
+    val isFlyingHero: Boolean = false,
+    val isVoidForm: Boolean = false,
+    val isOdinPower: Boolean = false,
+    val isShieldOut: Boolean = false,
+    val hasActiveDome: Boolean = false,
+    val canSwing: Boolean = false,
+    val regenActive: Boolean = false,
+    val isInSpace: Boolean = false,
+    val isPilotingRocket: Boolean = false,
+    val rocketLaunching: Boolean = false,
+    val canExitFantasticar: Boolean = false,
+    val spacePlanetDistances: List<SpaceMarker> = emptyList(),
     val eventBanner: String? = null
+)
+
+data class VoidShadowPatch(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var radius: Float,
+    var life: Float,
+    val maxLife: Float
+)
+
+data class LightningStrike(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var isGold: Boolean,
+    var life: Float,
+    val maxLife: Float
+)
+
+data class ForceDome(
+    var active: Boolean = false,
+    var x: Float = 0f,
+    var y: Float = 0f,
+    var z: Float = 0f,
+    var radius: Float = 6.8f,
+    var life: Float = 0f,
+    var maxLife: Float = 5.5f
+)
+
+data class ShieldBoomerang(
+    var active: Boolean = false,
+    var x: Float = 0f,
+    var y: Float = 0f,
+    var z: Float = 0f,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var vz: Float = 0f,
+    var spinDeg: Float = 0f,
+    var returning: Boolean = false,
+    var life: Float = 0f
+)
+
+data class SpaceMarker(
+    val label: String,
+    val distM: Int,
+    val angleDeg: Float,
+    val colorHex: Long
 )
 
 data class Building(
@@ -171,6 +348,10 @@ class BossFighter(
     var comboStep: Int = 0,
     var runCycle: Float = 0f,
     var bodyPitchDeg: Float = 0f,
+    var bodyRollDeg: Float = 0f,
+    var headBobY: Float = 0f,
+    var squashY: Float = 1f,
+    var squashVelY: Float = 0f,
     var leftArmPitch: Float = 0f,
     var leftArmRoll: Float = 0f,
     var rightArmPitch: Float = 0f,
@@ -192,7 +373,8 @@ class WebProjectile(
     var vz: Float = 0f,
     var life: Float = 0f,
     var active: Boolean = false,
-    var isEnemy: Boolean = false
+    var isEnemy: Boolean = false,
+    var kind: Int = 0 // 0=web, 1=fire, 2=bullet, 3=force, 4=magnetic, 5=doomEnergy, 6=voidShadow, 7=lightningBlue, 8=lightningGold, 9=psychic
 )
 
 class Particle(
@@ -260,5 +442,7 @@ data class PlayerRenderPose(
     var previewAnchorZ: Float = 0f,
     var hitFlash: Float = 0f,
     var punchTimer: Float = 0f,
-    var punchComboStep: Int = 0
+    var punchComboStep: Int = 0,
+    var squashY: Float = 1f,
+    var headBobY: Float = 0f
 )

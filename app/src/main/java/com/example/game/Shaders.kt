@@ -59,7 +59,8 @@ object Shaders {
         void main() {
             vec4 world = uModel * vec4(aPos, 1.0);
             vWorldPos = world.xyz;
-            vNormal = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNormal);
+            vec3 nWorld = uModel[0].xyz * aNormal.x + uModel[1].xyz * aNormal.y + uModel[2].xyz * aNormal.z;
+            vNormal = normalize(nWorld + vec3(0.0, 0.00001, 0.0));
             vUv = aUv * uUvScale;
             gl_Position = uMVP * vec4(aPos, 1.0);
         }
@@ -98,17 +99,17 @@ object Shaders {
             float ndl = max(dot(N, normalize(uSunDir)), 0.0);
             vec3 diff = uSunColor * ndl;
             vec3 H = normalize(normalize(uSunDir) + V);
-            float spec = pow(max(dot(N, H), 0.0), uSpecPower) * uSpecStrength * (0.35 + 0.65 * ndl);
+            float spec = pow(max(dot(N, H), 0.0001), uSpecPower) * uSpecStrength * (0.35 + 0.65 * ndl);
             // Apocalyptic emerald cosmic rim from colliding planet above
             vec3 planetDir = normalize(vec3(-0.35, 0.68, -0.64));
             float rimNdl = max(dot(N, planetDir), 0.0);
-            float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+            float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 2.8);
             vec3 rim = uRimColor * (fresnel * 0.65 + rimNdl * 0.25);
 
             vec3 lit = base * (ambient + diff) + spec * vec3(1.0, 0.96, 0.92) + rim * base * 0.75 + uEmissive;
 
             float dist = length(uCamPos - vWorldPos);
-            float fogF = clamp(1.0 - exp(-pow(dist * uFogDensity, 1.45)), 0.0, 1.0);
+            float fogF = clamp(1.0 - exp(-pow(max(dist * uFogDensity, 0.0001), 1.45)), 0.0, 1.0);
             vec3 finalRgb = mix(lit, uFogColor, fogF);
             gl_FragColor = vec4(finalRgb, uAlpha);
         }
@@ -127,7 +128,8 @@ object Shaders {
         void main() {
             vec4 world = uModel * vec4(aPos, 1.0);
             vWorldPos = world.xyz;
-            vNormal = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNormal);
+            vec3 nWorld = uModel[0].xyz * aNormal.x + uModel[1].xyz * aNormal.y + uModel[2].xyz * aNormal.z;
+            vNormal = normalize(nWorld + vec3(0.0, 0.00001, 0.0));
             vUv = aUv;
             gl_Position = uMVP * vec4(aPos, 1.0);
         }
@@ -164,14 +166,16 @@ object Shaders {
             color += crackGlow * glowMask * (0.35 + 0.55 * uProximity) * pulse;
 
             // Lush emerald + gold atmospheric Fresnel limb
-            float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.35);
+            float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 2.35);
             vec3 atmoColor = mix(vec3(0.08, 0.92, 0.62), vec3(0.98, 0.68, 0.22), clamp(ndl * 0.5 + 0.5, 0.0, 1.0));
             color += atmoColor * fresnel * (1.15 + 0.55 * uProximity);
 
-            // Blend lower limb subtly into apocalyptic sky dust
+            // Blend lower limb subtly into apocalyptic sky dust only when viewed from city street below
+            float camDist = length(uCamPos - vWorldPos);
+            float farMask = smoothstep(55.0, 120.0, camDist);
             float horizonFade = smoothstep(-0.12, 0.22, normalize(vWorldPos - uCamPos).y);
             vec3 skyBlend = vec3(0.32, 0.16, 0.18);
-            color = mix(skyBlend, color, 0.38 + 0.62 * horizonFade);
+            color = mix(color, skyBlend, (1.0 - horizonFade) * 0.52 * farMask);
 
             gl_FragColor = vec4(color, 1.0);
         }
@@ -192,6 +196,7 @@ object Shaders {
         precision mediump float;
         uniform float uTime;
         uniform float uProximity;
+        uniform float uBright;
         varying vec3 vDir;
 
         float hash21(vec2 p) {
@@ -215,6 +220,102 @@ object Shaders {
             vec3 d = normalize(vDir);
             float h = clamp(d.y, 0.0, 1.0);
 
+            if (uBright > 3.5) {
+                // Deep space void with crisp twinkling starfield & subtle multiverse nebula band!
+                vec3 spaceCol = vec3(0.015, 0.018, 0.036);
+                float band = exp(-pow(max((d.y * 0.85 + d.x * 0.25) * 3.8, 0.0001), 2.0));
+                float n = noise(d.xz * 2.8 + vec2(d.y * 2.0, uTime * 0.002));
+                spaceCol += mix(vec3(0.05, 0.14, 0.24), vec3(0.18, 0.06, 0.22), n) * band * 0.72;
+                vec2 sUv1 = floor((d.xy + vec2(1.0)) * 85.0 + vec2(d.z * 37.0));
+                float st1 = hash21(sUv1);
+                if (st1 > 0.986) {
+                    float tw = 0.65 + 0.35 * sin(uTime * 2.4 + st1 * 320.0);
+                    vec3 sCol = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.90, 0.72), fract(st1 * 97.3));
+                    spaceCol += sCol * tw * 1.15;
+                }
+                vec2 sUv2 = floor((d.zy + vec2(1.0)) * 52.0 - vec2(d.x * 29.0));
+                float st2 = hash21(sUv2);
+                if (st2 > 0.992) {
+                    spaceCol += vec3(0.75, 0.88, 1.0) * 0.9;
+                }
+                gl_FragColor = vec4(spaceCol, 1.0);
+                return;
+            }
+
+            if (uBright > 2.5) {
+                // Golden-hour coral-peach sunset sky over Midtown Manhattan (Tierra-616!)
+                vec3 zenith = vec3(0.26, 0.38, 0.56);
+                vec3 midSky = vec3(0.68, 0.62, 0.62);
+                vec3 horizon = vec3(0.98, 0.66, 0.48);
+                vec3 sky = mix(horizon, midSky, smoothstep(0.0, 0.30, h));
+                sky = mix(sky, zenith, smoothstep(0.26, 0.88, h));
+
+                vec3 sunDir = normalize(vec3(-0.42, 0.24, -0.88));
+                float sunGlow = pow(max(dot(d, sunDir), 0.0001), 7.5);
+                float sunCore = pow(max(dot(d, sunDir), 0.0001), 58.0);
+                sky += vec3(1.0, 0.72, 0.46) * (sunGlow * 0.32 + sunCore * 0.55);
+
+                if (d.y > 0.02) {
+                    vec2 uv = d.xz / (d.y + 0.26) * 1.18 + vec2(uTime * 0.006, -uTime * 0.003);
+                    float c = noise(uv) * 0.64 + noise(uv * 2.3 + 1.9) * 0.36;
+                    float cloudMask = smoothstep(0.46, 0.82, c) * smoothstep(0.02, 0.20, d.y);
+                    vec3 cloudCol = mix(vec3(0.86, 0.74, 0.68), vec3(0.99, 0.78, 0.62), sunGlow);
+                    sky = mix(sky, cloudCol, cloudMask * 0.48);
+                }
+                if (d.y < 0.0) {
+                    sky = mix(horizon, vec3(0.32, 0.30, 0.34), clamp(-d.y * 4.5, 0.0, 1.0));
+                }
+                gl_FragColor = vec4(sky, 1.0);
+                return;
+            }
+
+            if (uBright > 1.5) {
+                // Overcast moody twilight sky for Latveria with warm pale-peach horizon glow!
+                vec3 zenith = vec3(0.28, 0.30, 0.36);
+                vec3 midSky = vec3(0.46, 0.48, 0.52);
+                vec3 horizon = vec3(0.76, 0.66, 0.58);
+                vec3 sky = mix(horizon, midSky, smoothstep(0.0, 0.28, h));
+                sky = mix(sky, zenith, smoothstep(0.24, 0.85, h));
+
+                if (d.y > 0.02) {
+                    vec2 uv = d.xz / (d.y + 0.24) * 1.15 + vec2(uTime * 0.008, -uTime * 0.004);
+                    float c = noise(uv) * 0.62 + noise(uv * 2.4 + 2.7) * 0.38;
+                    float cloudMask = smoothstep(0.42, 0.80, c) * smoothstep(0.02, 0.20, d.y);
+                    sky = mix(sky, vec3(0.32, 0.33, 0.38), cloudMask * 0.52);
+                }
+                if (d.y < 0.0) {
+                    sky = mix(horizon, vec3(0.36, 0.38, 0.42), clamp(-d.y * 4.0, 0.0, 1.0));
+                }
+                gl_FragColor = vec4(sky, 1.0);
+                return;
+            }
+
+            if (uBright > 0.5) {
+                // Bright sunlit optimistic retro-futuristic sky for Tierra-828!
+                vec3 zenith = vec3(0.14, 0.46, 0.84);
+                vec3 midSky = vec3(0.42, 0.74, 0.94);
+                vec3 horizon = vec3(0.84, 0.93, 0.96);
+                vec3 sky = mix(horizon, midSky, smoothstep(0.0, 0.38, h));
+                sky = mix(sky, zenith, smoothstep(0.30, 0.90, h));
+
+                vec3 sunDir = normalize(vec3(0.48, 0.62, 0.62));
+                float sunGlow = pow(max(dot(d, sunDir), 0.0001), 10.0);
+                float sunCore = pow(max(dot(d, sunDir), 0.0001), 90.0);
+                sky += vec3(1.0, 0.94, 0.78) * (sunGlow * 0.28 + sunCore * 0.65);
+
+                if (d.y > 0.03) {
+                    vec2 uv = d.xz / (d.y + 0.28) * 1.25 + vec2(uTime * 0.009, 0.0);
+                    float c = noise(uv) * 0.65 + noise(uv * 2.2 + 3.1) * 0.35;
+                    float cloudMask = smoothstep(0.50, 0.82, c) * smoothstep(0.03, 0.22, d.y);
+                    sky = mix(sky, vec3(0.96, 0.98, 1.0), cloudMask * 0.65);
+                }
+                if (d.y < 0.0) {
+                    sky = mix(horizon, vec3(0.56, 0.72, 0.80), clamp(-d.y * 4.0, 0.0, 1.0));
+                }
+                gl_FragColor = vec4(sky, 1.0);
+                return;
+            }
+
             vec3 zenith = vec3(0.04, 0.06, 0.14);
             vec3 midSky = mix(vec3(0.18, 0.09, 0.18), vec3(0.08, 0.24, 0.22), uProximity * 0.45);
             vec3 horizon = mix(vec3(0.46, 0.19, 0.16), vec3(0.58, 0.26, 0.14), uProximity * 0.5);
@@ -223,9 +324,9 @@ object Shaders {
             sky = mix(sky, zenith, smoothstep(0.28, 0.88, h));
 
             // Glowing incursion aura behind colliding planet direction
-            vec3 planetDir = normalize(vec3(-0.28, 0.46, -0.84));
-            float pGlow = pow(max(dot(d, planetDir), 0.0), 4.2);
-            float pCore = pow(max(dot(d, planetDir), 0.0), 14.0);
+            vec3 planetDir = normalize(vec3(-0.22, 0.54, -0.81));
+            float pGlow = pow(max(dot(d, planetDir), 0.0001), 4.2);
+            float pCore = pow(max(dot(d, planetDir), 0.0001), 14.0);
             sky += vec3(0.08, 0.85, 0.56) * pGlow * (0.42 + 0.35 * uProximity);
             sky += vec3(0.95, 0.64, 0.20) * pCore * 0.42;
 
@@ -277,7 +378,7 @@ object Shaders {
             float alpha = uColor.a;
             if (uMode > 1.5) {
                 float r = length(vUv - vec2(0.5)) * 2.0;
-                float ring = exp(-pow((r - 0.72) * 5.8, 2.0));
+                float ring = exp(-pow(max(abs(r - 0.72) * 5.8, 0.0001), 2.0));
                 alpha *= ring;
             } else if (uMode > 0.5) {
                 float r = length(vUv - vec2(0.5)) * 2.0;
@@ -285,6 +386,33 @@ object Shaders {
             }
             if (alpha < 0.01) discard;
             gl_FragColor = vec4(uColor.rgb, alpha);
+        }
+    """
+
+    // Lightweight panoramic skyline/mountain horizon ring shader with soft top edge blend
+    const val HORIZON_VERT = """
+        uniform mat4 uMVP;
+        attribute vec3 aPos;
+        attribute vec2 aUv;
+        varying vec2 vUv;
+        void main() {
+            vUv = aUv;
+            gl_Position = uMVP * vec4(aPos, 1.0);
+        }
+    """
+
+    const val HORIZON_FRAG = """
+        precision mediump float;
+        uniform sampler2D uTex;
+        uniform vec3 uTint;
+        uniform float uAlpha;
+        varying vec2 vUv;
+        void main() {
+            vec3 col = texture2D(uTex, vUv).rgb * uTint;
+            // vUv.y = 0 at top rim, 1 at bottom rim -> gently fade top edge into sky dome!
+            float topFade = smoothstep(0.0, 0.28, vUv.y);
+            float botFade = 1.0 - smoothstep(0.88, 1.0, vUv.y) * 0.28;
+            gl_FragColor = vec4(col, uAlpha * topFade * botFade);
         }
     """
 }

@@ -32,11 +32,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // Immersive fullscreen for crisp landscape gameplay on Tecno Camon 17 Pro
-        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-        insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        insetsController.hide(WindowInsetsCompat.Type.systemBars())
-
         audio = GameAudio()
         engine = GameEngine(audio)
 
@@ -46,16 +41,21 @@ class MainActivity : ComponentActivity() {
                 val activeEngine = remember { engine }
 
                 BackHandler(
-                    enabled = hud.phase == GamePhase.INTRO_VIDEO ||
+                    enabled = hud.phase == GamePhase.WORLD_SELECT ||
+                        hud.phase == GamePhase.INTRO_VIDEO ||
                         hud.phase == GamePhase.PLAYING ||
                         hud.phase == GamePhase.FREE_ROAM ||
                         hud.phase == GamePhase.PAUSED ||
                         hud.phase == GamePhase.BOMB_CUTSCENE
                 ) {
-                    when (hud.phase) {
-                        GamePhase.INTRO_VIDEO -> activeEngine.onIntroFinished()
-                        GamePhase.PAUSED -> activeEngine.returnToMenu()
-                        GamePhase.BOMB_CUTSCENE -> Unit
+                    when {
+                        hud.characterSelectorOpen -> activeEngine.closeCharacterSelector()
+                        hud.travelPickerOpen -> activeEngine.closeTravelPicker()
+                        hud.doomIntroActive -> activeEngine.onIntroFinished()
+                        hud.phase == GamePhase.WORLD_SELECT -> activeEngine.returnToMenu()
+                        hud.phase == GamePhase.INTRO_VIDEO -> activeEngine.onIntroFinished()
+                        hud.phase == GamePhase.PAUSED -> activeEngine.returnToMenu()
+                        hud.phase == GamePhase.BOMB_CUTSCENE -> activeEngine.onBombCutsceneFinished()
                         else -> activeEngine.togglePause()
                     }
                 }
@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
                     GameSurfaceView(
                         engine = activeEngine,
                         quality = hud.quality,
+                        active = hud.phase != GamePhase.INTRO_VIDEO && hud.phase != GamePhase.BOMB_CUTSCENE,
                         modifier = Modifier.fillMaxSize()
                     )
                     GameHudOverlay(
@@ -73,6 +74,26 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+
+        window.decorView.post { hideSystemBarsSafely() }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            hideSystemBarsSafely()
+        }
+    }
+
+    private fun hideSystemBarsSafely() {
+        try {
+            val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+            insetsController.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insetsController.hide(WindowInsetsCompat.Type.systemBars())
+        } catch (_: Throwable) {
+            // Gracefully ignore on customized OEM ROMs or headless emulators
         }
     }
 

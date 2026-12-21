@@ -1,11 +1,6 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -17,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,14 +28,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FrontHand
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -84,7 +85,11 @@ import com.example.R
 import com.example.game.GameEngine
 import com.example.game.GameHudState
 import com.example.game.GamePhase
+import com.example.game.GameZone
+import com.example.game.IntroSlot
+import com.example.game.PlayableCharacter
 import com.example.game.QualityPreset
+import com.example.game.WorldId
 import com.example.ui.theme.CardGlass
 import com.example.ui.theme.IncursionEmerald
 import com.example.ui.theme.MoltenGold
@@ -105,89 +110,336 @@ fun GameHudOverlay(
     engine: GameEngine,
     modifier: Modifier = Modifier
 ) {
-    when (hud.phase) {
-        GamePhase.INTRO_VIDEO -> {
-            VideoCutsceneOverlay(
-                slot = hud.activeIntroSlot,
-                muted = hud.muted,
-                onFinished = { engine.onIntroFinished() },
-                modifier = modifier
-            )
-        }
-        GamePhase.BOMB_CUTSCENE -> {
-            BombCutsceneOverlay(modifier = modifier)
-        }
-        else -> {
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-            ) {
-                when (hud.phase) {
-                    GamePhase.MENU -> MenuOverlay(hud = hud, engine = engine)
-                    GamePhase.PLAYING, GamePhase.FREE_ROAM -> ActiveGameplayHud(hud = hud, engine = engine)
-                    GamePhase.PAUSED -> PauseOverlay(hud = hud, engine = engine)
-                    GamePhase.VICTORY -> EndOverlay(
-                        title = stringResource(R.string.victory_title),
-                        subtitle = stringResource(R.string.victory_subtitle),
-                        accent = IncursionEmerald,
-                        hud = hud,
-                        engine = engine
+    Box(modifier = modifier.fillMaxSize()) {
+        when (hud.phase) {
+            GamePhase.INTRO_VIDEO -> {
+                if (hud.activeIntroSlot == IntroSlot.CASTLE_DOOM_INTRO) {
+                    DoomIntroPlaceholderOverlay(onFinish = { engine.onIntroFinished() })
+                } else {
+                    VideoCutsceneOverlay(
+                        slot = hud.activeIntroSlot,
+                        muted = hud.muted,
+                        onFinished = { engine.onIntroFinished() },
+                        modifier = Modifier.fillMaxSize()
                     )
-                    GamePhase.DEFEAT -> EndOverlay(
-                        title = stringResource(R.string.defeat_title),
-                        subtitle = stringResource(R.string.defeat_subtitle),
-                        accent = WarningCoral,
-                        hud = hud,
-                        engine = engine
-                    )
-                    GamePhase.INTRO_VIDEO, GamePhase.BOMB_CUTSCENE -> Unit
                 }
             }
+            GamePhase.BOMB_CUTSCENE -> {
+                VideoCutsceneOverlay(
+                    slot = IntroSlot.BOMB_ENDING,
+                    muted = hud.muted,
+                    onFinished = { engine.onBombCutsceneFinished() },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                ) {
+                    when (hud.phase) {
+                        GamePhase.MENU -> MenuOverlay(hud = hud, engine = engine)
+                        GamePhase.WORLD_SELECT -> WorldSelectOverlay(hud = hud, engine = engine)
+                        GamePhase.PLAYING, GamePhase.FREE_ROAM -> ActiveGameplayHud(hud = hud, engine = engine)
+                        GamePhase.PAUSED -> PauseOverlay(hud = hud, engine = engine)
+                        GamePhase.VICTORY -> EndOverlay(
+                            title = stringResource(if (hud.victoryIsDoomAct) R.string.victory_doom_title else R.string.victory_title),
+                            subtitle = stringResource(if (hud.victoryIsDoomAct) R.string.victory_doom_subtitle else R.string.victory_subtitle),
+                            accent = IncursionEmerald,
+                            hud = hud,
+                            engine = engine
+                        )
+                        GamePhase.DEFEAT -> EndOverlay(
+                            title = stringResource(R.string.defeat_title),
+                            subtitle = stringResource(R.string.defeat_subtitle),
+                            accent = WarningCoral,
+                            hud = hud,
+                            engine = engine
+                        )
+                        GamePhase.INTRO_VIDEO, GamePhase.BOMB_CUTSCENE -> Unit
+                    }
+                }
+            }
+        }
+
+        // In-game Character Selector ("Acá los personajes / Acá la skin o modelo")
+        if (hud.characterSelectorOpen) {
+            CharacterSelectorOverlay(hud = hud, engine = engine)
+        }
+
+        // Free Roam World-Edge Destination Travel Picker (Torre Baxter / Latveria)
+        if (hud.travelPickerOpen) {
+            TravelPickerOverlay(engine = engine)
+        }
+
+        // Edge-to-edge black fade overlay for Baxter, Fantasticar & Latveria transitions
+        if (hud.transitionAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = hud.transitionAlpha.coerceIn(0f, 1f)))
+            )
         }
     }
 }
 
 @Composable
-private fun BombCutsceneOverlay(modifier: Modifier = Modifier) {
-    val infinite = rememberInfiniteTransition(label = "sensor_cut")
-    val pulse by infinite.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 220),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "sensor_pulse"
-    )
+private fun WorldSelectOverlay(hud: GameHudState, engine: GameEngine) {
+    val fantasticBlue = Color(0xFF39A8E8)
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .testTag("bomb_cutscene_overlay"),
-        contentAlignment = Alignment.Center
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xE8060910),
+                        Color(0xD80A111F),
+                        Color(0xEE060910)
+                    )
+                )
+            )
+            .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(horizontal = 32.dp)
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Surface(
-                color = WarningCoral.copy(alpha = 0.16f * pulse),
-                shape = RoundedCornerShape(50.dp),
-                modifier = Modifier.border(
-                    2.dp,
-                    WarningCoral.copy(alpha = pulse),
-                    RoundedCornerShape(50.dp)
-                )
+            // Header row with back button and title
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        color = CardGlass,
+                        shape = CircleShape,
+                        modifier = Modifier.border(1.dp, SoftBorder, CircleShape)
+                    ) {
+                        IconButton(
+                            onClick = { engine.returnToMenu() },
+                            modifier = Modifier.testTag("world_select_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.btn_back),
+                                tint = SilverWeb,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    Column {
+                        Text(
+                            text = stringResource(R.string.world_select_subtitle),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = IncursionEmerald
+                        )
+                        Text(
+                            text = stringResource(R.string.world_select_title),
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                            color = SilverWeb
+                        )
+                    }
+                }
+
+                Surface(
+                    color = CardGlass,
+                    shape = RoundedCornerShape(50.dp),
+                    modifier = Modifier.border(1.dp, SoftBorder, RoundedCornerShape(50.dp))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Speed,
+                            contentDescription = null,
+                            tint = IncursionEmerald,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${hud.fps} FPS • ${hud.quality.label}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SilverWeb
+                        )
+                    }
+                }
+            }
+
+            // Horizontally scrollable multiverse cards
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WorldId.entries.forEach { world ->
+                    val accent = when (world) {
+                        WorldId.EARTH_1127 -> SpiderCrimson
+                        WorldId.EARTH_828 -> fantasticBlue
+                        WorldId.EARTH_616 -> MoltenGold
+                        WorldId.EARTH_10005 -> IncursionEmerald
+                        WorldId.BATTLEWORLD -> Color(0xFFB37BFF)
+                    }
+                    WorldSelectionCard(
+                        world = world,
+                        accent = accent,
+                        onSelect = { engine.selectFreeRoamWorld(world) }
+                    )
+                }
+            }
+
+            Text(
+                text = "Desliza para ver más mundos del multiverso • Toca un mundo disponible para entrar",
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedAsh,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorldSelectionCard(
+    world: WorldId,
+    accent: Color,
+    onSelect: () -> Unit
+) {
+    val available = world.available
+    val borderColor = if (available) accent.copy(alpha = 0.85f) else SoftBorder
+    val bgBrush = if (available) {
+        Brush.verticalGradient(
+            colors = listOf(
+                accent.copy(alpha = 0.24f),
+                Color(0xD80D1422),
+                Color(0xEB080C15)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0x88111622),
+                Color(0xAA0A0E17)
+            )
+        )
+    }
+
+    val badgeText = if (world == WorldId.EARTH_828) "4" else if (world == WorldId.EARTH_1127) "1127" else if (world == WorldId.EARTH_616) "616" else if (world == WorldId.EARTH_10005) "X" else "BW"
+
+    Surface(
+        color = Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .width(220.dp)
+            .height(216.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(bgBrush)
+            .border(if (available) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(20.dp))
+            .clickable(enabled = available) { onSelect() }
+            .testTag("world_card_${world.name.lowercase()}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(if (available) accent.copy(alpha = 0.26f) else Color(0x44FFFFFF))
+                        .border(1.5.dp, if (available) accent else SoftBorder, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = if (badgeText.length >= 4) 12.sp else 18.sp
+                        ),
+                        color = if (available) SilverWeb else MutedAsh
+                    )
+                }
+
+                Surface(
+                    color = if (available) IncursionEmerald.copy(alpha = 0.20f) else Color(0x440D1320),
+                    shape = RoundedCornerShape(50.dp),
+                    modifier = Modifier.border(
+                        1.dp,
+                        if (available) IncursionEmerald.copy(alpha = 0.65f) else SoftBorder,
+                        RoundedCornerShape(50.dp)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (available) Icons.Rounded.Public else Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = if (available) IncursionEmerald else MutedAsh,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (available) "LISTO" else "BLOQ",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            color = if (available) IncursionEmerald else MutedAsh
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = stringResource(R.string.sensor_cut_text),
-                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp),
-                    color = WarningCoral.copy(alpha = pulse),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+                    text = world.title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = if (available) SilverWeb else MutedAsh
                 )
+                Text(
+                    text = world.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (available) SilverWeb.copy(alpha = 0.85f) else MutedAsh.copy(alpha = 0.72f)
+                )
+                Text(
+                    text = world.heroNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (available) accent else MutedAsh.copy(alpha = 0.6f)
+                )
+            }
+
+            Surface(
+                color = if (available) accent else Color(0x331C2333),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = if (available) stringResource(R.string.world_explore) else stringResource(R.string.world_coming_soon),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = if (available) {
+                            if (world == WorldId.EARTH_828 || world == WorldId.EARTH_616) ObsidianVoid else SilverWeb
+                        } else MutedAsh
+                    )
+                }
             }
         }
     }
@@ -388,16 +640,45 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val modeLabel = when {
+                            hud.activeZone == GameZone.SPACE && hud.isPilotingRocket ->
+                                "${stringResource(R.string.label_space)} • ${stringResource(R.string.label_rocket)}"
+                            hud.activeZone == GameZone.SPACE ->
+                                "${stringResource(R.string.label_space)} • ${hud.selectedCharacter.displayName.uppercase()}"
+                            hud.activeZone == GameZone.LATVERIA_CITY ->
+                                "${stringResource(R.string.label_latveria)} • ${hud.selectedCharacter.displayName.uppercase()}"
+                            hud.activeZone == GameZone.DOOM_CASTLE_INTERIOR ->
+                                "${stringResource(R.string.label_doom_castle)} • ${hud.selectedCharacter.displayName.uppercase()}"
+                            hud.phase == GamePhase.FREE_ROAM && hud.activeWorld == WorldId.EARTH_828 ->
+                                "${stringResource(R.string.label_earth_828_badge)} • ${hud.selectedCharacter.displayName.uppercase()}"
+                            hud.phase == GamePhase.FREE_ROAM && hud.activeWorld == WorldId.EARTH_616 ->
+                                "${stringResource(R.string.label_earth_616_badge)} • ${hud.selectedCharacter.displayName.uppercase()}"
+                            hud.phase == GamePhase.FREE_ROAM ->
+                                "${stringResource(R.string.label_earth_1127_free)} • ${hud.selectedCharacter.displayName.uppercase()}"
+                            hud.missionAct >= 2 ->
+                                "ACTO 2 • ${hud.selectedCharacter.displayName.uppercase()}"
+                            else ->
+                                "${stringResource(R.string.label_phase)} ${hud.bossStage}/${hud.totalBosses}"
+                        }
+                        val modeColor = when {
+                            hud.activeZone == GameZone.SPACE -> Color(0xFF7EC8FF)
+                            hud.activeZone == GameZone.LATVERIA_CITY || hud.activeZone == GameZone.DOOM_CASTLE_INTERIOR -> IncursionEmerald
+                            hud.activeWorld == WorldId.EARTH_828 -> Color(0xFF39A8E8)
+                            hud.activeWorld == WorldId.EARTH_616 -> MoltenGold
+                            else -> IncursionEmerald
+                        }
                         Text(
-                            text = "${stringResource(R.string.label_phase)} ${hud.bossStage}/${hud.totalBosses}",
+                            text = modeLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = IncursionEmerald
+                            color = modeColor
                         )
-                        Text(
-                            text = "${hud.score} PTS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MoltenGold
-                        )
+                        if (hud.phase == GamePhase.PLAYING || hud.score > 0) {
+                            Text(
+                                text = "${hud.score} PTS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MoltenGold
+                            )
+                        }
                     }
                 }
             }
@@ -412,6 +693,21 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                         style = MaterialTheme.typography.labelSmall,
                         color = SilverWeb,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = hud.regenActive, enter = fadeIn(), exit = fadeOut()) {
+                Surface(
+                    color = Color(0xCC0D2418),
+                    shape = RoundedCornerShape(50.dp),
+                    modifier = Modifier.border(1.dp, IncursionEmerald.copy(alpha = 0.78f), RoundedCornerShape(50.dp))
+                ) {
+                    Text(
+                        text = "✚ ${stringResource(R.string.label_regen)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = IncursionEmerald,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                     )
                 }
             }
@@ -470,6 +766,33 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                                 text = "${(prox * 100).toInt()}%",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SilverWeb
+                            )
+                        }
+                    }
+                }
+            } else if (hud.phase == GamePhase.PLAYING && hud.missionAct >= 2) {
+                hud.missionObjective?.let { objText ->
+                    Surface(
+                        color = CardGlass,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .border(1.5.dp, Color(0xFF39A8E8).copy(alpha = 0.85f), RoundedCornerShape(12.dp))
+                            .testTag("mission_act2_objective")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "ACTO 2 • TIERRA-828 → LATVERIA",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                color = Color(0xFF8CD6FF)
+                            )
+                            Text(
+                                text = objText,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = SilverWeb,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
@@ -563,7 +886,7 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                 }
             }
 
-            AnimatedVisibility(visible = hud.onAlternatePlanet, enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(visible = hud.onAlternatePlanet && hud.activeWorld == WorldId.EARTH_1127, enter = fadeIn(), exit = fadeOut()) {
                 Surface(
                     color = Color(0xAA0B1814),
                     shape = RoundedCornerShape(50.dp),
@@ -575,6 +898,114 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                         color = IncursionEmerald,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                     )
+                }
+            }
+
+            val zoneBadge = when (hud.activeZone) {
+                GameZone.SPACE -> if (hud.isPilotingRocket) {
+                    "${stringResource(R.string.label_space)} • ${stringResource(R.string.label_rocket)}"
+                } else {
+                    stringResource(R.string.label_space)
+                }
+                GameZone.BAXTER_PENTHOUSE -> stringResource(R.string.label_baxter_interior)
+                GameZone.BAXTER_GARAGE -> stringResource(R.string.label_baxter_garage)
+                GameZone.LATVERIA_CITY -> stringResource(R.string.label_latveria)
+                GameZone.DOOM_CASTLE_INTERIOR -> stringResource(R.string.label_doom_castle)
+                else -> null
+            }
+            AnimatedVisibility(visible = zoneBadge != null, enter = fadeIn(), exit = fadeOut()) {
+                zoneBadge?.let { label ->
+                    val badgeAccent = when {
+                        hud.activeZone == GameZone.SPACE -> Color(0xFF7EC8FF)
+                        hud.activeZone == GameZone.LATVERIA_CITY || hud.activeZone == GameZone.DOOM_CASTLE_INTERIOR -> IncursionEmerald
+                        else -> Color(0xFF39A8E8)
+                    }
+                    Surface(
+                        color = Color(0xCC0D1B2A),
+                        shape = RoundedCornerShape(50.dp),
+                        modifier = Modifier.border(1.dp, badgeAccent.copy(alpha = 0.75f), RoundedCornerShape(50.dp))
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = badgeAccent,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = hud.isInSpace && hud.spacePlanetDistances.isNotEmpty(),
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("space_planet_radar"),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    hud.spacePlanetDistances.forEach { marker ->
+                        val markerColor = Color(marker.colorHex)
+                        Surface(
+                            color = Color(0xBA060A14),
+                            shape = RoundedCornerShape(50.dp),
+                            modifier = Modifier.border(1.dp, markerColor.copy(alpha = 0.65f), RoundedCornerShape(50.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Navigation,
+                                    contentDescription = null,
+                                    tint = markerColor,
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .rotate(-marker.angleDeg)
+                                )
+                                Text(
+                                    text = "${marker.label} ${marker.distM}m",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold),
+                                    color = SilverWeb
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = hud.doorPrompt != null, enter = fadeIn() + scaleIn(), exit = fadeOut()) {
+                hud.doorPrompt?.let { prompt ->
+                    Surface(
+                        color = Color(0xEE0A1624),
+                        shape = RoundedCornerShape(50.dp),
+                        modifier = Modifier
+                            .border(1.5.dp, Color(0xFF39A8E8), RoundedCornerShape(50.dp))
+                            .clickable(enabled = hud.promptActionAvailable) { engine.interactWithPrompt() }
+                            .testTag("interact_prompt_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MeetingRoom,
+                                contentDescription = null,
+                                tint = Color(0xFF8CD6FF),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = prompt,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = SilverWeb
+                            )
+                        }
+                    }
                 }
             }
 
@@ -620,25 +1051,46 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                 }
             }
 
+            // Character Selector button (accessible in gameplay!)
             Surface(
-                color = if (hud.planetViewActive) IncursionEmerald.copy(alpha = 0.28f) else CardGlass,
+                color = CardGlass,
                 shape = CircleShape,
-                modifier = Modifier.border(
-                    1.dp,
-                    if (hud.planetViewActive) IncursionEmerald else SoftBorder,
-                    CircleShape
-                )
+                modifier = Modifier.border(1.dp, Color(hud.selectedCharacter.primaryColor).copy(alpha = 0.8f), CircleShape)
             ) {
                 IconButton(
-                    onClick = { engine.togglePlanetView() },
-                    modifier = Modifier.testTag("planet_view_button")
+                    onClick = { engine.openCharacterSelector() },
+                    modifier = Modifier.testTag("character_selector_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Public,
-                        contentDescription = stringResource(R.string.desc_planet_view),
-                        tint = if (hud.planetViewActive) IncursionEmerald else SilverWeb,
-                        modifier = Modifier.size(20.dp)
+                        imageVector = Icons.Rounded.Groups,
+                        contentDescription = stringResource(R.string.desc_characters),
+                        tint = SilverWeb,
+                        modifier = Modifier.size(21.dp)
                     )
+                }
+            }
+
+            if (hud.activeZone == GameZone.EARTH_1127_CITY) {
+                Surface(
+                    color = if (hud.planetViewActive) IncursionEmerald.copy(alpha = 0.28f) else CardGlass,
+                    shape = CircleShape,
+                    modifier = Modifier.border(
+                        1.dp,
+                        if (hud.planetViewActive) IncursionEmerald else SoftBorder,
+                        CircleShape
+                    )
+                ) {
+                    IconButton(
+                        onClick = { engine.togglePlanetView() },
+                        modifier = Modifier.testTag("planet_view_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = stringResource(R.string.desc_planet_view),
+                            tint = if (hud.planetViewActive) IncursionEmerald else SilverWeb,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
@@ -701,6 +1153,46 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
             )
         }
 
+        AnimatedVisibility(
+            visible = hud.canExitFantasticar,
+            enter = fadeIn() + scaleIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (hud.speedKmh >= 24) 38.dp else 14.dp)
+        ) {
+            val exitDesc = stringResource(R.string.desc_exit_car)
+            Surface(
+                color = Color(0xEE0A1624),
+                shape = RoundedCornerShape(50.dp),
+                modifier = Modifier
+                    .border(1.5.dp, Color(0xFF39A8E8), RoundedCornerShape(50.dp))
+                    .semantics { contentDescription = exitDesc }
+                    .clickable { engine.exitOutsideFantasticar() }
+                    .testTag("exit_fantasticar_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MeetingRoom,
+                        contentDescription = null,
+                        tint = Color(0xFF8CD6FF),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.action_exit_car),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = SilverWeb
+                    )
+                }
+            }
+        }
+
+        val isVehicleFlight = hud.isFlyingFantasticar || hud.isPilotingRocket
+
         // BOTTOM RIGHT: Ergonomic 5-button Spider-Man Action Cluster with dedicated GOLPE button!
         Box(
             modifier = Modifier
@@ -708,11 +1200,11 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                 .size(width = 252.dp, height = 186.dp)
                 .padding(end = 2.dp, bottom = 2.dp)
         ) {
-            // Large primary melee PUNCH button (GOLPE) — right under thumb!
+            // Large primary melee PUNCH / BOOST button
             TapActionButton(
-                label = stringResource(R.string.action_punch),
-                icon = Icons.Rounded.FrontHand,
-                accentColor = SpiderCrimson,
+                label = if (isVehicleFlight) stringResource(R.string.action_fly_boost) else stringResource(R.string.action_punch),
+                icon = if (isVehicleFlight) Icons.Rounded.Speed else Icons.Rounded.FrontHand,
+                accentColor = if (isVehicleFlight) Color(0xFF39A8E8) else SpiderCrimson,
                 size = 74.dp,
                 description = stringResource(R.string.desc_punch),
                 testTag = "punch_button",
@@ -720,11 +1212,23 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                 modifier = Modifier.align(Alignment.BottomEnd)
             )
 
-            // Large HOLD button: BALANCEO (Web-Swing)
+            // Large HOLD button: VOLAR (Johnny Flame-On / Magneto) / PLANEAR (Doom) / SUBIR (Fantasticar or Rocket) / BALAN
+            val swingLabel = when {
+                isVehicleFlight -> stringResource(R.string.action_fly_up)
+                hud.isFlyingHero -> stringResource(R.string.action_fly)
+                hud.selectedCharacter == PlayableCharacter.DR_DOOM -> stringResource(R.string.action_glide)
+                else -> stringResource(R.string.action_swing)
+            }
+            val swingAccent = when {
+                hud.isSwinging || isVehicleFlight || hud.isFlyingHero -> IncursionEmerald
+                hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM && hud.isFlameOn -> Color(0xFFFF8822)
+                hud.selectedCharacter == PlayableCharacter.MAGNETO -> Color(0xFFC06CFF)
+                else -> MoltenGold
+            }
             HoldActionButton(
-                label = stringResource(R.string.action_swing),
+                label = swingLabel,
                 icon = Icons.Rounded.Bolt,
-                accentColor = if (hud.isSwinging) IncursionEmerald else MoltenGold,
+                accentColor = swingAccent,
                 size = 66.dp,
                 description = stringResource(R.string.desc_swing),
                 testTag = "swing_button",
@@ -734,9 +1238,9 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                     .padding(top = 26.dp, end = 4.dp)
             )
 
-            // Secondary tap button: SALTO (Jump)
+            // Secondary tap button: SALTO / BAJAR (descend in Fantasticar or Rocket!)
             TapActionButton(
-                label = stringResource(R.string.action_jump),
+                label = if (isVehicleFlight) stringResource(R.string.action_fly_down) else stringResource(R.string.action_jump),
                 icon = Icons.Rounded.VerticalAlignTop,
                 accentColor = SilverWeb,
                 size = 56.dp,
@@ -748,34 +1252,74 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                     .padding(start = 98.dp, bottom = 4.dp)
             )
 
-            // Secondary tap button: RED (Web-Shot / Stun!)
-            TapActionButton(
-                label = stringResource(R.string.action_web),
-                icon = Icons.Rounded.SportsMartialArts,
-                accentColor = SilverWeb,
-                size = 58.dp,
-                description = stringResource(R.string.desc_web),
-                testTag = "web_shot_button",
-                onTap = { engine.requestWebShot() },
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 78.dp, bottom = 18.dp)
-            )
+            // Secondary tap button: Ranged Power / Weapon (FUEGO, DISPARO, ONDA, PULSO, ENERGÍA, RED)
+            if (!isVehicleFlight) {
+                val rangedLabel = when (hud.selectedCharacter) {
+                    PlayableCharacter.JOHNNY_STORM -> stringResource(R.string.action_fireball)
+                    PlayableCharacter.DEADPOOL -> stringResource(R.string.action_shoot)
+                    PlayableCharacter.SUE_STORM -> stringResource(R.string.action_force_blast)
+                    PlayableCharacter.MAGNETO -> stringResource(R.string.action_magnet_pulse)
+                    PlayableCharacter.DR_DOOM -> stringResource(R.string.action_energy)
+                    else -> stringResource(R.string.action_web)
+                }
+                val rangedAccent = when (hud.selectedCharacter) {
+                    PlayableCharacter.JOHNNY_STORM -> Color(0xFFFF8822)
+                    PlayableCharacter.DEADPOOL -> MoltenGold
+                    PlayableCharacter.SUE_STORM -> Color(0xFF5CE1FF)
+                    PlayableCharacter.MAGNETO -> Color(0xFFC06CFF)
+                    PlayableCharacter.DR_DOOM -> IncursionEmerald
+                    else -> SilverWeb
+                }
+                TapActionButton(
+                    label = rangedLabel,
+                    icon = Icons.Rounded.SportsMartialArts,
+                    accentColor = rangedAccent,
+                    size = 58.dp,
+                    description = stringResource(R.string.desc_web),
+                    testTag = "web_shot_button",
+                    onTap = { engine.requestWebShot() },
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 78.dp, bottom = 18.dp)
+                )
 
-            // Secondary tap button: IMPULSO (Web-Zip Dash)
-            TapActionButton(
-                label = stringResource(R.string.action_zip),
-                icon = Icons.Rounded.Navigation,
-                accentColor = IncursionEmerald,
-                size = 52.dp,
-                cooldownFraction = hud.zipCooldownFraction,
-                description = stringResource(R.string.desc_zip),
-                testTag = "zip_button",
-                onTap = { engine.requestZip() },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 6.dp, end = 12.dp)
-            )
+                // Secondary tap button: Unique Character Special Power (¡LLAMAS!, INVIS., IMÁN/LANZAR, APLASTAR, IMPUL)
+                val hasSpecial = hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM ||
+                    hud.selectedCharacter == PlayableCharacter.SUE_STORM ||
+                    hud.selectedCharacter == PlayableCharacter.MAGNETO ||
+                    hud.selectedCharacter == PlayableCharacter.BEN_GRIMM ||
+                    hud.selectedCharacter == PlayableCharacter.DR_DOOM
+                val specialLabel = when (hud.selectedCharacter) {
+                    PlayableCharacter.JOHNNY_STORM -> stringResource(if (hud.isFlameOn) R.string.action_flame_off else R.string.action_flame_on)
+                    PlayableCharacter.SUE_STORM -> stringResource(R.string.action_invis)
+                    PlayableCharacter.MAGNETO -> stringResource(if (hud.hasGrabbedCar) R.string.action_magnet_throw else R.string.action_magnet_grab)
+                    PlayableCharacter.BEN_GRIMM -> stringResource(R.string.action_smash)
+                    PlayableCharacter.DR_DOOM -> stringResource(R.string.action_energy)
+                    else -> stringResource(R.string.action_zip)
+                }
+                val specialAccent = when (hud.selectedCharacter) {
+                    PlayableCharacter.JOHNNY_STORM -> if (hud.isFlameOn) WarningCoral else Color(0xFFFF8822)
+                    PlayableCharacter.SUE_STORM -> if (hud.forceShieldActive || hud.isInvisible) Color(0xFF5CE1FF) else SilverWeb
+                    PlayableCharacter.MAGNETO -> if (hud.hasGrabbedCar) WarningCoral else Color(0xFFC06CFF)
+                    PlayableCharacter.BEN_GRIMM -> Color(0xFFFF9032)
+                    PlayableCharacter.DR_DOOM -> IncursionEmerald
+                    else -> IncursionEmerald
+                }
+                val specialCooldown = if (hasSpecial) hud.specialCooldownFraction else hud.zipCooldownFraction
+                TapActionButton(
+                    label = specialLabel,
+                    icon = Icons.Rounded.Navigation,
+                    accentColor = specialAccent,
+                    size = 54.dp,
+                    cooldownFraction = if (hud.selectedCharacter == PlayableCharacter.BEN_GRIMM || hud.selectedCharacter == PlayableCharacter.DR_DOOM) specialCooldown else 0f,
+                    description = stringResource(if (hasSpecial) R.string.desc_special else R.string.desc_zip),
+                    testTag = "zip_button",
+                    onTap = { if (hasSpecial) engine.requestSpecial() else engine.requestZip() },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 6.dp, end = 12.dp)
+                )
+            }
         }
     }
 }

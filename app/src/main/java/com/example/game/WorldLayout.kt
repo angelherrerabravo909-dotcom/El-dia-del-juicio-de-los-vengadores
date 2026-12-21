@@ -11,27 +11,22 @@ import kotlin.random.Random
 object WorldLayout {
     const val ARENA_HALF = 108f
 
-    // Shared exact coordinates for the solid colliding planet, Magneto, and Hexagonal Bomb
-    const val PLANET_X = -8f
-    const val PLANET_Y = 58f
-    const val PLANET_Z = -112f
-    const val PLANET_RADIUS = 48f
+    // Shared exact coordinates for the solid colliding planet — farther back & higher, looming directly ABOVE Magneto!
+    const val PLANET_X = -10f
+    const val PLANET_Y = 98f
+    const val PLANET_Z = -168f
+    const val PLANET_RADIUS = 50f
 
-    // Exact surface point on the upper-front ridge of the colliding planet so the bomb sits flush on it!
-    private const val NORM_X = 0f
-    private const val NORM_Y = 0.86f
-    private const val NORM_Z = 0.51f
-    private val NORM_LEN = sqrt(NORM_X * NORM_X + NORM_Y * NORM_Y + NORM_Z * NORM_Z)
+    // Magneto floats statically right BELOW the colliding Earth so the giant planet hovers directly above him!
+    const val MAGNETO_X = PLANET_X
+    const val MAGNETO_Y = PLANET_Y - PLANET_RADIUS - 13f // y = 35m (planet bottom is at y = 48m!)
+    const val MAGNETO_Z = PLANET_Z + 34f // z = -134m, clearly visible in front/below the planet
 
-    val BOMB_X = PLANET_X + (NORM_X / NORM_LEN) * (PLANET_RADIUS + 2.1f)
-    val BOMB_Y = PLANET_Y + (NORM_Y / NORM_LEN) * (PLANET_RADIUS + 2.1f)
-    val BOMB_Z = PLANET_Z + (NORM_Z / NORM_LEN) * (PLANET_RADIUS + 2.1f)
-    const val BOMB_SENSOR_RADIUS = 7.4f
-
-    // Magneto floats statically in the sky right beside the colliding Earth & bomb!
-    val MAGNETO_X = PLANET_X + 10.5f
-    val MAGNETO_Y = BOMB_Y + 8.5f
-    val MAGNETO_Z = BOMB_Z + 11.0f
+    // Bomb ascends toward Magneto right underneath the looming planet
+    const val BOMB_X = MAGNETO_X
+    const val BOMB_Y = MAGNETO_Y + 4.5f
+    const val BOMB_Z = MAGNETO_Z + 7.5f
+    const val BOMB_SENSOR_RADIUS = 7.8f
 
     val buildings: List<Building>
     val bridges: List<OverpassBridge>
@@ -71,16 +66,19 @@ object WorldLayout {
 
         buildings = b
 
-        // Overpass + ascending magnetic floating iron platforms leading straight up to the colliding Earth!
+        // Overpass + ascending magnetic floating iron platforms leading straight up to Magneto AND the planet above!
         bridges = listOf(
             // City collapsed overpass
             OverpassBridge(x = 0f, y = 10.5f, z = -22f, width = 32f, depth = 8.0f, thickness = 1.4f),
             OverpassBridge(x = -22f, y = 7.5f, z = -22f, width = 15f, depth = 7.5f, thickness = 1.4f),
-            // Magnetic skyway platforms pulled upward toward Magneto & the walkable colliding Earth!
-            OverpassBridge(x = -3f, y = 26f, z = -38f, width = 14f, depth = 7.5f, thickness = 1.2f),
-            OverpassBridge(x = -5f, y = 46f, z = -52f, width = 14f, depth = 8.0f, thickness = 1.2f),
-            OverpassBridge(x = -7f, y = 66f, z = -64f, width = 15f, depth = 8.5f, thickness = 1.2f),
-            OverpassBridge(x = -8f, y = 84f, z = -74f, width = 15f, depth = 9.0f, thickness = 1.2f)
+            // Magnetic skyway platforms ascending cleanly to Magneto & continuing onto the solid colliding Earth
+            OverpassBridge(x = -3f, y = 20f, z = -48f, width = 15f, depth = 8.0f, thickness = 1.2f),
+            OverpassBridge(x = -6f, y = 28f, z = -76f, width = 15f, depth = 8.5f, thickness = 1.2f),
+            OverpassBridge(x = -9f, y = 34f, z = -104f, width = 16f, depth = 9.0f, thickness = 1.2f),
+            // High stepped slabs leading around the front face up onto the planet's upper hemisphere
+            OverpassBridge(x = -10f, y = 58f, z = -114f, width = 15f, depth = 9.0f, thickness = 1.2f),
+            OverpassBridge(x = -10f, y = 88f, z = -112f, width = 15f, depth = 9.0f, thickness = 1.2f),
+            OverpassBridge(x = -10f, y = 120f, z = -120f, width = 15f, depth = 9.0f, thickness = 1.2f)
         )
 
         fissures = listOf(
@@ -116,13 +114,15 @@ object WorldLayout {
             a.add(SwingAnchor(bd.x + signX * bd.halfW, ay, bd.z))
             a.add(SwingAnchor(bd.x, ay, bd.z + signZ * bd.halfD))
         }
-        // High central sky-swing anchors leading cleanly up onto the colliding planet
+        // High central sky-swing anchors leading cleanly up to Magneto & onto the colliding planet above
         a.add(SwingAnchor(0f, 19f, -22f))
-        a.add(SwingAnchor(-3f, 36f, -38f))
-        a.add(SwingAnchor(-5f, 56f, -52f))
-        a.add(SwingAnchor(-7f, 76f, -64f))
-        a.add(SwingAnchor(-8f, 96f, -74f))
-        a.add(SwingAnchor(-8f, 114f, -84f))
+        a.add(SwingAnchor(-3f, 32f, -48f))
+        a.add(SwingAnchor(-6f, 40f, -76f))
+        a.add(SwingAnchor(-9f, 48f, -104f))
+        a.add(SwingAnchor(-10f, 72f, -114f))
+        a.add(SwingAnchor(-10f, 102f, -112f))
+        a.add(SwingAnchor(-10f, 134f, -120f))
+        a.add(SwingAnchor(-10f, 160f, -148f))
         a.add(SwingAnchor(-18f, 24f, -10f))
         a.add(SwingAnchor(18f, 24f, -10f))
         a.add(SwingAnchor(0f, 26f, 14f))

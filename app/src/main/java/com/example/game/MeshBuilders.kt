@@ -268,4 +268,912 @@ object MeshBuilders {
         }
         return GlMesh(verts.toFloatArray(), inds.toShortArray())
     }
+
+    /**
+     * Minifigure trapezoidal torso centered vertically at Y in [-h/2..+h/2].
+     * Front (+Z) maps to atlas u=[0..0.5], Back (-Z) maps to atlas u=[0.5..1.0],
+     * sides/top/bottom sample the solid crimson corner at (0.02, 0.02).
+     */
+    fun buildMinifigTorso(
+        topW: Float = 0.48f,
+        botW: Float = 0.62f,
+        h: Float = 0.54f,
+        d: Float = 0.30f
+    ): GlMesh {
+        val tw = topW * 0.5f; val bw = botW * 0.5f
+        val hy = h * 0.5f; val hz = d * 0.5f
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+
+        fun addQuad(
+            x0: Float, y0: Float, z0: Float, u0: Float, v0: Float,
+            x1: Float, y1: Float, z1: Float, u1: Float, v1: Float,
+            x2: Float, y2: Float, z2: Float, u2: Float, v2: Float,
+            x3: Float, y3: Float, z3: Float, u3: Float, v3: Float,
+            nx: Float, ny: Float, nz: Float
+        ) {
+            val base = (verts.size / 8).toShort()
+            verts.addAll(listOf(x0, y0, z0, nx, ny, nz, u0, v0))
+            verts.addAll(listOf(x1, y1, z1, nx, ny, nz, u1, v1))
+            verts.addAll(listOf(x2, y2, z2, nx, ny, nz, u2, v2))
+            verts.addAll(listOf(x3, y3, z3, nx, ny, nz, u3, v3))
+            inds.addAll(listOf(base, (base + 1).toShort(), (base + 2).toShort(), base, (base + 2).toShort(), (base + 3).toShort()))
+        }
+
+        // Front (+Z) -> u in [0.005..0.495]
+        addQuad(
+            -bw, -hy, hz, 0.005f, 0.995f,
+             bw, -hy, hz, 0.495f, 0.995f,
+             tw,  hy, hz, 0.495f, 0.005f,
+            -tw,  hy, hz, 0.005f, 0.005f,
+            0f, 0f, 1f
+        )
+        // Back (-Z) -> u in [0.505..0.995]
+        addQuad(
+             bw, -hy, -hz, 0.505f, 0.995f,
+            -bw, -hy, -hz, 0.995f, 0.995f,
+            -tw,  hy, -hz, 0.995f, 0.005f,
+             tw,  hy, -hz, 0.505f, 0.005f,
+            0f, 0f, -1f
+        )
+        // Solid crimson sample for side/top/bottom faces
+        val su = 0.02f; val sv = 0.02f
+        val slopeX = hy; val slopeY = (bw - tw)
+        val sl = kotlin.math.sqrt(slopeX * slopeX + slopeY * slopeY).coerceAtLeast(0.01f)
+        val snx = slopeX / sl; val sny = slopeY / sl
+        // Right (+X)
+        addQuad(
+            bw, -hy,  hz, su, sv,
+            bw, -hy, -hz, su, sv,
+            tw,  hy, -hz, su, sv,
+            tw,  hy,  hz, su, sv,
+            snx, sny, 0f
+        )
+        // Left (-X)
+        addQuad(
+            -bw, -hy, -hz, su, sv,
+            -bw, -hy,  hz, su, sv,
+            -tw,  hy,  hz, su, sv,
+            -tw,  hy, -hz, su, sv,
+            -snx, sny, 0f
+        )
+        // Top (+Y)
+        addQuad(
+            -tw, hy,  hz, su, sv,
+             tw, hy,  hz, su, sv,
+             tw, hy, -hz, su, sv,
+            -tw, hy, -hz, su, sv,
+            0f, 1f, 0f
+        )
+        // Bottom (-Y)
+        addQuad(
+            -bw, -hy, -hz, su, sv,
+             bw, -hy, -hz, su, sv,
+             bw, -hy,  hz, su, sv,
+            -bw, -hy,  hz, su, sv,
+            0f, -1f, 0f
+        )
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /**
+     * Iconic minifigure cylindrical head with chamfered top/bottom shoulders, neck ring, and top stud.
+     * UV center (u=0.5) faces +Z straight forward so eyes land cleanly on the front face.
+     */
+    fun buildMinifigHead(slices: Int = 22): GlMesh {
+        // Profile rings: (radius, y, vTex) from top stud down to bottom neck
+        val profile = arrayOf(
+            floatArrayOf(0.001f, 0.27f, 0.00f),
+            floatArrayOf(0.115f, 0.27f, 0.02f),
+            floatArrayOf(0.115f, 0.19f, 0.08f),
+            floatArrayOf(0.165f, 0.185f, 0.12f),
+            floatArrayOf(0.215f, 0.145f, 0.19f),
+            floatArrayOf(0.220f, 0.02f, 0.44f),
+            floatArrayOf(0.220f, -0.105f, 0.69f),
+            floatArrayOf(0.205f, -0.160f, 0.80f),
+            floatArrayOf(0.155f, -0.195f, 0.90f),
+            floatArrayOf(0.140f, -0.245f, 0.98f),
+            floatArrayOf(0.001f, -0.245f, 1.00f)
+        )
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        val rings = profile.size
+        for (i in 0 until rings) {
+            val r = profile[i][0]
+            val y = profile[i][1]
+            val v = profile[i][2]
+            // Approximate outward radial/vertical normal
+            val pPrev = profile[(i - 1).coerceAtLeast(0)]
+            val pNext = profile[(i + 1).coerceAtMost(rings - 1)]
+            val dr = pNext[0] - pPrev[0]
+            val dy = pNext[1] - pPrev[1]
+            // Normal perpendicular to profile tangent (pointing outward)
+            var nr = -dy
+            var ny = dr
+            val nLen = kotlin.math.sqrt(nr * nr + ny * ny).coerceAtLeast(0.0001f)
+            nr /= nLen; ny /= nLen
+            if (i == 0) { nr = 0f; ny = 1f }
+            if (i == rings - 1) { nr = 0f; ny = -1f }
+
+            for (j in 0..slices) {
+                val u = j.toFloat() / slices
+                val theta = (u * 2.0 * PI).toFloat()
+                // u=0.5 => theta=PI => (0, +r) = +Z front face!
+                val sx = -sin(theta)
+                val sz = -cos(theta)
+                verts.add(sx * r); verts.add(y); verts.add(sz * r)
+                verts.add(sx * nr); verts.add(ny); verts.add(sz * nr)
+                verts.add(u); verts.add(v)
+            }
+        }
+        val row = slices + 1
+        for (i in 0 until rings - 1) {
+            for (j in 0 until slices) {
+                val a = (i * row + j).toShort()
+                val b = ((i + 1) * row + j).toShort()
+                val c = ((i + 1) * row + j + 1).toShort()
+                val d = (i * row + j + 1).toShort()
+                inds.add(a); inds.add(b); inds.add(c)
+                inds.add(a); inds.add(c); inds.add(d)
+            }
+        }
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /** C-shaped extruded minifigure gripping claw centered at wrist top, opening forward (+Z) */
+    fun buildMinifigHand(): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        val segs = 12
+        val outerR = 0.115f
+        val innerR = 0.068f
+        val halfThick = 0.055f
+        // Arc from +55° around back to +305° (leaving crisp open C facing +Y/+Z!)
+        val startA = (55.0 * PI / 180.0).toFloat()
+        val endA = (305.0 * PI / 180.0).toFloat()
+
+        fun addQuad(
+            x0: Float, y0: Float, z0: Float,
+            x1: Float, y1: Float, z1: Float,
+            x2: Float, y2: Float, z2: Float,
+            x3: Float, y3: Float, z3: Float,
+            nx: Float, ny: Float, nz: Float
+        ) {
+            val base = (verts.size / 8).toShort()
+            verts.addAll(listOf(x0, y0, z0, nx, ny, nz, 0.5f, 0.5f))
+            verts.addAll(listOf(x1, y1, z1, nx, ny, nz, 0.5f, 0.5f))
+            verts.addAll(listOf(x2, y2, z2, nx, ny, nz, 0.5f, 0.5f))
+            verts.addAll(listOf(x3, y3, z3, nx, ny, nz, 0.5f, 0.5f))
+            inds.addAll(listOf(base, (base + 1).toShort(), (base + 2).toShort(), base, (base + 2).toShort(), (base + 3).toShort()))
+        }
+
+        for (i in 0 until segs) {
+            val a0 = startA + (endA - startA) * (i.toFloat() / segs)
+            val a1 = startA + (endA - startA) * ((i + 1).toFloat() / segs)
+            val c0 = cos(a0); val s0 = sin(a0)
+            val c1 = cos(a1); val s1 = sin(a1)
+            val cm = cos((a0 + a1) * 0.5f); val sm = sin((a0 + a1) * 0.5f)
+            // C ring lies in YZ plane, thickness along X
+            val yo0 = s0 * outerR; val zo0 = c0 * outerR
+            val yo1 = s1 * outerR; val zo1 = c1 * outerR
+            val yi0 = s0 * innerR; val zi0 = c0 * innerR
+            val yi1 = s1 * innerR; val zi1 = c1 * innerR
+
+            // Outer rim
+            addQuad(-halfThick, yo0, zo0, halfThick, yo0, zo0, halfThick, yo1, zo1, -halfThick, yo1, zo1, 0f, sm, cm)
+            // Inner rim
+            addQuad(halfThick, yi0, zi0, -halfThick, yi0, zi0, -halfThick, yi1, zi1, halfThick, yi1, zi1, 0f, -sm, -cm)
+            // +X side cap
+            addQuad(halfThick, yi0, zi0, halfThick, yi1, zi1, halfThick, yo1, zo1, halfThick, yo0, zo0, 1f, 0f, 0f)
+            // -X side cap
+            addQuad(-halfThick, yo0, zo0, -halfThick, yo1, zo1, -halfThick, yi1, zi1, -halfThick, yi0, zi0, -1f, 0f, 0f)
+        }
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /**
+     * Articulated minifigure single leg extending down from hip pivot (y=0) to foot sole (y=-0.62).
+     * Uses a 512x256 atlas: Front (+Z) maps to u=[0..0.5], Back (-Z) maps to u=[0.5..1.0].
+     * Solid crimson toe/sole samples (0.02, 0.96); solid dark navy hip/sides sample (0.02, 0.04).
+     */
+    fun buildMinifigLeg(w: Float = 0.255f, h: Float = 0.62f, d: Float = 0.24f): GlMesh {
+        val hw = w * 0.5f; val hd = d * 0.5f
+        val topY = 0.04f; val botY = -h
+        val toeZ = hd + 0.095f; val toeTopY = botY + 0.145f
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+
+        fun addQuad(
+            x0: Float, y0: Float, z0: Float, u0: Float, v0: Float,
+            x1: Float, y1: Float, z1: Float, u1: Float, v1: Float,
+            x2: Float, y2: Float, z2: Float, u2: Float, v2: Float,
+            x3: Float, y3: Float, z3: Float, u3: Float, v3: Float,
+            nx: Float, ny: Float, nz: Float
+        ) {
+            val base = (verts.size / 8).toShort()
+            verts.addAll(listOf(x0, y0, z0, nx, ny, nz, u0, v0))
+            verts.addAll(listOf(x1, y1, z1, nx, ny, nz, u1, v1))
+            verts.addAll(listOf(x2, y2, z2, nx, ny, nz, u2, v2))
+            verts.addAll(listOf(x3, y3, z3, nx, ny, nz, u3, v3))
+            inds.addAll(listOf(base, (base + 1).toShort(), (base + 2).toShort(), base, (base + 2).toShort(), (base + 3).toShort()))
+        }
+
+        // Front (+Z) -> atlas [0.005..0.495]
+        addQuad(
+            -hw, botY, hd, 0.005f, 0.995f,
+             hw, botY, hd, 0.495f, 0.995f,
+             hw, topY, hd, 0.495f, 0.005f,
+            -hw, topY, hd, 0.005f, 0.005f,
+            0f, 0f, 1f
+        )
+        // Back (-Z) -> atlas [0.505..0.995]
+        addQuad(
+             hw, botY, -hd, 0.505f, 0.995f,
+            -hw, botY, -hd, 0.995f, 0.995f,
+            -hw, topY, -hd, 0.995f, 0.005f,
+             hw, topY, -hd, 0.505f, 0.005f,
+            0f, 0f, -1f
+        )
+        // Sides (+X / -X) split navy upper thigh & red lower boot
+        val splitY = botY + (topY - botY) * 0.42f
+        val nu = 0.02f; val nv = 0.04f
+        val ru = 0.02f; val rv = 0.96f
+        // Right upper navy / lower red
+        addQuad(hw, splitY, hd, nu, nv, hw, splitY, -hd, nu, nv, hw, topY, -hd, nu, nv, hw, topY, hd, nu, nv, 1f, 0f, 0f)
+        addQuad(hw, botY, hd, ru, rv, hw, botY, -hd, ru, rv, hw, splitY, -hd, ru, rv, hw, splitY, hd, ru, rv, 1f, 0f, 0f)
+        // Left upper navy / lower red
+        addQuad(-hw, splitY, -hd, nu, nv, -hw, splitY, hd, nu, nv, -hw, topY, hd, nu, nv, -hw, topY, -hd, nu, nv, -1f, 0f, 0f)
+        addQuad(-hw, botY, -hd, ru, rv, -hw, botY, hd, ru, rv, -hw, splitY, hd, ru, rv, -hw, splitY, -hd, ru, rv, -1f, 0f, 0f)
+        // Top navy cap
+        addQuad(-hw, topY, hd, nu, nv, hw, topY, hd, nu, nv, hw, topY, -hd, nu, nv, -hw, topY, -hd, nu, nv, 0f, 1f, 0f)
+        // Bottom sole (red)
+        addQuad(-hw, botY, -hd, ru, rv, hw, botY, -hd, ru, rv, hw, botY, toeZ, ru, rv, -hw, botY, toeZ, ru, rv, 0f, -1f, 0f)
+
+        // Protruding red minifigure toe box pointing +Z forward!
+        addQuad(-hw, botY, toeZ, ru, rv, hw, botY, toeZ, ru, rv, hw, toeTopY, toeZ, ru, rv, -hw, toeTopY, toeZ, ru, rv, 0f, 0f, 1f)
+        addQuad(-hw, toeTopY, toeZ, ru, rv, hw, toeTopY, toeZ, ru, rv, hw, toeTopY, hd, ru, rv, -hw, toeTopY, hd, ru, rv, 0f, 1f, 0f)
+        addQuad(hw, botY, toeZ, ru, rv, hw, botY, hd, ru, rv, hw, toeTopY, hd, ru, rv, hw, toeTopY, toeZ, ru, rv, 1f, 0f, 0f)
+        addQuad(-hw, botY, hd, ru, rv, -hw, botY, toeZ, ru, rv, -hw, toeTopY, toeZ, ru, rv, -hw, toeTopY, hd, ru, rv, -1f, 0f, 0f)
+
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /**
+     * Sculpted jet-black Wolverine minifigure hairpiece:
+     * Full rounded crown wrapping around the back & sides, widow's-peak brow ridge on +Z,
+     * and sharp flared upward/outward winged side tufts matching the 4-angle reference.
+     * Local origin aligns directly with buildMinifigHead() origin (y=0 center).
+     */
+    fun buildWolverineHair(): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        val stacks = 9
+        val slices = 22
+
+        for (i in 0..stacks) {
+            val v = i.toFloat() / stacks // 0 = top crown, 1 = bottom rim
+            val phi = v * (PI.toFloat() * 0.62f)
+            val baseY = 0.04f + cos(phi) * 0.27f
+            val baseR = 0.01f + sin(phi) * 0.245f
+
+            for (j in 0..slices) {
+                val u = j.toFloat() / slices
+                val theta = (u * 2.0 * PI).toFloat()
+                // u=0.5 => theta=PI => +Z front face!
+                val sx = -sin(theta)
+                val sz = -cos(theta)
+
+                // Sculpted iconic flared winged horns peaking high on left (-X) and right (+X)
+                val sideFactor = kotlin.math.abs(sx) // 1 at sides, 0 at front/back
+                val topBand = (1f - v * 1.45f).coerceIn(0f, 1f)
+                val frontFlare = ((sz + 0.55f) / 1.55f).coerceIn(0.25f, 1f)
+                val wingR = sideFactor * sideFactor * topBand * 0.145f * frontFlare
+                val wingY = sideFactor * topBand * 0.095f * frontFlare
+
+                // Ridged comb texture along upper crown (subtle horizontal hair grooves)
+                val ridge = kotlin.math.sin(u * 24f * PI.toFloat()) * 0.008f * topBand * (0.4f + sideFactor * 0.6f)
+
+                var r = baseR + wingR + ridge
+                var y = baseY + wingY
+
+                // Keep front face completely open for eyes/nose/stubble while forming a sharp widow's peak
+                if (sz > 0.35f) {
+                    val fMask = ((sz - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                    val widowPeak = (1f - kotlin.math.abs(sx) * 2.5f).coerceIn(0f, 1f)
+                    val minFrontY = 0.105f - widowPeak * 0.068f
+                    if (y < minFrontY) {
+                        y = minFrontY
+                        r *= 1f - fMask * 0.08f
+                    }
+                    // Flatten front forehead overhang slightly forward
+                    r += fMask * 0.015f
+                }
+
+                // Sweep lower back hair cleanly down behind the head nape
+                if (sz < -0.1f && v > 0.55f) {
+                    val bDrop = ((v - 0.55f) / 0.45f) * ((-sz - 0.1f) / 0.9f).coerceIn(0f, 1f)
+                    y -= bDrop * 0.13f
+                    r += bDrop * 0.015f
+                }
+
+                // Tuck side hair slightly inward above the ears/sideburns so face stays clear
+                if (v > 0.65f && sz > -0.2f && sz <= 0.35f) {
+                    r -= (v - 0.65f) * 0.06f
+                }
+
+                val px = sx * r
+                val pz = sz * r
+                // Approximate smooth outward normal
+                var nx = sx * 0.92f
+                var ny = (cos(phi) * 0.85f + wingY * 2.2f)
+                var nz = sz * 0.92f
+                val nl = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(0.001f)
+                nx /= nl; ny /= nl; nz /= nl
+
+                verts.add(px); verts.add(y); verts.add(pz)
+                verts.add(nx); verts.add(ny); verts.add(nz)
+                verts.add(u); verts.add(v)
+            }
+        }
+        val row = slices + 1
+        for (i in 0 until stacks) {
+            for (j in 0 until slices) {
+                val a = (i * row + j).toShort()
+                val b = ((i + 1) * row + j).toShort()
+                val c = ((i + 1) * row + j + 1).toShort()
+                val d = (i * row + j + 1).toShort()
+                inds.add(a); inds.add(b); inds.add(c)
+                inds.add(a); inds.add(c); inds.add(d)
+            }
+        }
+
+        // Solid inner underside cap so low-angle shots never see inside the hair shell
+        val bottomRingStart = stacks * row
+        val centerIdx = (verts.size / 8).toShort()
+        verts.addAll(listOf(0f, 0.02f, -0.02f, 0f, -1f, 0f, 0.5f, 0.5f))
+        for (j in 0 until slices) {
+            val b0 = (bottomRingStart + j).toShort()
+            val b1 = (bottomRingStart + j + 1).toShort()
+            inds.add(centerIdx); inds.add(b1); inds.add(b0)
+        }
+
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /**
+     * Thick slightly curved metallic adamantium claw blade extending forward (+Z) and slightly down (-Y).
+     * Mirrors the chunky curved rake-claw silhouette visible in the Wolverine side screenshots.
+     */
+    fun buildWolverineClaw(): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        val segs = 5
+        // Spine points: (z, y, halfHeight, halfThick) curving smoothly forward & downward
+        val spine = arrayOf(
+            floatArrayOf(0.00f,  0.03f, 0.026f, 0.017f),
+            floatArrayOf(0.11f,  0.01f, 0.025f, 0.016f),
+            floatArrayOf(0.24f, -0.05f, 0.023f, 0.014f),
+            floatArrayOf(0.36f, -0.15f, 0.020f, 0.012f),
+            floatArrayOf(0.46f, -0.27f, 0.015f, 0.009f),
+            floatArrayOf(0.53f, -0.37f, 0.005f, 0.004f)
+        )
+
+        fun addQuad(
+            x0: Float, y0: Float, z0: Float,
+            x1: Float, y1: Float, z1: Float,
+            x2: Float, y2: Float, z2: Float,
+            x3: Float, y3: Float, z3: Float,
+            nx: Float, ny: Float, nz: Float
+        ) {
+            val base = (verts.size / 8).toShort()
+            verts.addAll(listOf(x0, y0, z0, nx, ny, nz, 0.5f, 0.5f))
+            verts.addAll(listOf(x1, y1, z1, nx, ny, nz, 0.5f, 0.5f))
+            verts.addAll(listOf(x2, y2, z2, nx, ny, nz, 0.5f, 0.5f))
+            verts.addAll(listOf(x3, y3, z3, nx, ny, nz, 0.5f, 0.5f))
+            inds.addAll(listOf(base, (base + 1).toShort(), (base + 2).toShort(), base, (base + 2).toShort(), (base + 3).toShort()))
+        }
+
+        for (i in 0 until segs) {
+            val p0 = spine[i]; val p1 = spine[i + 1]
+            val z0 = p0[0]; val y0 = p0[1]; val hh0 = p0[2]; val ht0 = p0[3]
+            val z1 = p1[0]; val y1 = p1[1]; val hh1 = p1[2]; val ht1 = p1[3]
+
+            // Top spine edge (+Y/+Z outward)
+            addQuad( ht0, y0 + hh0, z0, -ht0, y0 + hh0, z0, -ht1, y1 + hh1, z1,  ht1, y1 + hh1, z1,  0f, 0.85f, 0.52f)
+            // Bottom inner blade edge (-Y/-Z outward)
+            addQuad(-ht0, y0 - hh0, z0,  ht0, y0 - hh0, z0,  ht1, y1 - hh1, z1, -ht1, y1 - hh1, z1,  0f, -0.85f, -0.52f)
+            // Right flat metallic side (+X outward)
+            addQuad( ht0, y0 + hh0, z0,  ht1, y1 + hh1, z1,  ht1, y1 - hh1, z1,  ht0, y0 - hh0, z0,  1f, 0f, 0f)
+            // Left flat metallic side (-X outward)
+            addQuad(-ht0, y0 - hh0, z0, -ht1, y1 - hh1, z1, -ht1, y1 + hh1, z1, -ht0, y0 + hh0, z0, -1f, 0f, 0f)
+        }
+        // Back base cap (-Z outward)
+        val b = spine[0]
+        addQuad( b[3], b[1] - b[2], b[0], -b[3], b[1] - b[2], b[0], -b[3], b[1] + b[2], b[0],  b[3], b[1] + b[2], b[0], 0f, 0f, -1f)
+        // Sharp tip cap (+Z outward)
+        val t = spine[segs]
+        addQuad(-t[3], t[1] - t[2], t[0],  t[3], t[1] - t[2], t[0],  t[3], t[1] + t[2], t[0], -t[3], t[1] + t[2], t[0], 0f, -0.6f, 0.8f)
+
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /**
+     * Sculpted silver-white swept-back Magneto minifigure hairpiece matching the 2-angle reference:
+     * Wide wavy crown rising in sculpted ribs, horizontal swept grooves on both temples,
+     * open brow framing the stern older face on +Z, and full ribbed vertical sweep down the back.
+     */
+    fun buildMagnetoHair(): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        val stacks = 10
+        val slices = 24
+
+        for (i in 0..stacks) {
+            val v = i.toFloat() / stacks // 0 = crown center, 1 = bottom rim
+            val phi = v * (PI.toFloat() * 0.62f)
+            val baseY = 0.04f + cos(phi) * 0.255f
+            val baseR = 0.01f + sin(phi) * 0.242f
+
+            for (j in 0..slices) {
+                val u = j.toFloat() / slices
+                val theta = (u * 2.0 * PI).toFloat()
+                // u=0.5 => theta=PI => +Z front face!
+                val sx = -sin(theta)
+                val sz = -cos(theta)
+
+                val sideFactor = kotlin.math.abs(sx)
+                val topBand = (1f - v * 1.15f).coerceIn(0f, 1f)
+                // Flared wide silver mane at upper sides and swept volume
+                val wingR = sideFactor * (0.045f + 0.068f * topBand) * (1f - v * 0.35f)
+                val wingY = topBand * (0.045f + sideFactor * 0.032f)
+
+                // Deep horizontal swept-back temple ridges (iconic Magneto hair grooves!)
+                val templeWave = kotlin.math.sin(v * 20f) * 0.016f * sideFactor * (if (v in 0.20f..0.88f) 1f else 0f)
+                // Soft vertical sculpted locks along crown & back
+                val crownLocks = kotlin.math.cos(u * 18f * PI.toFloat()) * 0.009f * (0.4f + (1f - sideFactor) * 0.6f) * topBand
+
+                var r = baseR + wingR + templeWave + crownLocks
+                var y = baseY + wingY
+
+                // Keep front face completely open above forehead wrinkles
+                if (sz > 0.32f) {
+                    val fMask = ((sz - 0.32f) / 0.68f).coerceIn(0f, 1f)
+                    val minFrontY = 0.115f
+                    if (y < minFrontY) {
+                        y = minFrontY
+                        r *= 1f - fMask * 0.08f
+                    }
+                    r += fMask * 0.018f
+                }
+
+                // Sweep lower back hair cleanly down behind head nape
+                if (sz < -0.15f && v > 0.55f) {
+                    val bDrop = ((v - 0.55f) / 0.45f) * ((-sz - 0.15f) / 0.85f).coerceIn(0f, 1f)
+                    y -= bDrop * 0.11f
+                    r += bDrop * 0.012f
+                }
+
+                val px = sx * r
+                val pz = sz * r
+                var nx = sx * 0.92f
+                var ny = cos(phi) * 0.85f + wingY * 2f
+                var nz = sz * 0.92f
+                val nl = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(0.001f)
+                nx /= nl; ny /= nl; nz /= nl
+
+                verts.add(px); verts.add(y); verts.add(pz)
+                verts.add(nx); verts.add(ny); verts.add(nz)
+                verts.add(u); verts.add(v)
+            }
+        }
+        val row = slices + 1
+        for (i in 0 until stacks) {
+            for (j in 0 until slices) {
+                val a = (i * row + j).toShort()
+                val b = ((i + 1) * row + j).toShort()
+                val c = ((i + 1) * row + j + 1).toShort()
+                val d = (i * row + j + 1).toShort()
+                inds.add(a); inds.add(b); inds.add(c)
+                inds.add(a); inds.add(c); inds.add(d)
+            }
+        }
+        val bottomRingStart = stacks * row
+        val centerIdx = (verts.size / 8).toShort()
+        verts.addAll(listOf(0f, 0.02f, -0.02f, 0f, -1f, 0f, 0.5f, 0.5f))
+        for (j in 0 until slices) {
+            val b0 = (bottomRingStart + j).toShort()
+            val b1 = (bottomRingStart + j + 1).toShort()
+            inds.add(centerIdx); inds.add(b1); inds.add(b0)
+        }
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /**
+     * Wide dramatic flared bell-shaped Magneto minifigure cape attached at collar (y=0 top).
+     * Gently wraps forward around both shoulders and curves dramatically downward/outward behind the figure!
+     * Double-sided solid thin shell so both front inner view and back outer view shade cleanly with culling enabled.
+     */
+    fun buildMagnetoCape(): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        val rows = 8
+        val cols = 12
+        val halfThick = 0.018f
+
+        fun samplePoint(rFrac: Float, cFrac: Float): FloatArray {
+            // cFrac in [-1..+1] across width, rFrac in [0..1] from collar down past knees
+            val halfW = 0.34f + rFrac * 0.56f
+            val x = cFrac * halfW
+            val y = -rFrac * 1.18f + (1f - cFrac * cFrac) * 0.03f * (1f - rFrac)
+            // Dramatic curved bell arch wrapping lightly forward around shoulders, billowing backward below
+            val archZ = (cFrac * cFrac) * (0.14f + rFrac * 0.16f)
+            val sweepZ = -0.15f - rFrac * 0.18f - (1f - cFrac * cFrac) * rFrac * 0.06f
+            val z = sweepZ + archZ
+            return floatArrayOf(x, y, z)
+        }
+
+        val stride = cols + 1
+        // Outer back shell (-Z outward)
+        for (r in 0..rows) {
+            val rf = r.toFloat() / rows
+            for (c in 0..cols) {
+                val cf = (c.toFloat() / cols) * 2f - 1f
+                val p = samplePoint(rf, cf)
+                val nx = cf * 0.42f
+                val ny = 0.18f
+                val nz = -0.89f
+                verts.addAll(listOf(p[0], p[1], p[2] - halfThick, nx, ny, nz, (cf + 1f) * 0.5f, rf))
+            }
+        }
+        // Inner front shell (+Z outward)
+        val innerOffset = ((rows + 1) * stride).toShort()
+        for (r in 0..rows) {
+            val rf = r.toFloat() / rows
+            for (c in 0..cols) {
+                val cf = (c.toFloat() / cols) * 2f - 1f
+                val p = samplePoint(rf, cf)
+                val nx = -cf * 0.42f
+                val ny = -0.10f
+                val nz = 0.90f
+                verts.addAll(listOf(p[0], p[1], p[2] + halfThick, nx, ny, nz, (cf + 1f) * 0.5f, rf))
+            }
+        }
+
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                // Outer back (-Z facing): going down then +X should yield -Z normal
+                val a = (r * stride + c).toShort()
+                val b = ((r + 1) * stride + c).toShort()
+                val d = (r * stride + c + 1).toShort()
+                val e = ((r + 1) * stride + c + 1).toShort()
+                inds.addAll(listOf(a, d, e, a, e, b))
+
+                // Inner front (+Z facing): reverse winding
+                val ia = (innerOffset + a).toShort()
+                val ib = (innerOffset + b).toShort()
+                val id = (innerOffset + d).toShort()
+                val ie = (innerOffset + e).toShort()
+                inds.addAll(listOf(ia, ib, ie, ia, ie, id))
+            }
+        }
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /**
+     * Iconic hyperbolic concave-tapered Baxter Building glass shaft (Image 2).
+     * Local y spans [0..1] scaled by tower height, with clean UVs for cerulean glass grid.
+     * Supports lower shaft & upper crown bands so the open sky-deck cutout stays genuinely open!
+     */
+    fun buildBaxterSection(y0: Float, y1: Float, halfWidthAt: (Float) -> Float, halfDepthAt: (Float) -> Float, segs: Int = 10): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+
+        fun addQuad(
+            x0: Float, py0: Float, z0: Float, u0: Float, v0: Float,
+            x1: Float, py1: Float, z1: Float, u1: Float, v1: Float,
+            x2: Float, py2: Float, z2: Float, u2: Float, v2: Float,
+            x3: Float, py3: Float, z3: Float, u3: Float, v3: Float,
+            nx: Float, ny: Float, nz: Float
+        ) {
+            val b = (verts.size / 8).toShort()
+            verts.addAll(listOf(x0, py0, z0, nx, ny, nz, u0, v0))
+            verts.addAll(listOf(x1, py1, z1, nx, ny, nz, u1, v1))
+            verts.addAll(listOf(x2, py2, z2, nx, ny, nz, u2, v2))
+            verts.addAll(listOf(x3, py3, z3, nx, ny, nz, u3, v3))
+            inds.addAll(listOf(b, (b + 1).toShort(), (b + 2).toShort(), b, (b + 2).toShort(), (b + 3).toShort()))
+        }
+
+        for (i in 0 until segs) {
+            val t0 = y0 + (y1 - y0) * (i.toFloat() / segs)
+            val t1 = y0 + (y1 - y0) * ((i + 1).toFloat() / segs)
+            val w0 = halfWidthAt(t0); val w1 = halfWidthAt(t1)
+            val d0 = halfDepthAt(t0); val d1 = halfDepthAt(t1)
+            val v0 = 1f - t0; val v1 = 1f - t1
+            val slopeX = (w0 - w1) * 0.45f
+            val slopeZ = (d0 - d1) * 0.45f
+            val nl = kotlin.math.sqrt(1f + slopeX * slopeX + slopeZ * slopeZ)
+
+            // Front (+Z)
+            addQuad(-w0, t0, d0, 0f, v0, w0, t0, d0, 1f, v0, w1, t1, d1, 1f, v1, -w1, t1, d1, 0f, v1, 0f, slopeZ / nl, 1f / nl)
+            // Back (-Z)
+            addQuad(w0, t0, -d0, 0f, v0, -w0, t0, -d0, 1f, v0, -w1, t1, -d1, 1f, v1, w1, t1, -d1, 0f, v1, 0f, slopeZ / nl, -1f / nl)
+            // Right (+X)
+            addQuad(w0, t0, d0, 0f, v0, w0, t0, -d0, 0.5f, v0, w1, t1, -d1, 0.5f, v1, w1, t1, d1, 0f, v1, 1f / nl, slopeX / nl, 0f)
+            // Left (-X)
+            addQuad(-w0, t0, -d0, 0f, v0, -w0, t0, d0, 0.5f, v0, -w1, t1, d1, 0.5f, v1, -w1, t1, -d1, 0f, v1, -1f / nl, slopeX / nl, 0f)
+        }
+        // Top & bottom caps
+        val wt = halfWidthAt(y1); val dt = halfDepthAt(y1)
+        val wb = halfWidthAt(y0); val db = halfDepthAt(y0)
+        addQuad(-wt, y1, dt, 0f, 1f, wt, y1, dt, 1f, 1f, wt, y1, -dt, 1f, 0f, -wt, y1, -dt, 0f, 0f, 0f, 1f, 0f)
+        addQuad(-wb, y0, -db, 0f, 1f, wb, y0, -db, 1f, 1f, wb, y0, db, 1f, 0f, -wb, y0, db, 0f, 0f, 0f, -1f, 0f)
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /** Sleek curved metallic silver outer wing fin running full height along +X (mirror X=-1 for left fin) */
+    fun buildBaxterSideFin(halfWidthAt: (Float) -> Float, halfDepthAt: (Float) -> Float, segs: Int = 18): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+
+        fun addQuad(
+            x0: Float, y0: Float, z0: Float,
+            x1: Float, y1: Float, z1: Float,
+            x2: Float, y2: Float, z2: Float,
+            x3: Float, y3: Float, z3: Float,
+            nx: Float, ny: Float, nz: Float
+        ) {
+            val b = (verts.size / 8).toShort()
+            verts.addAll(listOf(x0, y0, z0, nx, ny, nz, 0.5f, 0.5f))
+            verts.addAll(listOf(x1, y1, z1, nx, ny, nz, 0.5f, 0.5f))
+            verts.addAll(listOf(x2, y2, z2, nx, ny, nz, 0.5f, 0.5f))
+            verts.addAll(listOf(x3, y3, z3, nx, ny, nz, 0.5f, 0.5f))
+            inds.addAll(listOf(b, (b + 1).toShort(), (b + 2).toShort(), b, (b + 2).toShort(), (b + 3).toShort()))
+        }
+
+        for (i in 0 until segs) {
+            val t0 = i.toFloat() / segs
+            val t1 = (i + 1).toFloat() / segs
+            val in0 = halfWidthAt(t0) - 0.008f; val in1 = halfWidthAt(t1) - 0.008f
+            val thick0 = 0.068f * (1f - t0 * 0.68f); val thick1 = 0.068f * (1f - t1 * 0.68f)
+            val out0 = in0 + thick0; val out1 = in1 + thick1
+            val d0 = halfDepthAt(t0) + 0.016f; val d1 = halfDepthAt(t1) + 0.016f
+            // Upper tip gracefully tapers higher than the curved glass crown!
+            val y0 = t0; val y1 = t1
+
+            // Front (+Z)
+            addQuad(in0, y0, d0, out0, y0, d0, out1, y1, d1, in1, y1, d1, 0f, 0f, 1f)
+            // Back (-Z)
+            addQuad(out0, y0, -d0, in0, y0, -d0, in1, y1, -d1, out1, y1, -d1, 0f, 0f, -1f)
+            // Outer (+X)
+            addQuad(out0, y0, d0, out0, y0, -d0, out1, y1, -d1, out1, y1, d1, 1f, 0.1f, 0f)
+            // Inner (-X)
+            addQuad(in0, y0, -d0, in0, y0, d0, in1, y1, d1, in1, y1, -d1, -1f, 0f, 0f)
+        }
+        // Pointed upper spire tip cap
+        val topX = halfWidthAt(1f)
+        val topD = halfDepthAt(1f) + 0.01f
+        addQuad(topX - 0.008f, 1f, topD, topX + 0.022f, 1f, topD, topX + 0.006f, 1.075f, 0f, topX - 0.008f, 1.075f, 0f, 0f, 0.4f, 0.9f)
+        addQuad(topX + 0.022f, 1f, -topD, topX - 0.008f, 1f, -topD, topX - 0.008f, 1.075f, 0f, topX + 0.006f, 1.075f, 0f, 0f, 0.4f, -0.9f)
+        addQuad(topX + 0.022f, 1f, topD, topX + 0.022f, 1f, -topD, topX + 0.006f, 1.075f, 0f, topX + 0.006f, 1.075f, 0f, 0.9f, 0.4f, 0f)
+        addQuad(topX - 0.008f, 1f, -topD, topX - 0.008f, 1f, topD, topX - 0.008f, 1.075f, 0f, topX - 0.008f, 1.075f, 0f, -1f, 0f, 0f)
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /** Full 360-degree torus ring lying in XY plane (for Baxter Building circular "4" logo frame) */
+    fun buildTorusRing(majorR: Float = 0.88f, minorR: Float = 0.085f, majorSegs: Int = 24, minorSegs: Int = 10): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        for (i in 0..majorSegs) {
+            val u = (i.toFloat() / majorSegs) * 2f * PI.toFloat()
+            val cu = cos(u); val su = sin(u)
+            for (j in 0..minorSegs) {
+                val v = (j.toFloat() / minorSegs) * 2f * PI.toFloat()
+                val cv = cos(v); val sv = sin(v)
+                val r = majorR + minorR * cv
+                val x = r * cu
+                val y = r * su
+                val z = minorR * sv
+                val nx = cv * cu
+                val ny = cv * su
+                val nz = sv
+                verts.addAll(listOf(x, y, z, nx, ny, nz, i.toFloat() / majorSegs, j.toFloat() / minorSegs))
+            }
+        }
+        val stride = minorSegs + 1
+        for (i in 0 until majorSegs) {
+            for (j in 0 until minorSegs) {
+                val a = (i * stride + j).toShort()
+                val b = ((i + 1) * stride + j).toShort()
+                val c = ((i + 1) * stride + j + 1).toShort()
+                val d = (i * stride + j + 1).toShort()
+                inds.addAll(listOf(a, b, c, a, c, d))
+            }
+        }
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /**
+     * Iconic mid-century suspended white funnel fireplace hood (Image 1).
+     * Local y=0 sits flush on top of the walnut drum base, sweeping gracefully up into a narrow chimney tube at y=1.
+     */
+    fun buildFunnelFireplace(slices: Int = 24, stacks: Int = 10): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        for (i in 0..stacks) {
+            val t = i.toFloat() / stacks // 0 = wide bottom hood, 1 = narrow ceiling pipe
+            val r = 0.22f + 0.78f * Math.pow((1f - t).toDouble(), 2.35).toFloat()
+            val y = t
+            val dr = -0.78f * 2.35f * Math.pow((1f - t).toDouble(), 1.35).toFloat()
+            val ny = (-dr).coerceAtLeast(0.08f)
+            val nl = kotlin.math.sqrt(1f + ny * ny)
+            for (j in 0..slices) {
+                val a = (j.toFloat() / slices) * 2f * PI.toFloat()
+                val ca = cos(a); val sa = sin(a)
+                verts.addAll(listOf(ca * r, y, sa * r, ca / nl, ny / nl, sa / nl, j.toFloat() / slices, 1f - t))
+            }
+        }
+        val stride = slices + 1
+        for (i in 0 until stacks) {
+            for (j in 0 until slices) {
+                val a = (i * stride + j).toShort()
+                val b = ((i + 1) * stride + j).toShort()
+                val c = ((i + 1) * stride + j + 1).toShort()
+                val d = (i * stride + j + 1).toShort()
+                inds.addAll(listOf(a, d, c, a, c, b))
+            }
+        }
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /** Sleek curved mid-century sectional arc segment (used for Baxter Penthouse sofa & vaulted wood ceiling) */
+    fun buildCurvedWallArc(
+        innerR: Float,
+        outerR: Float,
+        startDeg: Float,
+        endDeg: Float,
+        height: Float,
+        segs: Int = 18
+    ): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        fun addQuad(
+            x0: Float, y0: Float, z0: Float,
+            x1: Float, y1: Float, z1: Float,
+            x2: Float, y2: Float, z2: Float,
+            x3: Float, y3: Float, z3: Float,
+            nx: Float, ny: Float, nz: Float
+        ) {
+            val b = (verts.size / 8).toShort()
+            verts.addAll(listOf(x0, y0, z0, nx, ny, nz, 0f, 1f))
+            verts.addAll(listOf(x1, y1, z1, nx, ny, nz, 1f, 1f))
+            verts.addAll(listOf(x2, y2, z2, nx, ny, nz, 1f, 0f))
+            verts.addAll(listOf(x3, y3, z3, nx, ny, nz, 0f, 0f))
+            inds.addAll(listOf(b, (b + 1).toShort(), (b + 2).toShort(), b, (b + 2).toShort(), (b + 3).toShort()))
+        }
+
+        for (i in 0 until segs) {
+            val a0 = (startDeg + (endDeg - startDeg) * (i.toFloat() / segs)) * (PI.toFloat() / 180f)
+            val a1 = (startDeg + (endDeg - startDeg) * ((i + 1).toFloat() / segs)) * (PI.toFloat() / 180f)
+            val c0 = cos(a0); val s0 = sin(a0)
+            val c1 = cos(a1); val s1 = sin(a1)
+            val cm = cos((a0 + a1) * 0.5f); val sm = sin((a0 + a1) * 0.5f)
+            // Outer face
+            addQuad(c0 * outerR, 0f, s0 * outerR, c1 * outerR, 0f, s1 * outerR, c1 * outerR, height, s1 * outerR, c0 * outerR, height, s0 * outerR, cm, 0f, sm)
+            // Inner face
+            addQuad(c1 * innerR, 0f, s1 * innerR, c0 * innerR, 0f, s0 * innerR, c0 * innerR, height, s0 * innerR, c1 * innerR, height, s1 * innerR, -cm, 0f, -sm)
+            // Top cap
+            addQuad(c0 * innerR, height, s0 * innerR, c1 * innerR, height, s1 * innerR, c1 * outerR, height, s1 * outerR, c0 * outerR, height, s0 * outerR, 0f, 1f, 0f)
+        }
+        // End caps
+        val sa = startDeg * (PI.toFloat() / 180f)
+        val ea = endDeg * (PI.toFloat() / 180f)
+        addQuad(cos(sa) * innerR, 0f, sin(sa) * innerR, cos(sa) * outerR, 0f, sin(sa) * outerR, cos(sa) * outerR, height, sin(sa) * outerR, cos(sa) * innerR, height, sin(sa) * innerR, sin(sa), 0f, -cos(sa))
+        addQuad(cos(ea) * outerR, 0f, sin(ea) * outerR, cos(ea) * innerR, 0f, sin(ea) * innerR, cos(ea) * innerR, height, sin(ea) * innerR, cos(ea) * outerR, height, sin(ea) * outerR, -sin(ea), 0f, cos(ea))
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /** Crisp unit cone (base y=0 radius 0.5, tip y=1) for Castle Doom conical slate roofs, spires & pine trees */
+    fun buildCone(slices: Int = 14): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        val r = 0.5f
+        val slopeY = 0.45f
+        for (i in 0 until slices) {
+            val a0 = (i.toFloat() / slices) * 2f * PI.toFloat()
+            val a1 = ((i + 1).toFloat() / slices) * 2f * PI.toFloat()
+            val am = (a0 + a1) * 0.5f
+            val c0 = cos(a0); val s0 = sin(a0)
+            val c1 = cos(a1); val s1 = sin(a1)
+            val nx = cos(am); val nz = sin(am)
+            val nl = kotlin.math.sqrt(nx * nx + slopeY * slopeY + nz * nz)
+            val b = (verts.size / 8).toShort()
+            verts.addAll(listOf(c0 * r, 0f, s0 * r, nx / nl, slopeY / nl, nz / nl, i.toFloat() / slices, 1f))
+            verts.addAll(listOf(c1 * r, 0f, s1 * r, nx / nl, slopeY / nl, nz / nl, (i + 1).toFloat() / slices, 1f))
+            verts.addAll(listOf(0f, 1f, 0f, nx / nl, slopeY / nl, nz / nl, (i + 0.5f) / slices, 0f))
+            inds.addAll(listOf(b, (b + 1).toShort(), (b + 2).toShort()))
+            // Base cap triangle
+            val cb = (verts.size / 8).toShort()
+            verts.addAll(listOf(0f, 0f, 0f, 0f, -1f, 0f, 0.5f, 0.5f))
+            verts.addAll(listOf(c1 * r, 0f, s1 * r, 0f, -1f, 0f, 1f, 0f))
+            verts.addAll(listOf(c0 * r, 0f, s0 * r, 0f, -1f, 0f, 0f, 0f))
+            inds.addAll(listOf(cb, (cb + 1).toShort(), (cb + 2).toShort()))
+        }
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /** Crisp pitched gable roof prism (width 1 along X, depth 1 along Z, base y=0, ridge y=1 along X) */
+    fun buildGableRoof(): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        fun addTri(
+            x0: Float, y0: Float, z0: Float,
+            x1: Float, y1: Float, z1: Float,
+            x2: Float, y2: Float, z2: Float,
+            nx: Float, ny: Float, nz: Float
+        ) {
+            val b = (verts.size / 8).toShort()
+            verts.addAll(listOf(x0, y0, z0, nx, ny, nz, 0f, 1f))
+            verts.addAll(listOf(x1, y1, z1, nx, ny, nz, 1f, 1f))
+            verts.addAll(listOf(x2, y2, z2, nx, ny, nz, 0.5f, 0f))
+            inds.addAll(listOf(b, (b + 1).toShort(), (b + 2).toShort()))
+        }
+        fun addQuad(
+            x0: Float, y0: Float, z0: Float,
+            x1: Float, y1: Float, z1: Float,
+            x2: Float, y2: Float, z2: Float,
+            x3: Float, y3: Float, z3: Float,
+            nx: Float, ny: Float, nz: Float
+        ) {
+            val b = (verts.size / 8).toShort()
+            verts.addAll(listOf(x0, y0, z0, nx, ny, nz, 0f, 1f))
+            verts.addAll(listOf(x1, y1, z1, nx, ny, nz, 1f, 1f))
+            verts.addAll(listOf(x2, y2, z2, nx, ny, nz, 1f, 0f))
+            verts.addAll(listOf(x3, y3, z3, nx, ny, nz, 0f, 0f))
+            inds.addAll(listOf(b, (b + 1).toShort(), (b + 2).toShort(), b, (b + 2).toShort(), (b + 3).toShort()))
+        }
+        val hw = 0.56f // slight overhang
+        val hd = 0.56f
+        // Front slope (+Z)
+        addQuad(-hw, 0f, hd, hw, 0f, hd, hw, 1f, 0f, -hw, 1f, 0f, 0f, 0.45f, 0.89f)
+        // Back slope (-Z)
+        addQuad(hw, 0f, -hd, -hw, 0f, -hd, -hw, 1f, 0f, hw, 1f, 0f, 0f, 0.45f, -0.89f)
+        // East gable (+X)
+        addTri(hw, 0f, hd, hw, 0f, -hd, hw, 1f, 0f, 1f, 0f, 0f)
+        // West gable (-X)
+        addTri(-hw, 0f, -hd, -hw, 0f, hd, -hw, 1f, 0f, -1f, 0f, 0f)
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /** Large seamless panoramic horizon ring cylinder (radius=1, y in [0..1], mirrored U wrap avoids seam!) */
+    fun buildHorizonCylinder(slices: Int = 32): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        for (ring in 0..1) {
+            val y = ring.toFloat()
+            val v = if (ring == 0) 1f else 0f
+            for (j in 0..slices) {
+                val frac = j.toFloat() / slices
+                val theta = frac * 2.0 * PI
+                val cx = sin(theta).toFloat()
+                val cz = cos(theta).toFloat()
+                // Ping-pong U across [0..1..0..1] twice around 360 deg so panoramic image has ZERO hard seams
+                val t = frac * 4f
+                val u = if (t % 2f <= 1f) t % 1f else 1f - (t % 1f)
+                verts.add(cx); verts.add(y); verts.add(cz)
+                verts.add(-cx); verts.add(0f); verts.add(-cz)
+                verts.add(u); verts.add(v)
+            }
+        }
+        val row = slices + 1
+        for (j in 0 until slices) {
+            val a = j.toShort()
+            val b = (row + j).toShort()
+            val c = (row + j + 1).toShort()
+            val d = (j + 1).toShort()
+            // Inverted winding so inside faces point toward the camera
+            inds.add(a); inds.add(c); inds.add(d)
+            inds.add(a); inds.add(b); inds.add(c)
+        }
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
 }
