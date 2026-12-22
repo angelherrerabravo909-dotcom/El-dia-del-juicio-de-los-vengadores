@@ -130,28 +130,35 @@ object BattleworldTextures {
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = LinearGradient(0f, 0f, 0f, s.toFloat(), Color.rgb(18, 28, 52), Color.rgb(10, 14, 28), Shader.TileMode.CLAMP)
+        // Sleek dark architectural glass curtain wall
+        p.shader = LinearGradient(0f, 0f, 0f, s.toFloat(), Color.rgb(34, 48, 72), Color.rgb(16, 24, 40), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, s.toFloat(), s.toFloat(), p)
         p.shader = null
         val rng = Random(704)
-        val cols = 10
-        val rows = 16
+        val cols = 8
+        val rows = 14
         val cw = s / cols.toFloat()
         val ch = s / rows.toFloat()
         for (r in 0 until rows) {
+            // Solid horizontal spandrel floor slab
+            p.color = Color.rgb(22, 32, 48)
+            c.drawRect(0f, r * ch, s.toFloat(), r * ch + 6f, p)
             for (col in 0 until cols) {
                 val st = rng.nextFloat()
                 p.color = when {
-                    st < 0.22f -> Color.rgb(48, 228, 255)   // cyan cyber glow
-                    st < 0.34f -> Color.rgb(255, 68, 198)   // magenta billboard pane
-                    st < 0.44f -> Color.rgb(142, 112, 255)  // violet core light
-                    st < 0.72f -> Color.rgb(34, 52, 82)
-                    else -> Color.rgb(16, 22, 36)
+                    st < 0.16f -> Color.rgb(92, 198, 232)   // cool crisp sky-lit office window
+                    st < 0.24f -> Color.rgb(198, 224, 240)  // soft interior white light
+                    st < 0.30f -> Color.rgb(112, 102, 186)  // subtle violet reflection
+                    st < 0.68f -> Color.rgb(42, 62, 88)     // dark reflective glass
+                    else -> Color.rgb(26, 38, 56)           // unlit office bay
                 }
-                c.drawRect(col * cw + 4f, r * ch + 4f, (col + 1) * cw - 4f, (r + 1) * ch - 4f, p)
+                c.drawRect(col * cw + 5f, r * ch + 8f, (col + 1) * cw - 5f, (r + 1) * ch - 3f, p)
+                // Crisp subtle sky reflection strip along top of pane
+                p.color = Color.argb(38, 200, 232, 255)
+                c.drawRect(col * cw + 5f, r * ch + 8f, (col + 1) * cw - 5f, r * ch + 13f, p)
             }
-            if (r % 4 == 0) {
-                p.color = Color.argb(190, 56, 232, 255)
+            if (r % 5 == 0) {
+                p.color = Color.argb(150, 74, 204, 240)
                 c.drawRect(0f, r * ch, s.toFloat(), r * ch + 3f, p)
             }
         }
@@ -162,30 +169,31 @@ object BattleworldTextures {
         val s = 512
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.rgb(22, 16, 30))
+        // Deep solid volcanic obsidian-indigo stone base
+        c.drawColor(Color.rgb(34, 24, 46))
         val rng = Random(705)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-        for (i in 0 until 44) {
+        for (i in 0 until 26) {
             val path = Path()
             var x = rng.nextFloat() * s
             path.moveTo(x, 0f)
             for (st in 1..6) {
-                x += (rng.nextFloat() - 0.5f) * 90f
+                x += (rng.nextFloat() - 0.5f) * 60f
                 path.lineTo(x, st * s / 6f)
             }
-            p.strokeWidth = 6f + rng.nextFloat() * 14f
-            p.color = if (i % 3 == 0) Color.argb(165, 138, 48, 212) else Color.argb(200, 38, 26, 54)
+            p.strokeWidth = 5f + rng.nextFloat() * 10f
+            p.color = if (i % 4 == 0) Color.argb(120, 128, 62, 184) else Color.argb(175, 22, 15, 34)
             c.drawPath(path, p)
         }
-        // Bioluminescent violet hive pustules
+        // Subtle bioluminescent hive nodes
         p.style = Paint.Style.FILL
-        for (i in 0 until 18) {
+        for (i in 0 until 10) {
             val cx = rng.nextFloat() * s
             val cy = rng.nextFloat() * s
-            val r = 10f + rng.nextFloat() * 20f
+            val r = 10f + rng.nextFloat() * 16f
             p.shader = RadialGradient(
                 cx, cy, r,
-                intArrayOf(Color.rgb(218, 118, 255), Color.rgb(88, 24, 138), Color.argb(0, 22, 14, 30)),
+                intArrayOf(Color.argb(150, 178, 108, 224), Color.argb(65, 76, 28, 118), Color.argb(0, 26, 18, 36)),
                 null, Shader.TileMode.CLAMP
             )
             c.drawCircle(cx, cy, r, p)
@@ -611,26 +619,35 @@ object BattleworldTextures {
         return ProceduralTextures.loadTexture(bmp, repeat = true)
     }
 
-    /** Dark volcanic obsidian basalt mountain texture with subtle glowing ember seams */
+    /** Realistic weathered dark basalt volcanic mountain with subtle ember glow strictly near summit caldera */
     fun createMountainVolcanicTexture(): Int {
         val s = 512
         val pixels = IntArray(s * s)
         for (py in 0 until s) {
-            val v = py.toFloat() / s
+            val v = py.toFloat() / s // 0 = caldera summit, 1 = ash foothill base
             for (px in 0 until s) {
                 val u = px.toFloat() / s
-                val n = periodicFbm(u, v, 8f, 971)
-                val vein = 1f - kotlin.math.abs(periodicFbm(u + v * 0.2f, v, 11f, 972) * 3.4f).coerceIn(0f, 1f)
-                val micro = periodicFbm(u, v, 30f, 973)
-                val shade = (0.58f + n * 0.34f + micro * 0.18f).coerceIn(0.24f, 0.96f)
-                var r = 64f * shade
-                var g = 56f * shade
-                var b = 54f * shade
-                // Subtle glowing magma veins strongest near summit crater
-                val lavaMask = smoothstep(0.66f, 0.94f, vein) * (1f - v * 0.65f)
-                r = mix(r, 255f, lavaMask)
-                g = mix(g, 92f, lavaMask)
-                b = mix(b, 22f, lavaMask)
+                val ridge = periodicFbm(u, v, 6f, 971)
+                val strata = periodicFbm(u * 1.1f, v * 0.85f, 14f, 972)
+                val crack = 1f - kotlin.math.abs(periodicFbm(u + v * 0.22f, v, 10f, 974) * 3.2f).coerceIn(0f, 1f)
+                val micro = periodicFbm(u, v, 32f, 973)
+
+                // Deep natural charcoal-basalt rock shifting to dusty warm slate/ash near foothills
+                val rockShade = (0.72f + ridge * 0.36f + strata * 0.26f + micro * 0.16f - crack * 0.22f).coerceIn(0.32f, 1.14f)
+                var r = 92f * rockShade
+                var g = 80f * rockShade
+                var b = 76f * rockShade
+                val ashBase = smoothstep(0.68f, 0.98f, v + ridge * 0.12f)
+                r = mix(r, 104f * rockShade, ashBase * 0.55f)
+                g = mix(g, 92f * rockShade, ashBase * 0.55f)
+                b = mix(b, 82f * rockShade, ashBase * 0.55f)
+
+                // Subtle glowing magma fissures restricted strictly near the volcanic summit (never tiger-striped flanks!)
+                val summitMask = (1f - smoothstep(0.08f, 0.38f, v + ridge * 0.08f))
+                val lavaMask = smoothstep(0.76f, 0.96f, crack) * summitMask * 0.85f
+                r = mix(r, 245f, lavaMask)
+                g = mix(g, 96f, lavaMask)
+                b = mix(b, 26f, lavaMask)
                 pixels[py * s + px] = Color.rgb(
                     r.toInt().coerceIn(0, 255),
                     g.toInt().coerceIn(0, 255),

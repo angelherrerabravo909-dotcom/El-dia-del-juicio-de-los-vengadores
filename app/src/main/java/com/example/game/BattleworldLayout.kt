@@ -415,27 +415,7 @@ object BattleworldLayout {
         addMountainRange(-360f, 240f, -1.5f, 4, 150f, 120f, 36f, 66f, 0.32f, 0.36f, 0.40f, false, 14)
         addMountainRange(340f, -400f, -1.5f, 4, 160f, 90f, 34f, 62f, 0.36f, 0.40f, 0.44f, false, 15)
 
-        // --- ROLLING HILLS FILLING EMPTY EXPANSES (walkable slopes via getGroundHeight!) ---
-        for (dom in domains) {
-            if (dom.id == 41 || dom.biome == Biome.TECH_NEON || dom.biome == Biome.SPIDER_ISLAND) continue
-            val hillCount = when (dom.biome) {
-                Biome.LUSH, Biome.MEDIEVAL, Biome.WASTELAND, Biome.DEADLANDS -> 4
-                else -> 2
-            }
-            for (hi in 0 until hillCount) {
-                val a = hi * 2.15f + dom.seed * 1.13f
-                val rr = 0.45f + (hi % 2) * 0.22f
-                val hx = dom.cx + cos(a) * dom.rx * rr
-                val hz = dom.cz + sin(a) * dom.rz * rr
-                val rad = 26f + ((hi * 17 + dom.seed) % 24)
-                val ht = when (dom.biome) {
-                    Biome.SNOW_PEAK -> 10f + (hi % 3) * 5f
-                    Biome.DEADLANDS -> 5f + (hi % 2) * 3f
-                    else -> 6.5f + (hi % 3) * 3.8f
-                }
-                hl.add(HillMound(hx, hz, dom.groundY, rad * 1.25f, rad, ht, dom.r * 0.92f, dom.g * 0.94f, dom.b * 0.92f))
-            }
-        }
+        // --- HILLS REMOVED per user request: only solid sculpted mountains populate terrain relief! ---
 
         // --- 19. DOOMSTADT (Grand circular gothic city + Castle Doomspire + emerald banners + 4 statues) ---
         val dx = 125f; val dz = -155f; val dy = 1.2f

@@ -497,7 +497,8 @@ class GameRenderer(
                 GameZone.BATTLEWORLD_SURFACE -> 4200f
                 else -> 1200f
             }
-            Matrix.perspectiveM(projMat, 0, engine.camFov, aspect, 0.5f, farPlane)
+            val nearPlane = if (engine.activeZone == GameZone.BATTLEWORLD_SURFACE) 0.85f else 0.5f
+            Matrix.perspectiveM(projMat, 0, engine.camFov, aspect, nearPlane, farPlane)
             Matrix.setLookAtM(
                 viewMat, 0,
                 engine.camPosX, engine.camPosY, engine.camPosZ,
@@ -7708,6 +7709,13 @@ class GameRenderer(
         val t = engine.timeSeconds
         val camX = engine.camPosX
         val camZ = engine.camPosZ
+        // Enforce solid opaque depth & CCW backface culling so nothing ever renders see-through
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glCullFace(GLES20.GL_BACK)
+        GLES20.glFrontFace(GLES20.GL_CCW)
         // Vivid sunlit azure daylight atmosphere matching mountain references; stormy green mist south of The Shield
         val inDeadlands = engine.playerZ > BattleworldLayout.SHIELD_Z + 18f
         worldShader.use()
@@ -7835,44 +7843,9 @@ class GameRenderer(
         }
         GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
 
-        // 2b. Rolling organic meadow/desert/snow hills with matched biome textures (visible from high sky!)
-        GLES20.glUniform1f(wUseTex, 1f)
-        GLES20.glUniform1f(wSpecStr, 0.05f)
-        GLES20.glUniform1f(wSpecPow, 8f)
-        GLES20.glUniform2f(wUvScale, 3.2f, 3.2f)
-        for (hl in BattleworldLayout.hills) {
-            val dx = hl.x - camX; val dz = hl.z - camZ
-            if (dx * dx + dz * dz > 1900f * 1900f) continue
-            val isDesertHill = hl.r > hl.g * 1.15f && hl.r > 0.45f
-            val isSnowHill = hl.r + hl.g + hl.b > 2.0f
-            val isDeadHill = hl.z > BattleworldLayout.SHIELD_Z + 12f
-            when {
-                isSnowHill -> {
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwSnowGround)
-                    GLES20.glUniform3f(wColor, 0.98f, 1.0f, 1.04f)
-                }
-                isDesertHill -> {
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwDesertSand)
-                    GLES20.glUniform3f(wColor, 1.0f, 0.95f, 0.86f)
-                }
-                isDeadHill -> {
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwDeadlandsGround)
-                    GLES20.glUniform3f(wColor, 0.95f, 1.0f, 0.90f)
-                }
-                else -> {
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwGrassLush)
-                    GLES20.glUniform3f(wColor, 0.96f, 1.02f, 0.94f)
-                }
-            }
-            val yaw = ((hl.x * 11f + hl.z * 7f) % 360f)
-            Matrix.setIdentityM(modelMat, 0)
-            Matrix.translateM(modelMat, 0, hl.x, hl.baseY - 0.15f, hl.z)
-            Matrix.rotateM(modelMat, 0, yaw, 0f, 1f, 0f)
-            Matrix.scaleM(modelMat, 0, hl.rx, hl.height, hl.rz)
-            uploadWorldAndDraw(hillMesh)
-        }
+        // Hills removed per user request — only solid sculpted mountains populate Battleworld terrain!
 
-        // 2c. Photorealistic sculpted mountain ranges (ALL peaks rendered for sweeping aerial vistas!)
+        // 2c. Photorealistic sculpted mountain ranges (ALL peaks rendered solid with outward CCW normals!)
         GLES20.glUniform1f(wUseTex, 1f)
         GLES20.glUniform1f(wSpecStr, 0.08f)
         GLES20.glUniform1f(wSpecPow, 10f)
@@ -8060,24 +8033,24 @@ class GameRenderer(
                 }
                 1 -> {
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwCyber)
-                    GLES20.glUniform3f(wColor, lm.r + 0.28f, lm.g + 0.34f, lm.b + 0.36f)
-                    GLES20.glUniform3f(wEmissive, 0.08f, 0.22f, 0.32f)
-                    GLES20.glUniform1f(wSpecStr, 0.45f)
-                    drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f, lm.z, lm.w, lm.h, lm.d)
+                    GLES20.glUniform3f(wColor, 0.88f, 0.94f, 1.00f)
+                    GLES20.glUniform3f(wEmissive, 0.04f, 0.10f, 0.16f)
+                    GLES20.glUniform1f(wSpecStr, 0.42f)
+                    drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f - 0.3f, lm.z, lm.w, lm.h + 0.6f, lm.d)
                     GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
                 }
                 2 -> {
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwSpiderWeb)
                     GLES20.glUniform3f(wColor, lm.r, lm.g, lm.b)
                     GLES20.glUniform1f(wSpecStr, 0.20f)
-                    drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f, lm.z, lm.w, lm.h, lm.d)
+                    drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f - 0.3f, lm.z, lm.w, lm.h + 0.6f, lm.d)
                 }
                 5 -> {
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwSymbiote)
-                    GLES20.glUniform3f(wColor, 0.85f, 0.65f, 0.96f)
-                    GLES20.glUniform3f(wEmissive, 0.14f, 0.04f, 0.22f)
-                    GLES20.glUniform1f(wSpecStr, 0.30f)
-                    drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f, lm.z, lm.w, lm.h, lm.d)
+                    GLES20.glUniform3f(wColor, 0.86f, 0.78f, 0.96f)
+                    GLES20.glUniform3f(wEmissive, 0.08f, 0.03f, 0.14f)
+                    GLES20.glUniform1f(wSpecStr, 0.26f)
+                    drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f - 0.3f, lm.z, lm.w, lm.h + 0.6f, lm.d)
                     GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
                 }
                 else -> {
@@ -8085,13 +8058,13 @@ class GameRenderer(
                     GLES20.glUniform3f(wColor, lm.r, lm.g, lm.b)
                     GLES20.glUniform1f(wSpecStr, 0.12f)
                     if (lm.roundRoof && (lm.style == 0 || lm.style == 3 || lm.style == 7)) {
-                        // Smooth 28-slice round castle turret tower instead of blocky box!
+                        // Smooth 28-slice round castle turret tower (solid outward normals!)
                         Matrix.setIdentityM(modelMat, 0)
-                        Matrix.translateM(modelMat, 0, lm.x, lm.baseY, lm.z)
-                        Matrix.scaleM(modelMat, 0, lm.w, lm.h, lm.d)
+                        Matrix.translateM(modelMat, 0, lm.x, lm.baseY - 0.4f, lm.z)
+                        Matrix.scaleM(modelMat, 0, lm.w, lm.h + 0.4f, lm.d)
                         uploadWorldAndDraw(smoothCylMesh)
                     } else {
-                        drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f, lm.z, lm.w, lm.h, lm.d)
+                        drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f - 0.3f, lm.z, lm.w, lm.h + 0.6f, lm.d)
                     }
                 }
             }
@@ -8128,7 +8101,7 @@ class GameRenderer(
                     // Square keeps & halls: pitched gable roof seated directly on the cornice (base y=0!)
                     val roofH = (minOf(lm.w, lm.d) * 0.56f).coerceIn(6f, 22f)
                     Matrix.setIdentityM(modelMat, 0)
-                    Matrix.translateM(modelMat, 0, lm.x, lm.baseY + lm.h + 0.15f, lm.z)
+                    Matrix.translateM(modelMat, 0, lm.x, lm.baseY + lm.h - 0.25f, lm.z)
                     if (lm.d > lm.w) {
                         Matrix.rotateM(modelMat, 0, 90f, 0f, 1f, 0f)
                         Matrix.scaleM(modelMat, 0, lm.d * 1.04f, roofH, lm.w * 1.04f)
@@ -8137,13 +8110,13 @@ class GameRenderer(
                     }
                     uploadWorldAndDraw(gableRoofMesh)
                 } else {
-                    // Smooth 24-slice conical tower roofs & spires seated flush on cornice!
+                    // Smooth conical tower roofs & spires seated flush into cornice (solid outward normals!)
                     val isModernSpire = lm.style == 1 || lm.style == 2 || lm.style == 5
                     val roofW = if (isModernSpire) lm.w * 0.72f else lm.w * 1.24f
                     val roofD = if (isModernSpire) lm.d * 0.72f else lm.d * 1.24f
                     val roofH = if (isModernSpire) maxOf(14f, minOf(lm.w, lm.d) * 1.45f) else maxOf(11f, minOf(lm.w, lm.d) * 1.12f)
                     Matrix.setIdentityM(modelMat, 0)
-                    Matrix.translateM(modelMat, 0, lm.x, lm.baseY + lm.h + 0.10f, lm.z)
+                    Matrix.translateM(modelMat, 0, lm.x, lm.baseY + lm.h - 0.35f, lm.z)
                     Matrix.scaleM(modelMat, 0, roofW, roofH, roofD)
                     uploadWorldAndDraw(coneMesh)
                     if (lm.style == 0) {

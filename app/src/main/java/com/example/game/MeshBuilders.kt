@@ -1090,13 +1090,13 @@ object MeshBuilders {
             verts.addAll(listOf(c0 * r, 0f, s0 * r, nx / nl, slopeY / nl, nz / nl, i.toFloat() / slices, 1f))
             verts.addAll(listOf(c1 * r, 0f, s1 * r, nx / nl, slopeY / nl, nz / nl, (i + 1).toFloat() / slices, 1f))
             verts.addAll(listOf(0f, 1f, 0f, nx / nl, slopeY / nl, nz / nl, (i + 0.5f) / slices, 0f))
-            inds.addAll(listOf(b, (b + 1).toShort(), (b + 2).toShort()))
-            // Base cap triangle
+            inds.addAll(listOf(b, (b + 2).toShort(), (b + 1).toShort()))
+            // Base cap triangle (-Y outward normal)
             val cb = (verts.size / 8).toShort()
             verts.addAll(listOf(0f, 0f, 0f, 0f, -1f, 0f, 0.5f, 0.5f))
             verts.addAll(listOf(c1 * r, 0f, s1 * r, 0f, -1f, 0f, 1f, 0f))
             verts.addAll(listOf(c0 * r, 0f, s0 * r, 0f, -1f, 0f, 0f, 0f))
-            inds.addAll(listOf(cb, (cb + 1).toShort(), (cb + 2).toShort()))
+            inds.addAll(listOf(cb, (cb + 2).toShort(), (cb + 1).toShort()))
         }
         return GlMesh(verts.toFloatArray(), inds.toShortArray())
     }
@@ -1283,9 +1283,9 @@ object MeshBuilders {
                     }
                 }
 
-                // Force exact crisp apex convergence at top ring & smooth ground skirt at bottom ring
-                val finalR = if (i == rings) 0.018f else if (i == 0) rBase * 1.08f else rBase
-                val finalY = if (i == 0) -0.02f else if (i == rings) 1.0f else hVal.coerceIn(0f, 0.99f)
+                // Force airtight closed apex at top ring & deep solid ground skirt at bottom ring
+                val finalR = if (i == rings) 0f else if (i == 0) rBase * 1.12f else rBase
+                val finalY = if (i == 0) -0.16f else if (i == rings) 1.0f else hVal.coerceIn(0f, 0.99f)
 
                 val idx = i * row + j
                 px[idx] = cT * finalR + peakShiftX * t
@@ -1319,8 +1319,8 @@ object MeshBuilders {
                 val b = ((i + 1) * row + j).toShort()
                 val c = ((i + 1) * row + j + 1).toShort()
                 val d = (i * row + j + 1).toShort()
-                inds[k++] = a; inds[k++] = c; inds[k++] = b
-                inds[k++] = a; inds[k++] = d; inds[k++] = c
+                inds[k++] = a; inds[k++] = b; inds[k++] = c
+                inds[k++] = a; inds[k++] = c; inds[k++] = d
             }
         }
         return GlMesh(verts, inds)
@@ -1378,8 +1378,8 @@ object MeshBuilders {
                 val b = ((i + 1) * row + j).toShort()
                 val c = ((i + 1) * row + j + 1).toShort()
                 val d = (i * row + j + 1).toShort()
-                inds[k++] = a; inds[k++] = c; inds[k++] = b
-                inds[k++] = a; inds[k++] = d; inds[k++] = c
+                inds[k++] = a; inds[k++] = b; inds[k++] = c
+                inds[k++] = a; inds[k++] = c; inds[k++] = d
             }
         }
         return GlMesh(verts, inds)
@@ -1438,8 +1438,8 @@ object MeshBuilders {
                 val b = ((i + 1) * row + j).toShort()
                 val c = ((i + 1) * row + j + 1).toShort()
                 val d = (i * row + j + 1).toShort()
-                inds[k++] = a; inds[k++] = c; inds[k++] = b
-                inds[k++] = a; inds[k++] = d; inds[k++] = c
+                inds[k++] = a; inds[k++] = b; inds[k++] = c
+                inds[k++] = a; inds[k++] = c; inds[k++] = d
             }
         }
         return GlMesh(verts, inds)
@@ -1512,7 +1512,7 @@ object MeshBuilders {
             val b = (row + j).toShort()
             val c = (row + j + 1).toShort()
             val d = (j + 1).toShort()
-            inds.addAll(listOf(a, c, b, a, d, c))
+            inds.addAll(listOf(a, b, c, a, c, d))
         }
         // Top cap
         val topCenter = (verts.size / 8).toShort()
