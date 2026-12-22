@@ -124,4 +124,26 @@
     <string name="action_ring_burst">10 ANILLOS</string>
     <string name="action_water">AGUA</string>
     <string name="action_tsunami">TSUNAMI</string>
+    <string name="label_steve_house">CASA DE STEVE ROGERS</string>
+    <string name="label_doom_lab">LABORATORIO DE DOOM</string>
+    <string name="btn_continue_dialogue">CONTINUAR</string>
+    <string name="peggy_name">PEGGY CARTER</string>
+    <string name="steve_name">STEVE ROGERS</string>
+    <string name="victory_act3_title">ACTO 3 COMPLETADO</string>
+    <string name="victory_act3_subtitle">El equipo cruzó el espacio y llegó a Tierra-616 para enfrentar lo que se avecina.</string>
+    <string name="space_target_earth616">RUMBO A TIERRA-616</string>
+    <string name="label_big_ship_interior">NAVE ESTELAR • INTERIOR</string>
+    <string name="prompt_board_big_ship">ABORDAR NAVE GRANDE</string>
+    <string name="act4_title">ACTO 4 • ALGO SE ACERCA</string>
+    <string name="boss_thing">LA MOLE</string>
+    <string name="thor_name">THOR</string>
+    <string name="act4_thor_speech">No sé qué hace la mitad de ustedes, ni siquiera sé quiénes son la mitad de ustedes. Dejen de lado sus peleas mezquinas. Llegó el momento. Únanse y permanezcan juntos</string>
+    <string name="victory_act4_title">ACTO 4 COMPLETADO</string>
+    <string name="victory_act4_subtitle">Los héroes dejaron atrás sus diferencias ante la amenaza que se aproxima. Continuará…</string>
+    <string name="action_phase">FASE</string>
+    <string name="action_combo">COMBO</string>
+    <string name="label_battleworld">BATTLEWORLD</string>
+    <string name="label_swimming">NADANDO</string>
+    <string name="action_optic">ÓPTICO</string>
+    <string name="action_optic_mega">LÁSER+</string>
 </resources>

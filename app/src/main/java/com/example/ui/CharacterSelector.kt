@@ -494,6 +494,50 @@ fun CharacterSelectorOverlay(
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
                                         color = IncursionEmerald
                                     )
+                                    // Quick 1-tap hero power kits so players can copy any hero's full combo instantly!
+                                    val heroPresets = listOf(
+                                        "Cíclope" to listOf(CustomPower.OPTIC_BLAST, CustomPower.OPTIC_MEGA, CustomPower.SUPER_JUMP),
+                                        "Thor" to listOf(CustomPower.LIGHTNING, CustomPower.ODIN_FORCE, CustomPower.FLIGHT),
+                                        "Spider" to listOf(CustomPower.WEB_SWING, CustomPower.SUPER_JUMP, CustomPower.SUPER_PUNCH),
+                                        "Ant-Man" to listOf(CustomPower.SIZE_SHIFT, CustomPower.SUPER_JUMP, CustomPower.SUPER_PUNCH),
+                                        "Namor" to listOf(CustomPower.WATER_BLAST, CustomPower.TSUNAMI, CustomPower.FLIGHT),
+                                        "Shang-Chi" to listOf(CustomPower.TEN_RINGS, CustomPower.SUPER_PUNCH, CustomPower.SUPER_JUMP),
+                                        "Sue" to listOf(CustomPower.INVIS_DOME, CustomPower.SUPER_JUMP, CustomPower.WEB_SWING),
+                                        "Sentry" to listOf(CustomPower.VOID_SHADOW, CustomPower.FLIGHT, CustomPower.SUPER_PUNCH)
+                                    )
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        heroPresets.forEach { (kitName, kitPowers) ->
+                                            Surface(
+                                                color = Color(0x661A2840),
+                                                shape = RoundedCornerShape(8.dp),
+                                                modifier = Modifier
+                                                    .border(1.dp, IncursionEmerald.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        val updated = GlbStorage.updatePowers(context, selectedGlbProfile.id, kitPowers)
+                                                        glbProfiles = updated
+                                                        engine.updateCustomGlbPowersLocal(selectedGlbProfile.id, kitPowers, updated)
+                                                    }
+                                                    .testTag("preset_${kitName.lowercase()}")
+                                            ) {
+                                                Text(
+                                                    text = "★ $kitName",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                                                    color = SilverWeb,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = "O ELIGE 3 DE LOS ${CustomPower.entries.size} PODERES:",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold),
+                                        color = MutedAsh
+                                    )
                                     FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -700,6 +744,8 @@ private fun MinifigFacePortrait(
             character == PlayableCharacter.NAMOR -> Color(0xFFC4723A)
             character == PlayableCharacter.BEAST -> Color(0xFF1C5AA8)
             character == PlayableCharacter.SHANG_CHI -> Color(0xFFECC4AA)
+            character == PlayableCharacter.ANT_MAN -> Color(0xFFBFC6CE)
+            character == PlayableCharacter.AVA_STARR -> Color(0xFFE8ECF0)
             else -> Color(0xFFF0C6A8)
         }
 
@@ -929,6 +975,144 @@ private fun MinifigFacePortrait(
                     drawCircle(Color(0xFF121418), radius = w * 0.105f, center = Offset(cx + headW * 0.20f, cy - headH * 0.02f), style = Stroke(3f))
                     drawLine(Color(0xFF121418), Offset(cx - headW * 0.09f, cy - headH * 0.02f), Offset(cx + headW * 0.09f, cy - headH * 0.02f), 2.8f)
                 }
+            }
+            PlayableCharacter.ANT_MAN -> {
+                // Silver helmet with crimson side stripes, glowing red lenses & respirator
+                drawRoundRect(Color(0xFFC81E24), Offset(cx - headW * 0.14f, headTop), Size(headW * 0.28f, headH * 0.30f), CornerRadius(4f, 4f))
+                drawRoundRect(Color(0xFF1B1E24), Offset(headLeft + headW * 0.06f, cy - headH * 0.16f), Size(headW * 0.88f, headH * 0.26f), CornerRadius(8f, 8f))
+                drawOval(Color(0xFFE6282E), Offset(cx - headW * 0.38f, cy - headH * 0.12f), Size(headW * 0.30f, headH * 0.18f))
+                drawOval(Color(0xFFE6282E), Offset(cx + headW * 0.08f, cy - headH * 0.12f), Size(headW * 0.30f, headH * 0.18f))
+                // Silver antennae/earplates and mouth respirator
+                drawRoundRect(Color(0xFF8C949E), Offset(headLeft - w * 0.06f, cy - headH * 0.26f), Size(w * 0.09f, headH * 0.40f), CornerRadius(4f, 4f))
+                drawRoundRect(Color(0xFF8C949E), Offset(headLeft + headW - w * 0.03f, cy - headH * 0.26f), Size(w * 0.09f, headH * 0.40f), CornerRadius(4f, 4f))
+                drawRoundRect(Color(0xFF282C34), Offset(cx - headW * 0.22f, cy + headH * 0.16f), Size(headW * 0.44f, headH * 0.20f), CornerRadius(4f, 4f))
+                drawLine(Color(0xFF9EA6B0), Offset(cx - headW * 0.12f, cy + headH * 0.26f), Offset(cx + headW * 0.12f, cy + headH * 0.26f), 2.2f)
+                // Collar stripe
+                drawRoundRect(Color(0xFFC81E24), Offset(headLeft + headW * 0.06f, headTop + headH * 0.90f), Size(headW * 0.88f, h * 0.09f), CornerRadius(4f, 4f))
+            }
+            PlayableCharacter.BUCKY -> {
+                // Swept dark brown hair + stern Winter Soldier face + vibranium silver shoulder bar
+                val hairPath = Path().apply {
+                    moveTo(headLeft - w * 0.06f, headTop + headH * 0.42f)
+                    lineTo(headLeft - w * 0.04f, headTop - h * 0.10f)
+                    lineTo(cx, headTop - h * 0.14f)
+                    lineTo(headLeft + headW + w * 0.06f, headTop - h * 0.06f)
+                    lineTo(headLeft + headW + w * 0.08f, headTop + headH * 0.40f)
+                    lineTo(headLeft + headW - w * 0.04f, headTop + headH * 0.16f)
+                    lineTo(headLeft + w * 0.04f, headTop + headH * 0.16f)
+                    close()
+                }
+                drawPath(hairPath, Color(0xFF3E271C))
+                drawLine(Color(0xFF2A1C16), Offset(cx - headW * 0.30f, cy - headH * 0.14f), Offset(cx - headW * 0.08f, cy - headH * 0.08f), 3.2f)
+                drawLine(Color(0xFF2A1C16), Offset(cx + headW * 0.30f, cy - headH * 0.14f), Offset(cx + headW * 0.08f, cy - headH * 0.08f), 3.2f)
+                drawCircle(Color(0xFF16161B), radius = w * 0.042f, center = Offset(cx - headW * 0.19f, cy - headH * 0.01f))
+                drawCircle(Color(0xFF16161B), radius = w * 0.042f, center = Offset(cx + headW * 0.19f, cy - headH * 0.01f))
+                drawCircle(Color.White, radius = w * 0.015f, center = Offset(cx - headW * 0.21f, cy - headH * 0.04f))
+                drawCircle(Color.White, radius = w * 0.015f, center = Offset(cx + headW * 0.17f, cy - headH * 0.04f))
+                // Light stubble jaw & firm frown
+                drawRoundRect(Color(0x333A2E28), Offset(cx - headW * 0.30f, cy + headH * 0.12f), Size(headW * 0.60f, headH * 0.28f), CornerRadius(6f, 6f))
+                drawLine(Color(0xFF332018), Offset(cx - headW * 0.18f, cy + headH * 0.22f), Offset(cx + headW * 0.18f, cy + headH * 0.22f), 2.8f)
+                // Silver left arm shoulder hint & tactical collar
+                drawRoundRect(Color(0xFF242830), Offset(headLeft + headW * 0.06f, headTop + headH * 0.90f), Size(headW * 0.88f, h * 0.09f), CornerRadius(4f, 4f))
+                drawRoundRect(Color(0xFFB8C4CE), Offset(headLeft + headW * 0.68f, headTop + headH * 0.90f), Size(headW * 0.26f, h * 0.09f), CornerRadius(4f, 4f))
+            }
+            PlayableCharacter.AVA_STARR -> {
+                // White Ghost hood + dark visor + asymmetric glowing red optics
+                val hoodPath = Path().apply {
+                    moveTo(headLeft - w * 0.05f, headTop + headH * 0.82f)
+                    lineTo(headLeft - w * 0.06f, headTop - h * 0.06f)
+                    lineTo(cx, headTop - h * 0.16f)
+                    lineTo(headLeft + headW + w * 0.06f, headTop - h * 0.06f)
+                    lineTo(headLeft + headW + w * 0.05f, headTop + headH * 0.82f)
+                    lineTo(headLeft + headW - w * 0.04f, headTop + headH * 0.32f)
+                    lineTo(headLeft + w * 0.04f, headTop + headH * 0.32f)
+                    close()
+                }
+                drawPath(hoodPath, Color(0xFFDCE2E8))
+                drawRoundRect(Color(0xFF181C22), Offset(headLeft + headW * 0.08f, cy - headH * 0.18f), Size(headW * 0.84f, headH * 0.30f), CornerRadius(8f, 8f))
+                // Asymmetric glowing red Ghost goggles
+                drawCircle(Color(0xFFE6282E), radius = w * 0.072f, center = Offset(cx - headW * 0.20f, cy - headH * 0.03f))
+                drawCircle(Color(0xFFE6282E), radius = w * 0.048f, center = Offset(cx + headW * 0.20f, cy - headH * 0.03f))
+                drawCircle(Color(0xFFFF8888), radius = w * 0.020f, center = Offset(cx - headW * 0.22f, cy - headH * 0.06f))
+                drawLine(Color(0xFF7B838E), Offset(cx - headW * 0.20f, cy + headH * 0.24f), Offset(cx + headW * 0.20f, cy + headH * 0.24f), 2.4f)
+                drawRoundRect(Color(0xFF282C34), Offset(headLeft + headW * 0.06f, headTop + headH * 0.90f), Size(headW * 0.88f, h * 0.09f), CornerRadius(4f, 4f))
+            }
+            PlayableCharacter.YELENA -> {
+                // Blonde bob hair + confident eyes + olive tactical vest collar
+                val hairPath = Path().apply {
+                    moveTo(headLeft - w * 0.07f, headTop + headH * 0.62f)
+                    lineTo(headLeft - w * 0.06f, headTop - h * 0.08f)
+                    lineTo(cx, headTop - h * 0.14f)
+                    lineTo(headLeft + headW + w * 0.06f, headTop - h * 0.08f)
+                    lineTo(headLeft + headW + w * 0.07f, headTop + headH * 0.62f)
+                    lineTo(headLeft + headW - w * 0.04f, headTop + headH * 0.18f)
+                    lineTo(headLeft + w * 0.04f, headTop + headH * 0.18f)
+                    close()
+                }
+                drawPath(hairPath, Color(0xFFEBD27C))
+                drawLine(Color(0xFF6B5624), Offset(cx - headW * 0.28f, cy - headH * 0.13f), Offset(cx - headW * 0.08f, cy - headH * 0.10f), 2.8f)
+                drawLine(Color(0xFF6B5624), Offset(cx + headW * 0.28f, cy - headH * 0.13f), Offset(cx + headW * 0.08f, cy - headH * 0.10f), 2.8f)
+                drawCircle(Color(0xFF16161B), radius = w * 0.040f, center = Offset(cx - headW * 0.19f, cy - headH * 0.01f))
+                drawCircle(Color(0xFF16161B), radius = w * 0.040f, center = Offset(cx + headW * 0.19f, cy - headH * 0.01f))
+                drawCircle(Color.White, radius = w * 0.014f, center = Offset(cx - headW * 0.21f, cy - headH * 0.04f))
+                drawCircle(Color.White, radius = w * 0.014f, center = Offset(cx + headW * 0.17f, cy - headH * 0.04f))
+                drawLine(Color(0xFF9C423A), Offset(cx - headW * 0.15f, cy + headH * 0.22f), Offset(cx + headW * 0.16f, cy + headH * 0.19f), 2.8f)
+                drawRoundRect(Color(0xFF4A5842), Offset(headLeft + headW * 0.06f, headTop + headH * 0.90f), Size(headW * 0.88f, h * 0.09f), CornerRadius(4f, 4f))
+            }
+            PlayableCharacter.CYCLOPS -> {
+                // Classic 90s Jim Lee LEGO Cyclops: blue cowl, peach jaw, yellow visor w/ red optic slit & ginger swept hair!
+                drawRoundRect(
+                    color = Color(0xFF1C6EE0),
+                    topLeft = Offset(headLeft, headTop),
+                    size = Size(headW, headH),
+                    cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
+                )
+                // Exposed peach jaw
+                drawRoundRect(
+                    color = Color(0xFFF0C6A8),
+                    topLeft = Offset(headLeft + headW * 0.16f, cy + headH * 0.02f),
+                    size = Size(headW * 0.68f, headH * 0.42f),
+                    cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
+                )
+                drawLine(Color(0xFF1A1618), Offset(cx - headW * 0.18f, cy + headH * 0.25f), Offset(cx + headW * 0.18f, cy + headH * 0.22f), 2.8f)
+                // Swept ginger-brown tousled hair
+                val hairPath = Path().apply {
+                    moveTo(headLeft - w * 0.06f, headTop + headH * 0.34f)
+                    lineTo(headLeft - w * 0.05f, headTop - h * 0.10f)
+                    lineTo(cx - headW * 0.10f, headTop - h * 0.16f)
+                    lineTo(headLeft + headW + w * 0.05f, headTop - h * 0.10f)
+                    lineTo(headLeft + headW + w * 0.07f, headTop + headH * 0.36f)
+                    lineTo(headLeft + headW - w * 0.04f, headTop + headH * 0.14f)
+                    lineTo(cx + headW * 0.04f, headTop + headH * 0.22f)
+                    lineTo(headLeft + w * 0.06f, headTop + headH * 0.12f)
+                    close()
+                }
+                drawPath(hairPath, Color(0xFFC8691E))
+                // Wrap-around golden-yellow visor + glowing crimson optic slit
+                drawRoundRect(
+                    color = Color(0xFFFFD828),
+                    topLeft = Offset(headLeft - w * 0.02f, cy - headH * 0.22f),
+                    size = Size(headW + w * 0.04f, headH * 0.28f),
+                    cornerRadius = CornerRadius(6f, 6f)
+                )
+                drawRoundRect(
+                    color = Color(0xFF16161B),
+                    topLeft = Offset(headLeft - w * 0.02f, cy - headH * 0.22f),
+                    size = Size(headW + w * 0.04f, headH * 0.28f),
+                    cornerRadius = CornerRadius(6f, 6f),
+                    style = Stroke(2.2f)
+                )
+                drawRoundRect(
+                    color = if (skinIndex == 1) Color(0xFFFF5240) else Color(0xFFFF1A1A),
+                    topLeft = Offset(headLeft + headW * 0.06f, cy - headH * 0.14f),
+                    size = Size(headW * 0.88f, headH * 0.12f),
+                    cornerRadius = CornerRadius(4f, 4f)
+                )
+                // Yellow chest harness collar + mini red X emblem
+                drawRoundRect(Color(0xFFFFD828), Offset(headLeft + headW * 0.06f, headTop + headH * 0.90f), Size(headW * 0.88f, h * 0.09f), CornerRadius(4f, 4f))
+                drawCircle(Color(0xFF16161B), radius = w * 0.08f, center = Offset(cx + headW * 0.22f, headTop + headH * 0.94f))
+                drawLine(Color(0xFFE02020), Offset(cx + headW * 0.16f, headTop + headH * 0.89f), Offset(cx + headW * 0.28f, headTop + headH * 0.99f), 2.4f)
+                drawLine(Color(0xFFE02020), Offset(cx + headW * 0.28f, headTop + headH * 0.89f), Offset(cx + headW * 0.16f, headTop + headH * 0.99f), 2.4f)
             }
             else -> {
                 // Hair cap for Reed, Sue, Johnny, Wolverine, Magneto, Thor, Steve Rogers

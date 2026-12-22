@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -37,8 +38,30 @@ class GameEngine(private val audio: GameAudio) {
     @Volatile var parkedFantasticarX: Float = SpaceLayout.PARKED_FANTASTICAR_X
     @Volatile var parkedFantasticarZ: Float = SpaceLayout.PARKED_FANTASTICAR_Z
     @Volatile var missionAct: Int = 1
+    @Volatile var storyStep: Int = 0 // Act 3 sequential sub-steps 1..6
     @Volatile var victoryIsDoomAct: Boolean = false
+    @Volatile var victoryIsAct3: Boolean = false
+    @Volatile var victoryIsAct4: Boolean = false
+    @Volatile var act4CutsceneActive: Boolean = false
+    private var act4CutsceneTimer: Float = 0f
+    private var transitionStartAct4Cutscene: Boolean = false
+    private var transitionStartAct4Victory: Boolean = false
+    private var avaPhaseTimer: Float = 0f
+    @Volatile var cyclopsBeamTimer: Float = 0f
+    @Volatile var cyclopsBeamDirX: Float = 0f
+    @Volatile var cyclopsBeamDirZ: Float = 1f
     @Volatile var doomIntroActive: Boolean = false
+    @Volatile var dialogueActive: Boolean = false
+    @Volatile var dialogueSpeaker: String? = null
+    @Volatile var dialogueText: String? = null
+    private var dialogueIndex: Int = 0
+    private var farewellDone: Boolean = false
+    @Volatile var reedAllyX: Float = -2.4f
+    @Volatile var reedAllyY: Float = 0f
+    @Volatile var reedAllyZ: Float = -8.5f
+    @Volatile var reedAllyYaw: Float = 90f
+    @Volatile var reedAllyWalkPhase: Float = 0f
+    @Volatile var reedAllyActive: Boolean = false
     @Volatile var transitionAlpha: Float = 0f
     @Volatile var doorPrompt: String? = null
     @Volatile var promptActionAvailable: Boolean = false
@@ -77,7 +100,7 @@ class GameEngine(private val audio: GameAudio) {
     @Volatile var parkedVehicleZone: GameZone? = null
     private var activeDrivenTrafficCar: TrafficCar? = null
     private var nearbyVehicleToMount: TrafficCar? = null
-    private var promptTargetAction: Int = 0 // 0=none, 1=boardGarageCar, 2=toPenthouse, 3=toGarage, 4=toExterior, 5=toDoomInterior, 6=toLatveria, 7=launchRocket, 8=boardOutsideFantasticar, 9=toAvengersInt, 10=toEarth616, 11=toXMansionInt, 12=toXMansionExt, 13=toSentinelZone, 14=mountVehicle
+    private var promptTargetAction: Int = 0 // 0=none, 1=boardGarageCar, 2=toPenthouse, 3=toGarage, 4=toExterior, 5=toDoomInterior, 6=toLatveria, 7=launchRocket, 8=boardOutsideFantasticar, 9=toAvengersInt, 10=toEarth616, 11=toXMansionInt, 12=toXMansionExt, 13=toSentinelZone, 14=mountVehicle, 15=completeDoomLab, 16=toSteveHouse, 17=toEarth828FromSteve, 18=takeoffAct3Space
 
     val trafficCars: ArrayList<TrafficCar> = ArrayList<TrafficCar>(Earth828Layout.baseTraffic.size).apply {
         for ((idx, c) in Earth828Layout.baseTraffic.withIndex()) {
@@ -206,9 +229,10 @@ class GameEngine(private val audio: GameAudio) {
     var camFov = 58f
     var camShake = 0f
 
-    // Sequential phases: 1) Wolverine, 2) Deadpool (hand-to-hand!), 3) Magneto + Hexagonal Bomb
+    // Sequential phases: 1) Wolverine, 2) Deadpool (hand-to-hand!), 3) Magneto + Hexagonal Bomb, Act 4) La Mole
     val wolverine = BossFighter(kind = BossKind.WOLVERINE, maxHealth = 130f, health = 130f)
     val deadpool = BossFighter(kind = BossKind.DEADPOOL, maxHealth = 150f, health = 150f)
+    val thingBoss = BossFighter(kind = BossKind.THING, maxHealth = 150f, health = 150f)
     var bossStage = 1 // 1 = Wolverine, 2 = Deadpool, 3 = Magneto / Bomb
     var bombPhaseActive = false
     var bombSensorProximity = 0f
@@ -237,6 +261,10 @@ class GameEngine(private val audio: GameAudio) {
     private var fpsAccum = 0f
     private var fpsFrames = 0
     var currentFps = 60
+    @Volatile var isSwimming = false
+    private var swimSplashAccum = 0f
+    private var swimCycle = 0f
+    var currentBattleworldDomain: String? = null
 
     val pose = PlayerRenderPose()
     private val rng = Random(42)
@@ -249,6 +277,7 @@ class GameEngine(private val audio: GameAudio) {
 
     fun activeBoss(): BossFighter? = when {
         phase == GamePhase.FREE_ROAM -> null
+        thingBoss.active && activeZone == GameZone.BIG_SHIP_INTERIOR -> thingBoss
         wolverine.active -> wolverine
         deadpool.active -> deadpool
         else -> null
@@ -262,7 +291,18 @@ class GameEngine(private val audio: GameAudio) {
         selectedCharacter = PlayableCharacter.SPIDER_MAN
         selectedSkinIndex = 0
         missionAct = 1
+        storyStep = 0
         victoryIsDoomAct = false
+        victoryIsAct3 = false
+        victoryIsAct4 = false
+        act4CutsceneActive = false
+        act4CutsceneTimer = 0f
+        transitionStartAct4Cutscene = false
+        transitionStartAct4Victory = false
+        dialogueActive = false; dialogueSpeaker = null; dialogueText = null; dialogueIndex = 0
+        farewellDone = false
+        reedAllyActive = false
+        travelPickerMode = 0
         isFlyingFantasticar = false
         doomIntroActive = false
         characterSelectorOpen = false
@@ -321,7 +361,13 @@ class GameEngine(private val audio: GameAudio) {
 
     private fun startMissionAct2BaxterGarage() {
         missionAct = 2
+        storyStep = 0
         victoryIsDoomAct = false
+        victoryIsAct3 = false
+        dialogueActive = false; dialogueSpeaker = null; dialogueText = null; dialogueIndex = 0
+        farewellDone = false
+        reedAllyActive = false
+        travelPickerMode = 0
         activeWorld = WorldId.EARTH_828
         activeZone = GameZone.BAXTER_GARAGE
         inBaxterInterior = false
@@ -349,6 +395,62 @@ class GameEngine(private val audio: GameAudio) {
         emitHud()
     }
 
+    /** Act 3 Step 1: Doctor Doom becomes playable protagonist with Reed Richards AI ally inside Castle Doom */
+    private fun beginAct3Step1DoomLab() {
+        missionAct = 3
+        storyStep = 1
+        victoryIsDoomAct = false
+        victoryIsAct3 = false
+        dialogueActive = false; dialogueSpeaker = null; dialogueText = null; dialogueIndex = 0
+        farewellDone = false
+        travelPickerMode = 0
+        selectedCharacter = PlayableCharacter.DR_DOOM
+        selectedSkinIndex = 0
+        reedAllyActive = true
+        reedAllyX = 2.6f; reedAllyY = 0f; reedAllyZ = -2.2f; reedAllyYaw = 90f
+        isFlyingFantasticar = false
+        startZoneTransition(
+            target = GameZone.DOOM_CASTLE_INTERIOR,
+            fly = false,
+            banner = "ACTO 3 • VE CON REED RICHARDS AL LABORATORIO"
+        )
+    }
+
+    /** Advances Peggy Carter's farewell dialogue inside Steve Rogers' house */
+    fun advanceDialogue() {
+        if (!dialogueActive) return
+        dialogueIndex++
+        when (dialogueIndex) {
+            1 -> {
+                dialogueSpeaker = "STEVE ROGERS"
+                dialogueText = "Volveré por ti, Peggy. El equipo me necesita allá afuera."
+            }
+            2 -> {
+                dialogueSpeaker = "PEGGY CARTER"
+                dialogueText = "Cuídate, Steve. Siempre te voy a esperar aquí."
+            }
+            else -> {
+                dialogueActive = false
+                dialogueSpeaker = null
+                dialogueText = null
+                farewellDone = true
+                if (missionAct == 3 && storyStep == 5) {
+                    storyStep = 6
+                    selectedCharacter = PlayableCharacter.REED_RICHARDS
+                    selectedSkinIndex = 0
+                    parkedFantasticarX = 0f
+                    parkedFantasticarZ = -24.5f
+                    startZoneTransition(
+                        target = GameZone.EARTH_828_CITY,
+                        fly = false,
+                        banner = "REÚNE A LOS 6 HÉROES EN LA NAVE PARA DESPEGAR"
+                    )
+                }
+            }
+        }
+        emitHud()
+    }
+
     /** Opens the multiverse "Elige tu mundo" screen when user taps MODO LIBRE */
     fun openWorldSelect() {
         characterSelectorOpen = false
@@ -364,6 +466,7 @@ class GameEngine(private val audio: GameAudio) {
             WorldId.EARTH_828 -> GameZone.EARTH_828_CITY
             WorldId.EARTH_616 -> GameZone.EARTH_616_CITY
             WorldId.EARTH_10005 -> GameZone.EARTH_10005_MANSION
+            WorldId.BATTLEWORLD -> GameZone.BATTLEWORLD_SURFACE
             else -> GameZone.EARTH_1127_CITY
         }
         inBaxterInterior = false
@@ -375,9 +478,15 @@ class GameEngine(private val audio: GameAudio) {
         doomIntroActive = false
         characterSelectorOpen = false
         travelPickerOpen = false
+        travelPickerMode = if (world == WorldId.EARTH_10005) 1 else 0
+        storyStep = 0
+        dialogueActive = false; dialogueSpeaker = null; dialogueText = null; dialogueIndex = 0
+        farewellDone = false
+        reedAllyActive = false
         selectedCharacter = when (world) {
             WorldId.EARTH_828 -> PlayableCharacter.DEADPOOL
             WorldId.EARTH_10005 -> PlayableCharacter.WOLVERINE
+            WorldId.BATTLEWORLD -> PlayableCharacter.DR_DOOM
             else -> PlayableCharacter.SPIDER_MAN
         }
         selectedSkinIndex = 0
@@ -387,7 +496,7 @@ class GameEngine(private val audio: GameAudio) {
             WorldId.EARTH_828 -> showBanner("TIERRA-828 — TORRE BAXTER, FANTASTICAR Y COHETE DISPONIBLES", 4.2f)
             WorldId.EARTH_616 -> showBanner("TIERRA-616 — TORRE NEW AVENGERS • ENTRA POR LA PUERTA PRINCIPAL", 4.2f)
             WorldId.EARTH_10005 -> showBanner("TIERRA-10005 — MANSIÓN X • VE AL BORDE PARA LA ZONA DE LOS CENTINELAS", 4.5f)
-            else -> Unit
+            WorldId.BATTLEWORLD -> showBanner("BATTLEWORLD — 41 DOMINIOS • MUNDO ABIERTO AISLADO DEL ESPACIO", 4.8f)
         }
     }
 
@@ -413,11 +522,23 @@ class GameEngine(private val audio: GameAudio) {
         activeDrivenTrafficCar = null
         nearbyVehicleToMount = null
         travelPickerOpen = false
+        travelPickerMode = 0
         doomIntroActive = false
+        dialogueActive = false; dialogueSpeaker = null; dialogueText = null; dialogueIndex = 0
+        farewellDone = false
+        reedAllyActive = false
         selectedCharacter = PlayableCharacter.SPIDER_MAN
         selectedSkinIndex = 0
         missionAct = 1
+        storyStep = 0
         victoryIsDoomAct = false
+        victoryIsAct3 = false
+        victoryIsAct4 = false
+        act4CutsceneActive = false
+        act4CutsceneTimer = 0f
+        transitionStartAct4Cutscene = false
+        transitionStartAct4Victory = false
+        avaPhaseTimer = 0f
         resetWorld(GamePhase.MENU)
     }
 
@@ -607,9 +728,14 @@ class GameEngine(private val audio: GameAudio) {
         selectedSkinIndex = skinIndex.coerceIn(0, (character.skinLabels.size - 1).coerceAtLeast(0))
         isVoidForm = (character == PlayableCharacter.SENTRY && selectedSkinIndex == 1)
         isOdinPower = (character == PlayableCharacter.THOR && selectedSkinIndex == 1)
-        if (character != PlayableCharacter.CUSTOM_GLB) {
+        avaPhaseTimer = 0f
+        cyclopsBeamTimer = 0f
+        if (character != PlayableCharacter.CUSTOM_GLB && character != PlayableCharacter.ANT_MAN) {
             customSizeMode = 0
             customScaleCurrent = 1.0f
+        } else if (character == PlayableCharacter.ANT_MAN) {
+            customSizeMode = if (selectedSkinIndex == 1) 1 else 0
+            customScaleCurrent = if (selectedSkinIndex == 1) 2.2f else 1.0f
         }
         characterSelectorOpen = false
         showBanner("${character.displayName.uppercase()} • ${character.skinLabels[selectedSkinIndex].uppercase()}", 2.2f)
@@ -664,7 +790,7 @@ class GameEngine(private val audio: GameAudio) {
             else -> 0 // Normal height
         }
         val msg = when (customSizeMode) {
-            -1 -> "ENCORGER • 1 CM"
+            -1 -> "ENCOGER • 1 CM"
             1 -> "CRECER • +3 METROS"
             else -> "TAMAÑO NORMAL"
         }
@@ -683,7 +809,9 @@ class GameEngine(private val audio: GameAudio) {
             activeZone != GameZone.BAXTER_GARAGE &&
             activeZone != GameZone.DOOM_CASTLE_INTERIOR &&
             activeZone != GameZone.AVENGERS_INTERIOR &&
-            activeZone != GameZone.X_MANSION_INTERIOR
+            activeZone != GameZone.X_MANSION_INTERIOR &&
+            activeZone != GameZone.STEVE_HOUSE_INTERIOR &&
+            activeZone != GameZone.BIG_SHIP_INTERIOR
 
     // --- FREE ROAM WORLD-EDGE TRAVEL PICKER ---
     fun closeTravelPicker() {
@@ -696,6 +824,25 @@ class GameEngine(private val audio: GameAudio) {
 
     fun travelToZone(target: GameZone) {
         travelPickerOpen = false
+        // STRICT WORLD ISOLATION: Mansión X / Centinelas ONLY in Tierra-10005; Latveria / Baxter ONLY in Tierra-828!
+        val in10005 = activeWorld == WorldId.EARTH_10005 ||
+            activeZone == GameZone.EARTH_10005_MANSION ||
+            activeZone == GameZone.X_MANSION_INTERIOR ||
+            activeZone == GameZone.SENTINEL_ZONE
+        val in828 = activeWorld == WorldId.EARTH_828 ||
+            activeZone == GameZone.EARTH_828_CITY ||
+            activeZone == GameZone.LATVERIA_CITY ||
+            activeZone == GameZone.BAXTER_GARAGE ||
+            activeZone == GameZone.BAXTER_PENTHOUSE ||
+            activeZone == GameZone.DOOM_CASTLE_INTERIOR ||
+            activeZone == GameZone.STEVE_HOUSE_INTERIOR
+        val targetIs10005 = target == GameZone.EARTH_10005_MANSION || target == GameZone.X_MANSION_INTERIOR || target == GameZone.SENTINEL_ZONE
+        val targetIs828 = target == GameZone.EARTH_828_CITY || target == GameZone.LATVERIA_CITY || target == GameZone.BAXTER_GARAGE || target == GameZone.BAXTER_PENTHOUSE || target == GameZone.DOOM_CASTLE_INTERIOR || target == GameZone.STEVE_HOUSE_INTERIOR
+        if ((in10005 && !targetIs10005) || (in828 && !targetIs828)) {
+            emitHud()
+            return
+        }
+        travelPickerMode = if (targetIs10005) 1 else 0
         val fly = isFlyingFantasticar && (target == GameZone.EARTH_828_CITY || target == GameZone.LATVERIA_CITY)
         val banner = when (target) {
             GameZone.EARTH_828_CITY -> "TORRE BAXTER • TIERRA-828"
@@ -705,6 +852,7 @@ class GameEngine(private val audio: GameAudio) {
             GameZone.SENTINEL_ZONE -> "ZONA DE LOS CENTINELAS"
             GameZone.AVENGERS_INTERIOR -> "TORRE NEW AVENGERS • INTERIOR"
             GameZone.X_MANSION_INTERIOR -> "MANSIÓN X • INTERIOR DESTRUIDO"
+            GameZone.STEVE_HOUSE_INTERIOR -> "CASA DE STEVE ROGERS"
             else -> null
         }
         startZoneTransition(target, fly = fly, banner = banner)
@@ -712,7 +860,7 @@ class GameEngine(private val audio: GameAudio) {
 
     /** Triggered when player taps the contextual prompt button (or auto-enters doorway) */
     fun interactWithPrompt() {
-        if (transitionState != 0 || travelPickerOpen || characterSelectorOpen || vehicleSelectorOpen) return
+        if (transitionState != 0 || travelPickerOpen || characterSelectorOpen || vehicleSelectorOpen || dialogueActive) return
         when (promptTargetAction) {
             1 -> startZoneTransition(GameZone.EARTH_828_CITY, fly = true, banner = "DIRÍGETE A LATVERIA")
             2 -> startZoneTransition(GameZone.BAXTER_PENTHOUSE, fly = false, banner = "TORRE BAXTER • SALÓN PRINCIPAL")
@@ -738,7 +886,88 @@ class GameEngine(private val audio: GameAudio) {
             12 -> startZoneTransition(GameZone.EARTH_10005_MANSION, fly = false, banner = "MANSIÓN X • EXTERIOR")
             13 -> startZoneTransition(GameZone.SENTINEL_ZONE, fly = false, banner = "ZONA DE LOS CENTINELAS")
             14 -> enterNearbyVehicle()
+            15 -> {
+                if (missionAct == 3 && storyStep == 1) {
+                    completeDoomLabEvent()
+                }
+            }
+            16 -> startZoneTransition(GameZone.STEVE_HOUSE_INTERIOR, fly = false, banner = "CASA DE STEVE ROGERS")
+            17 -> startZoneTransition(GameZone.EARTH_828_CITY, fly = false, banner = "TIERRA-828")
+            18 -> triggerAct3SpaceTakeoff()
+            19 -> startZoneTransition(GameZone.BIG_SHIP_INTERIOR, fly = false, banner = "NAVE ESTELAR • ¡LA MOLE!")
+            20 -> startZoneTransition(GameZone.EARTH_616_CITY, fly = false, banner = "TIERRA-616 • MANHATTAN")
         }
+    }
+
+    /** Transitions smoothly via fade-to-black into Act 4 ("Algo se acerca") outside New Avengers Tower as Thor */
+    private fun beginAct4Earth616() {
+        if (transitionState != 0) return
+        missionAct = 4
+        storyStep = 1
+        activeWorld = WorldId.EARTH_616
+        selectedCharacter = PlayableCharacter.THOR
+        selectedSkinIndex = 0
+        isOdinPower = false
+        isVoidForm = false
+        isFlyingFantasticar = false
+        isPilotingRocket = false
+        isDrivingVehicle = false
+        isInvisible = false
+        avaPhaseTimer = 0f
+        customSizeMode = 0
+        customScaleCurrent = 1.0f
+        act4CutsceneActive = false
+        act4CutsceneTimer = 0f
+        victoryIsAct3 = false
+        victoryIsDoomAct = false
+        victoryIsAct4 = false
+        score += 3000
+        audio.playVictory()
+        startZoneTransition(
+            target = GameZone.EARTH_616_CITY,
+            fly = false,
+            banner = "ACTO 4: ALGO SE ACERCA • ABORDA LA NAVE"
+        )
+    }
+
+    fun finishAct4Cutscene() {
+        if (!act4CutsceneActive || transitionState != 0) return
+        transitionStartAct4Victory = true
+        transitionState = 1
+        transitionHoldTimer = 0.25f
+        doorPrompt = null; promptActionAvailable = false
+    }
+
+    private fun completeDoomLabEvent() {
+        if (transitionState != 0) return
+        score += 800
+        audio.playVictory()
+        reedAllyActive = false
+        storyStep = 3
+        selectedCharacter = PlayableCharacter.REED_RICHARDS
+        selectedSkinIndex = 0
+        startZoneTransition(
+            target = GameZone.BAXTER_GARAGE,
+            fly = false,
+            banner = "REÚNETE CON EL EQUIPO EN EL GARAJE"
+        )
+    }
+
+    private fun triggerAct3SpaceTakeoff() {
+        if (transitionState != 0) return
+        score += 1000
+        isFlyingFantasticar = false
+        isDrivingVehicle = false
+        isSwinging = false; swingHeld = false; prevSwingHeld = false
+        spaceOriginWorld = WorldId.EARTH_828
+        audio.playBossDefeated()
+        startZoneTransition(
+            target = GameZone.SPACE,
+            fly = false,
+            banner = "ESPACIO • SIGUE LAS FLECHAS HACIA TIERRA-616",
+            fromSpace = false,
+            enterRocket = true
+        )
     }
 
     fun triggerRocketLaunch() {
@@ -789,7 +1018,7 @@ class GameEngine(private val audio: GameAudio) {
     }
 
     private fun enterSpaceFromZone(withRocket: Boolean) {
-        if (transitionState != 0) return
+        if (transitionState != 0 || activeZone == GameZone.BATTLEWORLD_SURFACE) return
         spaceOriginWorld = when (activeZone) {
             GameZone.EARTH_828_CITY, GameZone.LATVERIA_CITY -> WorldId.EARTH_828
             GameZone.EARTH_616_CITY -> WorldId.EARTH_616
@@ -879,7 +1108,8 @@ class GameEngine(private val audio: GameAudio) {
 
     private fun isFlyingHeroActive(): Boolean = !isFlyingFantasticar && !inBaxterInterior &&
         activeZone != GameZone.BAXTER_GARAGE && activeZone != GameZone.DOOM_CASTLE_INTERIOR &&
-        activeZone != GameZone.AVENGERS_INTERIOR && activeZone != GameZone.X_MANSION_INTERIOR && (
+        activeZone != GameZone.AVENGERS_INTERIOR && activeZone != GameZone.X_MANSION_INTERIOR &&
+        activeZone != GameZone.STEVE_HOUSE_INTERIOR && activeZone != GameZone.BIG_SHIP_INTERIOR && (
         activeZone == GameZone.SPACE ||
             (selectedCharacter == PlayableCharacter.JOHNNY_STORM && isFlameOn) ||
             selectedCharacter == PlayableCharacter.MAGNETO ||
@@ -888,7 +1118,8 @@ class GameEngine(private val audio: GameAudio) {
             selectedCharacter == PlayableCharacter.STEVE_ROGERS ||
             selectedCharacter == PlayableCharacter.SAM_WILSON ||
             selectedCharacter == PlayableCharacter.PROFESSOR_X ||
-            hasCustomPower(CustomPower.FLIGHT)
+            hasCustomPower(CustomPower.FLIGHT) ||
+            hasCustomPower(CustomPower.SPEED_GLIDE)
         )
 
     fun addCameraDrag(dxPx: Float, dyPx: Float) {
@@ -923,6 +1154,14 @@ class GameEngine(private val audio: GameAudio) {
                 playerYaw = Earth10005Layout.SPAWN_YAW
                 camYaw = Earth10005Layout.SPAWN_YAW; camPitch = 10f
             }
+            WorldId.BATTLEWORLD -> {
+                playerX = BattleworldLayout.SPAWN_X
+                playerY = BattleworldLayout.getGroundHeight(BattleworldLayout.SPAWN_X, BattleworldLayout.SPAWN_Z)
+                playerZ = BattleworldLayout.SPAWN_Z
+                playerYaw = BattleworldLayout.SPAWN_YAW
+                camYaw = BattleworldLayout.SPAWN_YAW; camPitch = 12f
+                camFov = 49f
+            }
             else -> {
                 playerX = 0f
                 playerY = 0f
@@ -931,6 +1170,9 @@ class GameEngine(private val audio: GameAudio) {
                 camYaw = 180f; camPitch = 14f
             }
         }
+        isSwimming = false
+        swimSplashAccum = 0f
+        currentBattleworldDomain = if (activeZone == GameZone.BATTLEWORLD_SURFACE) BattleworldLayout.getCurrentDomain(playerX, playerZ).name else null
         transitionAlpha = 0f; transitionState = 0; transitionHoldTimer = 0f; doorCooldown = 1.0f; doorPrompt = null; promptActionAvailable = false; promptTargetAction = 0
         velX = 0f; velY = 0f; velZ = 0f
         grounded = true
@@ -1005,6 +1247,23 @@ class GameEngine(private val audio: GameAudio) {
             leftArmPitch = -16f; rightArmPitch = -14f; leftArmRoll = 18f; rightArmRoll = -18f
             leftLegPitch = -8f; rightLegPitch = 8f
         }
+        thingBoss.apply {
+            x = 0f; y = 0f; z = -7.5f
+            vx = 0f; vy = 0f; vz = 0f
+            yawDeg = 0f
+            health = maxHealth
+            active = false
+            defeated = false
+            hitFlash = 0f; stunTimer = 0f
+            attackTimer = 1.4f; telegraphTimer = 0f; lungeTimer = 0f
+            dashCooldown = 3.0f; attackSwingAnim = 0f; comboStep = 0; runCycle = 0f
+            bodyPitchDeg = 4f; bodyRollDeg = 0f; headBobY = 0f; squashY = 1f; squashVelY = 0f
+            leftArmPitch = -18f; rightArmPitch = -18f; leftArmRoll = 22f; rightArmRoll = -22f
+            leftLegPitch = -6f; rightLegPitch = 6f
+        }
+        avaPhaseTimer = 0f
+        act4CutsceneActive = false; act4CutsceneTimer = 0f
+        transitionStartAct4Cutscene = false; transitionStartAct4Victory = false
 
         for (p in projectiles) p.active = false
         for (pt in particles) pt.active = false
@@ -1098,6 +1357,39 @@ class GameEngine(private val audio: GameAudio) {
         if (landingCrouch > 0f) landingCrouch = (landingCrouch - dt * 3.5f).coerceAtLeast(0f)
         if (camShake > 0f) camShake = (camShake - dt * 2.8f).coerceAtLeast(0f)
         if (specialCooldown > 0f) specialCooldown = (specialCooldown - dt).coerceAtLeast(0f)
+        if (avaPhaseTimer > 0f) {
+            avaPhaseTimer = (avaPhaseTimer - dt).coerceAtLeast(0f)
+            if (avaPhaseTimer <= 0f && selectedCharacter == PlayableCharacter.AVA_STARR) {
+                isInvisible = false
+                spawnBurst(playerX, playerY + 1.1f, playerZ, 0.88f, 0.92f, 0.98f, 8, 5f)
+            }
+        }
+        if (cyclopsBeamTimer > 0f) {
+            cyclopsBeamTimer = (cyclopsBeamTimer - dt).coerceAtLeast(0f)
+            val bLen = 28f
+            val bx = cyclopsBeamDirX; val bz = cyclopsBeamDirZ
+            // Spawn continuous crimson sparks along Cyclops's optic beam
+            val sparkD = 2f + ((timeSeconds * 34f) % 20f)
+            spawnBurst(playerX + bx * sparkD, playerY + 1.52f, playerZ + bz * sparkD, 1.0f, 0.16f, 0.14f, 1, 3.5f)
+            val boss = activeBoss()
+            if (boss != null) {
+                val tx = boss.x - playerX; val tz = boss.z - playerZ
+                val proj = tx * bx + tz * bz
+                val perp = abs(tx * (-bz) + tz * bx)
+                if (proj in 0f..bLen && perp < 3.2f) {
+                    damageBoss(boss, 38f * dt, bx, bz, knockback = 12f * dt)
+                }
+            }
+            for (c in activeTrafficCars()) {
+                if (c.grabbed) continue
+                val tx = c.x - playerX; val tz = c.z - playerZ
+                val proj = tx * bx + tz * bz
+                val perp = abs(tx * (-bz) + tz * bx)
+                if (proj in 0f..bLen && perp < 3.6f) {
+                    c.thrownVx = bx * 26f; c.thrownVy = 7f; c.thrownVz = bz * 26f; c.thrownTimer = 1.6f
+                }
+            }
+        }
         if (forceShieldTimer > 0f) {
             forceShieldTimer = (forceShieldTimer - dt).coerceAtLeast(0f)
             // Sue Storm's cyan force field pushes nearby cars & enemies safely away
@@ -1177,6 +1469,12 @@ class GameEngine(private val audio: GameAudio) {
                 rocketLaunching = false
                 enterSpaceFromZone(withRocket = true)
             }
+        } else if (act4CutsceneActive) {
+            velX = 0f; velY = 0f; velZ = 0f
+            act4CutsceneTimer -= dt
+            if (act4CutsceneTimer <= 0f && transitionState == 0) {
+                finishAct4Cutscene()
+            }
         } else if (transitionState != 1 && transitionState != 2) {
             if (activeZone == GameZone.SPACE) {
                 stepSpaceFlight(dt)
@@ -1189,9 +1487,13 @@ class GameEngine(private val audio: GameAudio) {
             }
             updateDoorTriggers()
         }
-        if (activeZone == GameZone.EARTH_1127_CITY && phase == GamePhase.PLAYING && missionAct == 1) {
+        if ((activeZone == GameZone.EARTH_1127_CITY && phase == GamePhase.PLAYING && missionAct == 1) ||
+            (activeZone == GameZone.BIG_SHIP_INTERIOR && phase == GamePhase.PLAYING && thingBoss.active)) {
             updateBosses(dt)
-            updateBombSensor(dt)
+            if (missionAct == 1) updateBombSensor(dt)
+        }
+        if (reedAllyActive && activeZone == GameZone.DOOM_CASTLE_INTERIOR && missionAct == 3 && storyStep == 1) {
+            updateReedAllyFollow(dt)
         }
         // Projectiles & hero powers run everywhere across ALL zones!
         updateProjectiles(dt)
@@ -1340,10 +1642,12 @@ class GameEngine(private val audio: GameAudio) {
             GameZone.LATVERIA_CITY -> LatveriaLayout.ARENA_HALF - 4f
             GameZone.EARTH_10005_MANSION -> Earth10005Layout.MANSION_ARENA_HALF - 4f
             GameZone.SENTINEL_ZONE -> Earth10005Layout.SENTINEL_ARENA_HALF - 4f
+            GameZone.BATTLEWORLD_SURFACE -> BattleworldLayout.HALF_X - 18f
             else -> 110f
         }
+        val arenaHalfZ = if (activeZone == GameZone.BATTLEWORLD_SURFACE) BattleworldLayout.HALF_Z - 18f else arenaHalf
         playerX = playerX.coerceIn(-arenaHalf, arenaHalf)
-        playerZ = playerZ.coerceIn(-arenaHalf, arenaHalf)
+        playerZ = playerZ.coerceIn(-arenaHalfZ, arenaHalfZ)
 
         velY -= 26f * dt
         playerY += velY * dt
@@ -1451,9 +1755,15 @@ class GameEngine(private val audio: GameAudio) {
             val pdz = playerZ - pl.z
             val pDist = sqrt(pdx * pdx + pdy * pdy + pdz * pdz).coerceAtLeast(0.01f)
             if (pDist < pl.entryRadius && doorCooldown <= 0f && transitionState == 0) {
+                // Act 3 final objective: arriving at Tierra-616 seamlessly transitions to Act 4 ("Algo se acerca")!
+                if (phase == GamePhase.PLAYING && missionAct == 3 && storyStep == 6 && pl.id == WorldId.EARTH_616) {
+                    beginAct4Earth616()
+                    return
+                }
                 val targetZone = pl.enterZone
                 if (targetZone != null) {
                     activeWorld = pl.id
+                    travelPickerMode = if (pl.id == WorldId.EARTH_10005) 1 else 0
                     val entryBanner = if (isPilotingRocket) {
                         "ATERRIZANDO EN ${pl.label}..."
                     } else {
@@ -1560,7 +1870,31 @@ class GameEngine(private val audio: GameAudio) {
                 transitionAlpha = (transitionAlpha + dt * 2.5f).coerceAtMost(1f)
                 if (transitionAlpha >= 1f) {
                     transitionState = 2
-                    transitionHoldTimer = 0.18f
+                    transitionHoldTimer = 0.22f
+                    if (transitionStartAct4Victory) {
+                        transitionStartAct4Victory = false
+                        act4CutsceneActive = false
+                        victoryIsAct4 = true
+                        victoryIsAct3 = false
+                        victoryIsDoomAct = false
+                        phase = GamePhase.VICTORY
+                        audio.playVictory()
+                        emitHud()
+                        return
+                    }
+                    if (transitionStartAct4Cutscene) {
+                        transitionStartAct4Cutscene = false
+                        act4CutsceneActive = true
+                        act4CutsceneTimer = 9.5f
+                        thingBoss.active = false
+                        playerX = 0f; playerY = 0f; playerZ = 2.0f
+                        playerYaw = 0f; camYaw = 180f; camPitch = 4f
+                        selectedCharacter = PlayableCharacter.THOR
+                        velX = 0f; velY = 0f; velZ = 0f
+                        updateCameraInstant()
+                        emitHud()
+                        return
+                    }
                     activeZone = transitionTargetZone
                     inBaxterInterior = (transitionTargetZone == GameZone.BAXTER_PENTHOUSE)
                     isFlyingFantasticar = transitionTargetFly
@@ -1570,6 +1904,15 @@ class GameEngine(private val audio: GameAudio) {
                     velX = 0f; velY = 0f; velZ = 0f
                     val dropFromSky = transitionFromSpace && !transitionEnterRocket
                     when (transitionTargetZone) {
+                        GameZone.BATTLEWORLD_SURFACE -> {
+                            activeWorld = WorldId.BATTLEWORLD
+                            playerX = BattleworldLayout.SPAWN_X
+                            playerY = BattleworldLayout.getGroundHeight(BattleworldLayout.SPAWN_X, BattleworldLayout.SPAWN_Z)
+                            playerZ = BattleworldLayout.SPAWN_Z
+                            playerYaw = BattleworldLayout.SPAWN_YAW
+                            camYaw = BattleworldLayout.SPAWN_YAW; camPitch = 12f
+                            camFov = 49f
+                        }
                         GameZone.SPACE -> {
                             // Spawn directly in front of the planet we launched from, with Magneto visible between T-1127 & T-10005!
                             when (spaceOriginWorld) {
@@ -1610,6 +1953,7 @@ class GameEngine(private val audio: GameAudio) {
                             playerYaw = 128f; camYaw = 128f; camPitch = 10f
                         }
                         GameZone.EARTH_828_CITY -> {
+                            travelPickerMode = 0
                             val pad = SpaceLayout.rocketPads[GameZone.EARTH_828_CITY]!!
                             if (dropFromSky) {
                                 playerX = 0f; playerY = 92f; playerZ = 30f; velY = -6f; grounded = false
@@ -1620,6 +1964,17 @@ class GameEngine(private val audio: GameAudio) {
                             } else if (isFlyingFantasticar) {
                                 playerX = 0f; playerY = 34f; playerZ = -22f
                                 playerYaw = 0f; camYaw = 0f; camPitch = 14f
+                            } else if (missionAct == 3 && storyStep == 4) {
+                                playerX = Earth828Layout.OUTSIDE_SPAWN_X
+                                playerY = Earth828Layout.OUTSIDE_SPAWN_Y
+                                playerZ = Earth828Layout.OUTSIDE_SPAWN_Z
+                                parkedFantasticarX = 8.5f
+                                parkedFantasticarZ = -26.5f
+                                playerYaw = 225f; camYaw = 225f; camPitch = 12f
+                            } else if (missionAct == 3 && storyStep == 6) {
+                                playerX = -2.2f; playerY = 0f; playerZ = -18.0f
+                                parkedFantasticarX = 0f; parkedFantasticarZ = -24.5f
+                                playerYaw = 180f; camYaw = 180f; camPitch = 12f
                             } else {
                                 playerX = Earth828Layout.OUTSIDE_SPAWN_X
                                 playerY = Earth828Layout.OUTSIDE_SPAWN_Y
@@ -1627,7 +1982,21 @@ class GameEngine(private val audio: GameAudio) {
                                 playerYaw = 0f; camYaw = 0f; camPitch = 12f
                             }
                         }
+                        GameZone.STEVE_HOUSE_INTERIOR -> {
+                            travelPickerMode = 0
+                            playerX = Earth828Layout.STEVE_INT_SPAWN_X
+                            playerY = 0f
+                            playerZ = Earth828Layout.STEVE_INT_SPAWN_Z
+                            playerYaw = 180f; camYaw = 180f; camPitch = 8f
+                            if (missionAct == 3 && storyStep == 5 && !farewellDone) {
+                                dialogueActive = true
+                                dialogueIndex = 0
+                                dialogueSpeaker = "PEGGY CARTER"
+                                dialogueText = "Así que el multiverso te vuelve a llamar... Prométeme que cuidarás al equipo."
+                            }
+                        }
                         GameZone.LATVERIA_CITY -> {
+                            travelPickerMode = 0
                             if (isFlyingFantasticar) {
                                 playerX = LatveriaLayout.LAT_FLY_SPAWN_X
                                 playerY = LatveriaLayout.LAT_FLY_SPAWN_Y
@@ -1641,10 +2010,18 @@ class GameEngine(private val audio: GameAudio) {
                             }
                         }
                         GameZone.DOOM_CASTLE_INTERIOR -> {
-                            playerX = LatveriaLayout.DOOM_INT_SPAWN_X
-                            playerY = 0f
-                            playerZ = LatveriaLayout.DOOM_INT_SPAWN_Z
-                            playerYaw = 180f; camYaw = 180f; camPitch = 8f
+                            travelPickerMode = 0
+                            if (missionAct == 3 && storyStep == 1) {
+                                playerX = 6.5f; playerY = 0f; playerZ = -2.0f
+                                playerYaw = 90f; camYaw = 90f; camPitch = 10f
+                                reedAllyX = 2.6f; reedAllyY = 0f; reedAllyZ = -2.2f; reedAllyYaw = 90f
+                                reedAllyActive = true
+                            } else {
+                                playerX = LatveriaLayout.DOOM_INT_SPAWN_X
+                                playerY = 0f
+                                playerZ = LatveriaLayout.DOOM_INT_SPAWN_Z
+                                playerYaw = 180f; camYaw = 180f; camPitch = 8f
+                            }
                         }
                         GameZone.EARTH_1127_CITY -> {
                             val pad = SpaceLayout.rocketPads[GameZone.EARTH_1127_CITY]!!
@@ -1680,6 +2057,7 @@ class GameEngine(private val audio: GameAudio) {
                             camYaw = AvengersInteriorLayout.SPAWN_YAW; camPitch = 8f
                         }
                         GameZone.EARTH_10005_MANSION -> {
+                            travelPickerMode = 1
                             val pad = SpaceLayout.rocketPads[GameZone.EARTH_10005_MANSION]!!
                             if (dropFromSky) {
                                 playerX = Earth10005Layout.SPAWN_X; playerY = 68f; playerZ = Earth10005Layout.SPAWN_Z; velY = -6f; grounded = false
@@ -1696,16 +2074,35 @@ class GameEngine(private val audio: GameAudio) {
                             }
                         }
                         GameZone.X_MANSION_INTERIOR -> {
+                            travelPickerMode = 1
                             playerX = 0f
                             playerY = 0f
                             playerZ = Earth10005Layout.INT_SPAWN_Z
                             playerYaw = 180f; camYaw = 180f; camPitch = 8f
                         }
                         GameZone.SENTINEL_ZONE -> {
+                            travelPickerMode = 1
                             playerX = Earth10005Layout.SENTINEL_SPAWN_X
                             playerY = 0f
                             playerZ = Earth10005Layout.SENTINEL_SPAWN_Z
                             playerYaw = 180f; camYaw = 180f; camPitch = 10f
+                        }
+                        GameZone.BIG_SHIP_INTERIOR -> {
+                            playerX = Earth616Layout.SHIP_INT_SPAWN_X
+                            playerY = 0f
+                            playerZ = Earth616Layout.SHIP_INT_SPAWN_Z
+                            playerYaw = 180f; camYaw = 180f; camPitch = 8f
+                            act4CutsceneActive = false
+                            if (phase == GamePhase.PLAYING && missionAct == 4 && !thingBoss.defeated) {
+                                thingBoss.active = true
+                                thingBoss.x = 0f; thingBoss.y = 0f; thingBoss.z = -7.5f
+                                thingBoss.health = thingBoss.maxHealth
+                                thingBoss.vx = 0f; thingBoss.vy = 0f; thingBoss.vz = 0f
+                                thingBoss.stunTimer = 0f; thingBoss.telegraphTimer = 0f; thingBoss.lungeTimer = 0f
+                                thingBoss.attackTimer = 1.4f
+                            } else {
+                                thingBoss.active = false
+                            }
                         }
                     }
                     transitionFromSpace = false
@@ -1730,7 +2127,7 @@ class GameEngine(private val audio: GameAudio) {
     }
 
     private fun updateDoorTriggers() {
-        if (transitionState != 0 || travelPickerOpen || characterSelectorOpen || vehicleSelectorOpen || activeZone == GameZone.SPACE || rocketLaunching) {
+        if (transitionState != 0 || travelPickerOpen || characterSelectorOpen || vehicleSelectorOpen || activeZone == GameZone.SPACE || activeZone == GameZone.BATTLEWORLD_SURFACE || rocketLaunching) {
             doorPrompt = null; promptActionAvailable = false; promptTargetAction = 0
             return
         }
@@ -1786,37 +2183,75 @@ class GameEngine(private val audio: GameAudio) {
         }
 
         when (activeZone) {
+            GameZone.BATTLEWORLD_SURFACE -> return
             GameZone.EARTH_828_CITY -> {
                 if (isFlyingFantasticar) {
                     // Ground/Mission border strictly routes to Latveria (never conflicts with high-altitude Space exit!)
                     if (doorCooldown <= 0f && (abs(playerX) >= 120f || abs(playerZ) >= 120f)) {
                         if (phase == GamePhase.PLAYING && missionAct == 2) {
                             startZoneTransition(GameZone.LATVERIA_CITY, fly = true, banner = "LATVERIA • ACÉRCATE AL CASTILLO DE DR. DOOM")
-                        } else if (playerY < SpaceLayout.EXIT_HEIGHT_828 - 10f) {
+                        } else if (phase == GamePhase.FREE_ROAM && playerY < SpaceLayout.EXIT_HEIGHT_828 - 10f) {
+                            travelPickerMode = 0
                             travelPickerOpen = true
                             emitHud()
                         }
                     }
                     return
                 }
+                // Act 3 Step 6: 6-hero boarding group at the Fantasticar launches directly to SPACE!
+                if (phase == GamePhase.PLAYING && missionAct == 3 && storyStep == 6) {
+                    val dShip = Math3D.dist(playerX, 0f, playerZ, parkedFantasticarX, 0f, parkedFantasticarZ)
+                    if (dShip < 8.0f) {
+                        doorPrompt = "DESPEGAR HACIA TIERRA-616"; promptActionAvailable = true; promptTargetAction = 18
+                    }
+                    if (doorCooldown <= 0f && dShip < 4.5f) {
+                        triggerAct3SpaceTakeoff()
+                        return
+                    }
+                }
+                // Steve Rogers' house doorway (accessible in Act 3 Step 4 AND Free Roam!)
+                val sdx = abs(playerX - Earth828Layout.STEVE_HOUSE_DOOR_X)
+                val sdz = abs(playerZ - Earth828Layout.STEVE_HOUSE_DOOR_Z)
+                if (sdx < 6.0f && sdz < 6.0f && playerY < 5f) {
+                    doorPrompt = "ENTRAR A CASA DE STEVE"; promptActionAvailable = true; promptTargetAction = 16
+                }
+                if (doorCooldown <= 0f && sdx < 2.6f && sdz < 2.4f && playerY < 4f) {
+                    if (missionAct == 3 && storyStep == 4) storyStep = 5
+                    startZoneTransition(GameZone.STEVE_HOUSE_INTERIOR, fly = false, banner = "CASA DE STEVE ROGERS")
+                    return
+                }
                 // Parked drivable Fantasticar right outside the Baxter Building!
-                val dCar = Math3D.dist(playerX, playerY, playerZ, parkedFantasticarX, 0.8f, parkedFantasticarZ)
-                if (dCar < 6.8f && playerY < 5f) {
-                    doorPrompt = "SUBIR AL FANTASTICAR"; promptActionAvailable = true; promptTargetAction = 8
+                if (!(phase == GamePhase.PLAYING && missionAct == 3 && storyStep == 6)) {
+                    val dCar = Math3D.dist(playerX, playerY, playerZ, parkedFantasticarX, 0.8f, parkedFantasticarZ)
+                    if (dCar < 6.8f && playerY < 5f && promptTargetAction == 0) {
+                        doorPrompt = "SUBIR AL FANTASTICAR"; promptActionAvailable = true; promptTargetAction = 8
+                    }
                 }
                 val dx = abs(playerX - Earth828Layout.DOOR_X)
                 val dz = abs(playerZ - Earth828Layout.DOOR_Z)
-                if (dx < 8.5f && dz < 9.0f && playerY < 8f) {
+                if (dx < 8.5f && dz < 9.0f && playerY < 8f && promptTargetAction == 0) {
                     doorPrompt = "TORRE BAXTER • ENTRADA"; promptActionAvailable = true; promptTargetAction = 2
                 }
-                if (doorCooldown <= 0f && dx < Earth828Layout.BAXTER_DOOR_HALF_W - 0.3f && dz < 3.4f && playerY < Earth828Layout.BAXTER_DOOR_H) {
+                if (doorCooldown <= 0f && dx < Earth828Layout.BAXTER_DOOR_HALF_W - 0.3f && dz < 3.4f && playerY < Earth828Layout.BAXTER_DOOR_H && !(missionAct == 3 && storyStep == 6)) {
                     startZoneTransition(GameZone.BAXTER_PENTHOUSE, fly = false, banner = "TORRE BAXTER • SALÓN PRINCIPAL")
                     return
                 }
                 // Ground-level border in Free Roam goes directly to Latveria/Baxter picker!
                 if (phase == GamePhase.FREE_ROAM && doorCooldown <= 0f && playerY < 26f && (abs(playerX) >= 122f || abs(playerZ) >= 122f)) {
+                    travelPickerMode = 0
                     travelPickerOpen = true
                     emitHud()
+                }
+            }
+            GameZone.STEVE_HOUSE_INTERIOR -> {
+                if (dialogueActive) return
+                val ex = abs(playerX - Earth828Layout.STEVE_INT_EXIT_X)
+                val ez = abs(playerZ - Earth828Layout.STEVE_INT_EXIT_Z)
+                if (ex < 4.2f && ez < 3.6f) {
+                    doorPrompt = "SALIR A TIERRA-828"; promptActionAvailable = true; promptTargetAction = 17
+                }
+                if (doorCooldown <= 0f && ex < 2.2f && ez < 1.6f) {
+                    startZoneTransition(GameZone.EARTH_828_CITY, fly = false, banner = "TIERRA-828")
                 }
             }
             GameZone.BAXTER_PENTHOUSE -> {
@@ -1839,6 +2274,20 @@ class GameEngine(private val audio: GameAudio) {
                 }
             }
             GameZone.BAXTER_GARAGE -> {
+                // Act 3 Step 3: Approaching the gathered team (Sue, La Mole, Johnny, Doom) fades out to outside Baxter!
+                if (phase == GamePhase.PLAYING && missionAct == 3 && storyStep == 3) {
+                    val dMeet = Math3D.dist(playerX, 0f, playerZ, LatveriaLayout.ACT3_MEET_X, 0f, LatveriaLayout.ACT3_MEET_Z)
+                    if (doorCooldown <= 0f && dMeet < 5.0f) {
+                        storyStep = 4
+                        startZoneTransition(
+                            target = GameZone.EARTH_828_CITY,
+                            fly = false,
+                            banner = "VE A LA CASA DE STEVE ROGERS (A LA IZQUIERDA)"
+                        )
+                        return
+                    }
+                    return
+                }
                 val distCar = Math3D.dist(playerX, 0f, playerZ, LatveriaLayout.FANTASTICAR_X, 0f, LatveriaLayout.FANTASTICAR_Z)
                 if (distCar < 7.8f) {
                     doorPrompt = "SUBIR AL FANTASTICAR"; promptActionAvailable = true; promptTargetAction = 1
@@ -1875,6 +2324,7 @@ class GameEngine(private val audio: GameAudio) {
                 }
                 // Ground-level border in Latveria opens Baxter/Latveria picker cleanly!
                 if (phase == GamePhase.FREE_ROAM && doorCooldown <= 0f && playerY < 32f && (abs(playerX) >= 184f || abs(playerZ) >= 184f)) {
+                    travelPickerMode = 0
                     travelPickerOpen = true
                     emitHud()
                 }
@@ -1882,13 +2332,19 @@ class GameEngine(private val audio: GameAudio) {
             GameZone.DOOM_CASTLE_INTERIOR -> {
                 val distThrone = Math3D.dist(playerX, playerY, playerZ, LatveriaLayout.THRONE_X, LatveriaLayout.THRONE_Y, LatveriaLayout.THRONE_Z)
                 if (phase == GamePhase.PLAYING && missionAct == 2 && distThrone < 6.4f) {
-                    victoryIsDoomAct = true
-                    score += 2000
-                    phase = GamePhase.VICTORY
-                    audio.playVictory()
-                    showBanner("¡LLEGASTE AL TRONO DE DR. DOOM!", 4.5f)
-                    emitHud()
+                    // Transition seamlessly into Act 3 Step 1 (Doctor Doom playable + Reed Richards AI ally -> Doom Lab!)
+                    beginAct3Step1DoomLab()
                     return
+                }
+                if (phase == GamePhase.PLAYING && missionAct == 3 && storyStep == 1) {
+                    val dLab = Math3D.dist(playerX, 0f, playerZ, LatveriaLayout.LAB_CONSOLE_X, 0f, LatveriaLayout.LAB_CONSOLE_Z)
+                    if (dLab < 6.2f) {
+                        doorPrompt = "ACTIVAR LABORATORIO"; promptActionAvailable = true; promptTargetAction = 15
+                    }
+                    if (doorCooldown <= 0f && dLab < 3.6f) {
+                        completeDoomLabEvent()
+                        return
+                    }
                 }
                 if (phase == GamePhase.FREE_ROAM) {
                     val ex = abs(playerX - LatveriaLayout.DOOM_INT_EXIT_X)
@@ -1909,6 +2365,24 @@ class GameEngine(private val audio: GameAudio) {
                 }
                 if (doorCooldown <= 0f && dx < 3.6f && dz < 3.2f && playerY < 5.5f) {
                     startZoneTransition(GameZone.AVENGERS_INTERIOR, fly = false, banner = "TORRE NEW AVENGERS • INTERIOR")
+                }
+                // Act 4 big spaceship boarding (either flying close to ship in sky OR stepping into beacon below!)
+                val shipDist = Math3D.dist(playerX, playerY, playerZ, Earth616Layout.BIG_SHIP_X, Earth616Layout.BIG_SHIP_Y, Earth616Layout.BIG_SHIP_Z)
+                val beaconDist = sqrt((playerX - Earth616Layout.BIG_SHIP_BEACON_X) * (playerX - Earth616Layout.BIG_SHIP_BEACON_X) + (playerZ - Earth616Layout.BIG_SHIP_BEACON_Z) * (playerZ - Earth616Layout.BIG_SHIP_BEACON_Z))
+                if (shipDist < Earth616Layout.BIG_SHIP_BOARD_DIST || (beaconDist < 6.8f && playerY < 6f)) {
+                    doorPrompt = "ABORDAR NAVE GRANDE"; promptActionAvailable = true; promptTargetAction = 19
+                    if (doorCooldown <= 0f && (shipDist < 9.5f || (beaconDist < 2.2f && playerY < 3f))) {
+                        startZoneTransition(GameZone.BIG_SHIP_INTERIOR, fly = false, banner = "NAVE ESTELAR • ¡LA MOLE!")
+                    }
+                }
+            }
+            GameZone.BIG_SHIP_INTERIOR -> {
+                if (!thingBoss.active && !act4CutsceneActive) {
+                    val dx = abs(playerX - Earth616Layout.SHIP_INT_EXIT_X)
+                    val dz = abs(playerZ - Earth616Layout.SHIP_INT_EXIT_Z)
+                    if (dx < 4.5f && dz < 4.0f) {
+                        doorPrompt = "VOLVER A TIERRA-616"; promptActionAvailable = true; promptTargetAction = 20
+                    }
                 }
             }
             GameZone.AVENGERS_INTERIOR -> {
@@ -2060,9 +2534,16 @@ class GameEngine(private val audio: GameAudio) {
             velZ = Math3D.damp(velZ, normMoveZ * flySpeed * moveMag, 6.2f, dt)
             velY = Math3D.damp(velY, flyClimb, 5.5f, dt)
             playerX += velX * dt
-            playerY = (playerY + velY * dt).coerceAtLeast(if (selectedCharacter == PlayableCharacter.PROFESSOR_X) 0.55f else 0f)
+            val maxFlyY = if (activeZone == GameZone.BATTLEWORLD_SURFACE) BattleworldLayout.MAX_SKY_Y else 500f
+            val minFlyY = when {
+                activeZone == GameZone.BATTLEWORLD_SURFACE -> maxOf(BattleworldLayout.getGroundHeight(playerX, playerZ), BattleworldLayout.WATER_Y) + 0.15f
+                selectedCharacter == PlayableCharacter.PROFESSOR_X -> 0.55f
+                else -> 0.0f
+            }
+            playerY = (playerY + velY * dt).coerceIn(minFlyY, maxFlyY)
             playerZ += velZ * dt
-            if (playerY > 0.4f) grounded = false
+            isSwimming = false
+            if (playerY > minFlyY + 0.35f) grounded = false
             if (moveMag > 0.08f && punchTimer <= 0f) {
                 playerYaw = Math3D.lerpAngleDeg(playerYaw, Math3D.yawFromDir(normMoveX, normMoveZ), dt * 11f)
             }
@@ -2104,13 +2585,15 @@ class GameEngine(private val audio: GameAudio) {
 
             if (pendingJump) {
                 pendingJump = false
-                val hasSuperJump = hasCustomPower(CustomPower.SUPER_JUMP) || (selectedCharacter == PlayableCharacter.CUSTOM_GLB && customSizeMode == 1)
+                val hasSuperJump = hasCustomPower(CustomPower.SUPER_JUMP) ||
+                    ((selectedCharacter == PlayableCharacter.CUSTOM_GLB || selectedCharacter == PlayableCharacter.ANT_MAN) && customSizeMode == 1)
                 val baseJump = when {
                     hasSuperJump -> 23.5f
                     selectedCharacter == PlayableCharacter.BEAST -> 23.8f
                     selectedCharacter == PlayableCharacter.SHANG_CHI -> 22.8f
+                    selectedCharacter == PlayableCharacter.YELENA -> 18.6f
                     selectedCharacter == PlayableCharacter.BEN_GRIMM -> 19.2f // Moderate super-jump for The Thing
-                    selectedCharacter == PlayableCharacter.RED_GUARDIAN -> 16.5f // Super-soldier leap
+                    selectedCharacter == PlayableCharacter.RED_GUARDIAN || selectedCharacter == PlayableCharacter.BUCKY -> 16.5f // Super-soldier leap
                     selectedCharacter == PlayableCharacter.REED_RICHARDS -> 16.8f // Bouncy elastic leap
                     else -> 14.2f
                 }
@@ -2118,8 +2601,9 @@ class GameEngine(private val audio: GameAudio) {
                     hasSuperJump -> 21.0f
                     selectedCharacter == PlayableCharacter.BEAST -> 21.2f
                     selectedCharacter == PlayableCharacter.SHANG_CHI -> 20.5f
+                    selectedCharacter == PlayableCharacter.YELENA -> 17.6f
                     selectedCharacter == PlayableCharacter.BEN_GRIMM -> 17.5f
-                    selectedCharacter == PlayableCharacter.RED_GUARDIAN -> 15.8f
+                    selectedCharacter == PlayableCharacter.RED_GUARDIAN || selectedCharacter == PlayableCharacter.BUCKY -> 15.8f
                     selectedCharacter == PlayableCharacter.REED_RICHARDS -> 16.2f
                     else -> 15.5f
                 }
@@ -2212,7 +2696,9 @@ class GameEngine(private val audio: GameAudio) {
                 launchOrRecallShield(fwdX, fwdZ)
             } else if (webCooldown <= 0f) {
                 webCooldown = when (selectedCharacter) {
-                    PlayableCharacter.DEADPOOL, PlayableCharacter.RED_GUARDIAN -> 0.16f
+                    PlayableCharacter.DEADPOOL, PlayableCharacter.RED_GUARDIAN, PlayableCharacter.BUCKY -> 0.16f
+                    PlayableCharacter.AVA_STARR -> 0.22f
+                    PlayableCharacter.YELENA -> 0.20f
                     PlayableCharacter.JOHNNY_STORM -> 0.24f
                     PlayableCharacter.SUE_STORM -> 0.30f
                     PlayableCharacter.THOR, PlayableCharacter.STEVE_ROGERS -> 0.26f
@@ -2220,6 +2706,7 @@ class GameEngine(private val audio: GameAudio) {
                     PlayableCharacter.SENTRY -> if (isVoidForm) 0.20f else 0.26f
                     PlayableCharacter.SHANG_CHI -> 0.24f
                     PlayableCharacter.NAMOR -> 0.22f
+                    PlayableCharacter.CYCLOPS -> 0.18f
                     else -> 0.26f
                 }
                 firePlayerWebShot(fwdX, fwdZ)
@@ -2254,14 +2741,48 @@ class GameEngine(private val audio: GameAudio) {
                 }
                 if (sp > 2.5f) playerYaw = Math3D.lerpAngleDeg(playerYaw, Math3D.yawFromDir(velX, velZ), dt * 9f)
             } else {
-                val targetSpeed = 15.2f * moveMag
-                val accel = if (grounded) 14f else 5.8f
+                val baseSpeed = when (selectedCharacter) {
+                    PlayableCharacter.YELENA -> 17.6f
+                    PlayableCharacter.AVA_STARR -> if (isInvisible) 17.2f else 15.8f
+                    PlayableCharacter.BUCKY -> 15.8f
+                    PlayableCharacter.ANT_MAN -> if (customSizeMode > 0) 17.0f else if (customSizeMode < 0) 11.5f else 15.2f
+                    PlayableCharacter.CYCLOPS -> 16.0f
+                    else -> 15.2f
+                }
+                val targetSpeed = (if (isSwimming) baseSpeed * 0.72f else baseSpeed) * moveMag
+                val accel = when {
+                    isSwimming -> 7.2f
+                    grounded -> 14f
+                    else -> 5.8f
+                }
                 velX = Math3D.damp(velX, normMoveX * targetSpeed, accel, dt)
                 velZ = Math3D.damp(velZ, normMoveZ * targetSpeed, accel, dt)
-                if (!grounded) velY += -27f * dt
+                if (isSwimming) {
+                    val swimSurfaceY = BattleworldLayout.WATER_Y - 0.52f
+                    if (pendingJump) {
+                        pendingJump = false
+                        velY = 12.8f
+                        isSwimming = false
+                        spawnBurst(playerX, BattleworldLayout.WATER_Y + 0.1f, playerZ, 0.58f, 0.88f, 1.0f, 12, 6.5f)
+                    } else {
+                        velY = Math3D.damp(velY, (swimSurfaceY - playerY) * 6.5f, 8.0f, dt)
+                    }
+                    if (moveMag > 0.12f) {
+                        swimCycle += dt * 7.8f
+                        swimSplashAccum += dt
+                        if (swimSplashAccum >= 0.14f) {
+                            swimSplashAccum = 0f
+                            spawnBurst(playerX, BattleworldLayout.WATER_Y + 0.08f, playerZ, 0.72f, 0.94f, 1.0f, 3, 2.2f)
+                        }
+                    } else {
+                        swimCycle += dt * 2.6f
+                    }
+                } else if (!grounded) {
+                    velY += -27f * dt
+                }
                 playerX += velX * dt; playerY += velY * dt; playerZ += velZ * dt
                 if (moveMag > 0.08f && punchTimer <= 0f) {
-                    playerYaw = Math3D.lerpAngleDeg(playerYaw, Math3D.yawFromDir(normMoveX, normMoveZ), dt * 13f)
+                    playerYaw = Math3D.lerpAngleDeg(playerYaw, Math3D.yawFromDir(normMoveX, normMoveZ), dt * (if (isSwimming) 8f else 13f))
                 }
             }
         }
@@ -2282,12 +2803,23 @@ class GameEngine(private val audio: GameAudio) {
                 if (playerZ < -bz) { playerZ = -bz; velZ = 0f }
                 if (playerZ > bz) { playerZ = bz; velZ = 0f }
             }
-            GameZone.DOOM_CASTLE_INTERIOR -> {
-                val bx = LatveriaLayout.DOOM_INT_HALF_W - 1.0f; val bz = LatveriaLayout.DOOM_INT_HALF_D - 1.0f
+            GameZone.STEVE_HOUSE_INTERIOR -> {
+                val bx = Earth828Layout.STEVE_INT_HALF_W - 0.9f; val bz = Earth828Layout.STEVE_INT_HALF_D - 0.9f
                 if (playerX < -bx) { playerX = -bx; velX = 0f }
                 if (playerX > bx) { playerX = bx; velX = 0f }
                 if (playerZ < -bz) { playerZ = -bz; velZ = 0f }
                 if (playerZ > bz) { playerZ = bz; velZ = 0f }
+            }
+            GameZone.DOOM_CASTLE_INTERIOR -> {
+                val inLabOpening = playerZ in (LatveriaLayout.LAB_DOOR_MIN_Z + 0.5f)..(LatveriaLayout.LAB_DOOR_MAX_Z - 0.5f)
+                val maxX = if (playerX >= LatveriaLayout.LAB_DOOR_X - 0.8f || inLabOpening) LatveriaLayout.LAB_MAX_X - 1.0f else LatveriaLayout.DOOM_INT_HALF_W - 1.0f
+                val bx = LatveriaLayout.DOOM_INT_HALF_W - 1.0f
+                val minZ = if (playerX >= LatveriaLayout.LAB_DOOR_X - 0.2f) LatveriaLayout.LAB_MIN_Z + 0.9f else -LatveriaLayout.DOOM_INT_HALF_D + 1.0f
+                val maxZ = if (playerX >= LatveriaLayout.LAB_DOOR_X - 0.2f) LatveriaLayout.LAB_MAX_Z - 0.9f else LatveriaLayout.DOOM_INT_HALF_D - 1.0f
+                if (playerX < -bx) { playerX = -bx; velX = 0f }
+                if (playerX > maxX) { playerX = maxX; velX = 0f }
+                if (playerZ < minZ) { playerZ = minZ; velZ = 0f }
+                if (playerZ > maxZ) { playerZ = maxZ; velZ = 0f }
             }
             GameZone.EARTH_828_CITY -> {
                 val bound = Earth828Layout.ARENA_HALF - 4f
@@ -2302,6 +2834,21 @@ class GameEngine(private val audio: GameAudio) {
                 if (playerX > bound) { playerX = bound; velX = -abs(velX) * 0.3f }
                 if (playerZ < -bound) { playerZ = -bound; velZ = abs(velZ) * 0.3f }
                 if (playerZ > bound) { playerZ = bound; velZ = -abs(velZ) * 0.3f }
+            }
+            GameZone.BATTLEWORLD_SURFACE -> {
+                val ex = playerX / (BattleworldLayout.HALF_X - 24f)
+                val ez = playerZ / (BattleworldLayout.HALF_Z - 24f)
+                val d2 = ex * ex + ez * ez
+                if (d2 > 1f) {
+                    val s = 1f / sqrt(d2)
+                    playerX *= s; playerZ *= s
+                    velX *= 0.25f; velZ *= 0.25f
+                }
+                if (playerY > BattleworldLayout.MAX_SKY_Y) {
+                    playerY = BattleworldLayout.MAX_SKY_Y
+                    if (velY > 0f) velY = 0f
+                }
+                currentBattleworldDomain = BattleworldLayout.getCurrentDomain(playerX, playerZ).name
             }
             GameZone.EARTH_616_CITY -> {
                 val bound = Earth616Layout.ARENA_HALF - 4f
@@ -2345,13 +2892,20 @@ class GameEngine(private val audio: GameAudio) {
                 if (playerZ < -230f) { playerZ = -230f; velZ = abs(velZ) * 0.4f }
                 if (playerZ > boundX) { playerZ = boundX; velZ = -abs(velZ) * 0.4f }
             }
+            GameZone.BIG_SHIP_INTERIOR -> {
+                val bx = Earth616Layout.SHIP_INT_HALF_W - 0.9f; val bz = Earth616Layout.SHIP_INT_HALF_D - 0.9f
+                if (playerX < -bx) { playerX = -bx; velX = 0f }
+                if (playerX > bx) { playerX = bx; velX = 0f }
+                if (playerZ < -bz) { playerZ = -bz; velZ = 0f }
+                if (playerZ > bz) { playerZ = bz; velZ = 0f }
+            }
             GameZone.SPACE -> Unit
         }
-        // Smoothly animate custom GLB size scale (-1 = ~1cm tiny, 0 = normal, +1 = +3m giant)
+        // Smoothly animate Ant-Man / Custom GLB size scale (-1 = ~1cm tiny, 0 = normal, +1 = +3m giant)
         val targetScale = when {
-            selectedCharacter != PlayableCharacter.CUSTOM_GLB -> 1.0f
-            customSizeMode < 0 -> 0.06f
-            customSizeMode > 0 -> 2.65f
+            selectedCharacter != PlayableCharacter.CUSTOM_GLB && selectedCharacter != PlayableCharacter.ANT_MAN -> 1.0f
+            customSizeMode < 0 -> 0.14f
+            customSizeMode > 0 -> 2.45f
             else -> 1.0f
         }
         customScaleCurrent += (targetScale - customScaleCurrent) * (dt * 6.5f).coerceAtMost(1f)
@@ -2523,16 +3077,17 @@ class GameEngine(private val audio: GameAudio) {
                 }
                 emitHud()
             }
-            PlayableCharacter.BEN_GRIMM, PlayableCharacter.RED_GUARDIAN, PlayableCharacter.BEAST -> {
+            PlayableCharacter.BEN_GRIMM, PlayableCharacter.RED_GUARDIAN, PlayableCharacter.BUCKY, PlayableCharacter.BEAST -> {
                 if (specialCooldown > 0f) return
                 specialCooldown = 2.0f
                 camShake = 0.56f
                 audio.playBossDefeated()
                 val isThingChar = selectedCharacter == PlayableCharacter.BEN_GRIMM
                 val isBeastChar = selectedCharacter == PlayableCharacter.BEAST
-                val br = if (isBeastChar) 0.22f else if (isThingChar) 0.96f else 0.88f
-                val bg = if (isBeastChar) 0.56f else if (isThingChar) 0.62f else 0.22f
-                val bb = if (isBeastChar) 1.0f else 0.22f
+                val isBuckyChar = selectedCharacter == PlayableCharacter.BUCKY
+                val br = if (isBeastChar) 0.22f else if (isBuckyChar) 0.72f else if (isThingChar) 0.96f else 0.88f
+                val bg = if (isBeastChar) 0.56f else if (isBuckyChar) 0.78f else if (isThingChar) 0.62f else 0.22f
+                val bb = if (isBeastChar) 1.0f else if (isBuckyChar) 0.86f else 0.22f
                 spawnBurst(playerX, playerY + 0.3f, playerZ, br, bg, bb, 26, 13f)
                 for (c in activeTrafficCars()) {
                     if (c.grabbed) continue
@@ -2552,10 +3107,36 @@ class GameEngine(private val audio: GameAudio) {
                     when {
                         isBeastChar -> "¡GOLPE DE BESTIA!"
                         isThingChar -> "¡ES HORA DE PELEAR!"
+                        isBuckyChar -> "¡IMPACTO DE BRAZO DE VIBRANIUM!"
                         else -> "¡GOLPE DE GUARDIÁN ROJO!"
                     },
                     1.6f
                 )
+                emitHud()
+            }
+            PlayableCharacter.ANT_MAN -> {
+                cycleCustomSizeMode()
+            }
+            PlayableCharacter.AVA_STARR -> {
+                if (specialCooldown > 0f) return
+                specialCooldown = 2.0f
+                isInvisible = true
+                avaPhaseTimer = 4.5f
+                hurtInvuln = 1.6f
+                camShake = 0.16f
+                audio.playZip()
+                spawnBurst(playerX, playerY + 1.1f, playerZ, 0.90f, 0.24f, 0.28f, 18, 9f)
+                spawnBurst(playerX, playerY + 1.1f, playerZ, 0.88f, 0.94f, 1.0f, 14, 7f)
+                showBanner("FASE CUÁNTICA • INVISIBLE", 2.0f)
+                emitHud()
+            }
+            PlayableCharacter.YELENA -> {
+                if (specialCooldown > 0f) return
+                specialCooldown = 1.1f
+                performPunch(fwdX, fwdZ)
+                performPunch(fwdX, fwdZ)
+                spawnBurst(playerX + fwdX * 1.4f, playerY + 1.25f, playerZ + fwdZ * 1.4f, 1.0f, 0.86f, 0.36f, 14, 8f)
+                showBanner("¡COMBO RELÁMPAGO!", 1.2f)
                 emitHud()
             }
             PlayableCharacter.SHANG_CHI -> {
@@ -2612,9 +3193,89 @@ class GameEngine(private val audio: GameAudio) {
                 firePlayerWebShot(fwdX, fwdZ)
                 emitHud()
             }
+            PlayableCharacter.CYCLOPS -> {
+                if (specialCooldown > 0f) return
+                specialCooldown = 1.9f
+                cyclopsBeamTimer = 0.85f
+                cyclopsBeamDirX = fwdX; cyclopsBeamDirZ = fwdZ
+                playerYaw = Math3D.yawFromDir(fwdX, fwdZ)
+                camShake = 0.48f
+                audio.playBossDefeated()
+                spawnBurst(playerX + fwdX * 1.4f, playerY + 1.54f, playerZ + fwdZ * 1.4f, 1.0f, 0.18f, 0.16f, 22, 11f)
+                showBanner("¡RÁFAGA ÓPTICA MÁXIMA!", 1.5f)
+                emitHud()
+            }
             PlayableCharacter.CUSTOM_GLB -> {
                 when {
                     hasCustomPower(CustomPower.SIZE_SHIFT) -> cycleCustomSizeMode()
+                    hasCustomPower(CustomPower.OPTIC_MEGA) -> {
+                        if (specialCooldown > 0f) return
+                        specialCooldown = 1.8f; cyclopsBeamTimer = 0.85f
+                        cyclopsBeamDirX = fwdX; cyclopsBeamDirZ = fwdZ
+                        playerYaw = Math3D.yawFromDir(fwdX, fwdZ)
+                        camShake = 0.45f; audio.playBossDefeated()
+                        spawnBurst(playerX + fwdX * 1.4f, playerY + 1.54f, playerZ + fwdZ * 1.4f, 1.0f, 0.18f, 0.16f, 22, 11f)
+                        showBanner("¡RÁFAGA ÓPTICA MÁXIMA!", 1.4f); emitHud()
+                    }
+                    hasCustomPower(CustomPower.FLAME_ON) -> {
+                        isFlameOn = !isFlameOn; audio.playZip()
+                        spawnBurst(playerX, playerY + 1.2f, playerZ, 1.0f, 0.52f, 0.08f, 18, 9f)
+                        showBanner(if (isFlameOn) "¡LLAMAS!" else "NORMAL", 1.2f); emitHud()
+                    }
+                    hasCustomPower(CustomPower.ODIN_FORCE) -> {
+                        isOdinPower = !isOdinPower; audio.playBossDefeated()
+                        spawnBurst(playerX, playerY + 1.3f, playerZ, 1.0f, 0.86f, 0.22f, 22, 11f)
+                        showBanner(if (isOdinPower) "¡FUERZA DE ODÍN!" else "TRUENO", 1.4f); emitHud()
+                    }
+                    hasCustomPower(CustomPower.TSUNAMI) -> {
+                        if (specialCooldown > 0f) return
+                        specialCooldown = 2.0f; camShake = 0.48f; audio.playBossDefeated()
+                        val len = sqrt(fwdX * fwdX + fwdZ * fwdZ).coerceAtLeast(0.01f)
+                        val nx = fwdX / len; val nz = fwdZ / len
+                        tsunamiWave.apply {
+                            active = true; x = playerX + nx * 3.5f; y = playerY; z = playerZ + nz * 3.5f
+                            dirX = nx; dirZ = nz; speed = 26f; width = 13f; height = 5.0f; maxLife = 1.9f; life = maxLife; hitBoss = false
+                        }
+                        spawnBurst(tsunamiWave.x, playerY + 1.6f, tsunamiWave.z, 0.24f, 0.86f, 1.0f, 24, 12f)
+                        showBanner("¡TSUNAMI!", 1.6f); emitHud()
+                    }
+                    hasCustomPower(CustomPower.TEN_RINGS) -> {
+                        if (specialCooldown > 0f) return
+                        specialCooldown = 1.5f; camShake = 0.38f; audio.playBossDefeated()
+                        val baseYaw = Math3D.yawFromDir(fwdX, fwdZ) * Math3D.DEG_TO_RAD
+                        for (i in -2..2) {
+                            val slot = projectiles.firstOrNull { !it.active } ?: break
+                            val ang = baseYaw + i * 0.14f
+                            val dx = sin(ang); val dz = cos(ang)
+                            slot.x = playerX + dx * 0.9f; slot.y = playerY + 1.45f; slot.z = playerZ + dz * 0.9f
+                            slot.vx = dx * 60f; slot.vy = 1.5f; slot.vz = dz * 60f
+                            slot.life = 1.25f; slot.isEnemy = false; slot.kind = 10; slot.active = true
+                        }
+                        showBanner("¡DIEZ ANILLOS!", 1.4f); emitHud()
+                    }
+                    hasCustomPower(CustomPower.PHASE_SHIFT) -> {
+                        isInvisible = !isInvisible; avaPhaseTimer = if (isInvisible) 4.5f else 0f; hurtInvuln = 1.4f
+                        audio.playZip(); spawnBurst(playerX, playerY + 1.1f, playerZ, 0.90f, 0.24f, 0.28f, 18, 9f)
+                        showBanner(if (isInvisible) "FASE CUÁNTICA" else "NORMAL", 1.4f); emitHud()
+                    }
+                    hasCustomPower(CustomPower.RAPID_COMBO) -> {
+                        if (specialCooldown > 0f) return
+                        specialCooldown = 1.0f; performPunch(fwdX, fwdZ); performPunch(fwdX, fwdZ)
+                        spawnBurst(playerX + fwdX * 1.4f, playerY + 1.2f, playerZ + fwdZ * 1.4f, 1.0f, 0.86f, 0.36f, 14, 8f)
+                        showBanner("¡COMBO RELÁMPAGO!", 1.2f); emitHud()
+                    }
+                    hasCustomPower(CustomPower.CLAW_DASH) -> {
+                        if (specialCooldown > 0f) return
+                        specialCooldown = 1.1f; velX = fwdX * 26f; velZ = fwdZ * 26f; velY = 8f; grounded = false
+                        performPunch(fwdX, fwdZ)
+                        showBanner("¡SALTO BESTIAL!", 1.1f); emitHud()
+                    }
+                    hasCustomPower(CustomPower.STRETCH_STRIKE) -> {
+                        if (specialCooldown > 0f) return
+                        specialCooldown = 1.1f; performPunch(fwdX, fwdZ)
+                        spawnBurst(playerX + fwdX * 3.5f, playerY + 1.2f, playerZ + fwdZ * 3.5f, 0.30f, 0.68f, 1.0f, 14, 8f)
+                        showBanner("¡GOLPE ELÁSTICO!", 1.1f); emitHud()
+                    }
                     hasCustomPower(CustomPower.INVIS_DOME) -> {
                         isInvisible = !isInvisible
                         forceShieldTimer = 5.5f
@@ -2656,14 +3317,19 @@ class GameEngine(private val audio: GameAudio) {
 
     private fun performPunch(fwdX: Float, fwdZ: Float) {
         isSwinging = false
-        punchCooldown = if (selectedCharacter == PlayableCharacter.BEN_GRIMM || selectedCharacter == PlayableCharacter.BEAST) 0.32f else 0.28f
-        punchTimer = 0.24f
+        val isYelena = selectedCharacter == PlayableCharacter.YELENA
+        punchCooldown = when {
+            isYelena -> 0.14f
+            selectedCharacter == PlayableCharacter.BEN_GRIMM || selectedCharacter == PlayableCharacter.BEAST -> 0.32f
+            else -> 0.28f
+        }
+        punchTimer = if (isYelena) 0.16f else 0.24f
         punchComboStep = (punchComboStep % 3) + 1
         punchComboReset = 0.85f
         squashY = 1.09f; squashVelY = 0.45f
         audio.playPunch()
 
-        val isThing = selectedCharacter == PlayableCharacter.BEN_GRIMM || selectedCharacter == PlayableCharacter.RED_GUARDIAN || selectedCharacter == PlayableCharacter.BEAST
+        val isThing = selectedCharacter == PlayableCharacter.BEN_GRIMM || selectedCharacter == PlayableCharacter.RED_GUARDIAN || selectedCharacter == PlayableCharacter.BUCKY || selectedCharacter == PlayableCharacter.BEAST
         val isShangChi = selectedCharacter == PlayableCharacter.SHANG_CHI
         val isReed = selectedCharacter == PlayableCharacter.REED_RICHARDS
         val boss = activeBoss()
@@ -2709,12 +3375,15 @@ class GameEngine(private val audio: GameAudio) {
                 val baseDmg = when {
                     selectedCharacter == PlayableCharacter.BEAST -> 25f
                     isThing -> 22f
+                    selectedCharacter == PlayableCharacter.YELENA -> if (punchComboStep == 3) 23f else 15f
                     isShangChi -> if (punchComboStep == 3) 26f else 18f
+                    selectedCharacter == PlayableCharacter.ANT_MAN && customSizeMode > 0 -> 26f
                     punchComboStep == 3 -> 18f
                     else -> 11f
                 }
                 val kb = when {
                     isThing -> 19f
+                    selectedCharacter == PlayableCharacter.YELENA -> if (punchComboStep == 3) 14f else 8f
                     isShangChi -> 14f
                     punchComboStep == 3 -> 13f
                     else -> 6f
@@ -2746,6 +3415,12 @@ class GameEngine(private val audio: GameAudio) {
             bossTransitionTimer = 1.9f
             if (boss.kind == BossKind.WOLVERINE) {
                 showBanner("¡WOLVERINE DERROTADO! DEADPOOL SE ACERCA…", 3.2f)
+            } else if (boss.kind == BossKind.THING) {
+                bossTransitionTimer = 0f
+                showBanner("¡LA MOLE DERROTADA!", 2.4f)
+                transitionStartAct4Cutscene = true
+                transitionState = 1
+                transitionHoldTimer = 0.28f
             } else {
                 showBanner("¡DEADPOOL DERROTADO! MAGNETO ESTÁ EN EL CIELO CON LA BOMBA…", 3.6f)
             }
@@ -2764,10 +3439,30 @@ class GameEngine(private val audio: GameAudio) {
             return
         }
 
-        // --- CASTLE DOOM THRONE ROOM INTERIOR ---
+        // --- STEVE ROGERS' HOUSE INTERIOR ---
+        if (activeZone == GameZone.STEVE_HOUSE_INTERIOR) {
+            resolveSolidList(Earth828Layout.steveInteriorSolids, r, h, floorY, Earth828Layout.STEVE_INT_CEIL_H)
+            return
+        }
+
+        // --- BIG SPACESHIP INTERIOR (Act 4 battle bay) ---
+        if (activeZone == GameZone.BIG_SHIP_INTERIOR) {
+            val hw = Earth616Layout.SHIP_INT_HALF_W - r
+            val hd = Earth616Layout.SHIP_INT_HALF_D - r
+            if (playerX < -hw) { playerX = -hw; if (velX < 0f) velX = 0f }
+            if (playerX > hw) { playerX = hw; if (velX > 0f) velX = 0f }
+            if (playerZ < -hd) { playerZ = -hd; if (velZ < 0f) velZ = 0f }
+            if (playerZ > hd) { playerZ = hd; if (velZ > 0f) velZ = 0f }
+            if (playerY <= 0f) { playerY = 0f; velY = 0f; grounded = true } else grounded = false
+            if (playerY > Earth616Layout.SHIP_INT_HEIGHT - 2.0f) { playerY = Earth616Layout.SHIP_INT_HEIGHT - 2.0f; velY = 0f }
+            return
+        }
+
+        // --- CASTLE DOOM THRONE ROOM + SIDE LABORATORY ---
         if (activeZone == GameZone.DOOM_CASTLE_INTERIOR) {
             val baseY = LatveriaLayout.getDoomInteriorFloorY(playerX, playerZ)
-            resolveSolidList(LatveriaLayout.doomInteriorSolids, r, h, baseY, LatveriaLayout.DOOM_INT_CEIL_H)
+            val ceil = if (playerX >= LatveriaLayout.LAB_DOOR_X - 0.2f) LatveriaLayout.LAB_CEIL_H else LatveriaLayout.DOOM_INT_CEIL_H
+            resolveSolidList(LatveriaLayout.doomInteriorSolids, r, h, baseY, ceil)
             return
         }
 
@@ -2909,6 +3604,49 @@ class GameEngine(private val audio: GameAudio) {
             return
         }
 
+        // --- BATTLEWORLD (Full 41-domain terrain + exact sculpted mountains/volcanoes + bridges + The Shield + ocean swimming!) ---
+        if (activeZone == GameZone.BATTLEWORLD_SURFACE) {
+            var bwFloor = BattleworldLayout.getGroundHeight(playerX, playerZ)
+            // Nearby solid landmark boxes, bridges & The Shield wall (distance-filtered for crisp FPS)
+            for (sb in BattleworldLayout.solidBoxes) {
+                if (abs(playerX - sb.cx) > sb.hw + r + 4f || abs(playerZ - sb.cz) > sb.hd + r + 4f) continue
+                bwFloor = resolveSolidBox(sb.cx, sb.cz, sb.hw, sb.hd, sb.minY, sb.maxY, r, h, bwFloor, sb.solidTop)
+            }
+            for (sc in BattleworldLayout.solidCyls) {
+                if (abs(playerX - sc.cx) > sc.radius + r + 4f || abs(playerZ - sc.cz) > sc.radius + r + 4f) continue
+                if (sc.solidTop && playerY >= sc.maxY - 1.1f && velY <= 0f) {
+                    val d = hypot(playerX - sc.cx, playerZ - sc.cz)
+                    if (d <= sc.radius + r && sc.maxY > bwFloor) bwFloor = sc.maxY
+                } else if (playerY < sc.maxY - 0.1f && playerY + h > sc.minY) {
+                    resolveSolidCircle(sc.cx, sc.cz, sc.radius, sc.maxY, r, h)
+                }
+            }
+            // Re-evaluate exact sculpted mountain/volcano height after horizontal pushback so hero never clips into rock!
+            val postTerrain = BattleworldLayout.getGroundHeight(playerX, playerZ)
+            if (postTerrain > bwFloor) bwFloor = postTerrain
+            // Functional ocean & rift water buoyancy / swimming state!
+            val inWater = bwFloor < BattleworldLayout.WATER_Y - 0.18f && !isFlyingHeroActive()
+            if (inWater && playerY <= BattleworldLayout.WATER_Y + 0.12f) {
+                if (!isSwimming) {
+                    spawnBurst(playerX, BattleworldLayout.WATER_Y + 0.1f, playerZ, 0.72f, 0.94f, 1.0f, 14, 5.5f)
+                }
+                isSwimming = true
+                grounded = false
+                if (playerY < BattleworldLayout.SEAFLOOR_Y) {
+                    playerY = BattleworldLayout.SEAFLOOR_Y
+                    velY = 0f
+                }
+            } else {
+                isSwimming = false
+                if (playerY <= bwFloor + 0.04f) {
+                    playerY = bwFloor; velY = 0f; grounded = !isFlyingHeroActive()
+                } else {
+                    grounded = false
+                }
+            }
+            return
+        }
+
         // --- TIERRA-828: BAXTER BUILDING PENTHOUSE INTERIOR ---
         if (activeZone == GameZone.BAXTER_PENTHOUSE) {
             val inPitX = abs(playerX) < Earth828Layout.INT_PIT_HALF_W
@@ -2927,6 +3665,25 @@ class GameEngine(private val audio: GameAudio) {
                     if (b.solidTop && playerY >= b.height - 1.35f && velY <= 0f) {
                         if (b.height > floorY) floorY = b.height
                     } else if (playerY < b.height - 0.4f && playerY + h > 0f) {
+                        val dl = abs(playerX - minX); val dr = abs(maxX - playerX)
+                        val db = abs(playerZ - minZ); val df = abs(maxZ - playerZ)
+                        when (minOf(dl, dr, db, df)) {
+                            dl -> { playerX = minX; if (velX > 0f) velX = 0f }
+                            dr -> { playerX = maxX; if (velX < 0f) velX = 0f }
+                            db -> { playerZ = minZ; if (velZ > 0f) velZ = 0f }
+                            else -> { playerZ = maxZ; if (velZ < 0f) velZ = 0f }
+                        }
+                    }
+                }
+            }
+            // Steve Rogers' suburban house solid shell (porch deck walkable!)
+            for (s in Earth828Layout.steveHouseSolids) {
+                val minX = s.minX - r; val maxX = s.maxX + r
+                val minZ = s.minZ - r; val maxZ = s.maxZ + r
+                if (playerX in minX..maxX && playerZ in minZ..maxZ) {
+                    if (s.solidTop && playerY >= s.maxY - 0.85f && velY <= 0f) {
+                        if (s.maxY > floorY) floorY = s.maxY
+                    } else if (playerY < s.maxY - 0.25f && playerY + h > s.minY) {
                         val dl = abs(playerX - minX); val dr = abs(maxX - playerX)
                         val db = abs(playerZ - minZ); val df = abs(maxZ - playerZ)
                         when (minOf(dl, dr, db, df)) {
@@ -3106,8 +3863,8 @@ class GameEngine(private val audio: GameAudio) {
         }
         val kind = when (selectedCharacter) {
             PlayableCharacter.JOHNNY_STORM -> 1 // Blazing fireball
-            PlayableCharacter.DEADPOOL, PlayableCharacter.RED_GUARDIAN -> 2 // Tracer bullet
-            PlayableCharacter.SUE_STORM -> 3    // Cyan force blast
+            PlayableCharacter.DEADPOOL, PlayableCharacter.RED_GUARDIAN, PlayableCharacter.BUCKY, PlayableCharacter.YELENA -> 2 // Tracer bullet
+            PlayableCharacter.SUE_STORM, PlayableCharacter.AVA_STARR -> 3    // Cyan/phase force blast
             PlayableCharacter.MAGNETO -> 4      // Violet magnetic pulse
             PlayableCharacter.DR_DOOM -> 5      // Emerald mystic energy bolt
             PlayableCharacter.SENTRY -> if (isVoidForm) 6 else 8 // Void shadow orb OR golden blast
@@ -3116,13 +3873,20 @@ class GameEngine(private val audio: GameAudio) {
             PlayableCharacter.PROFESSOR_X -> 9  // Psychic energy ring
             PlayableCharacter.SHANG_CHI -> 10   // Golden Ten Ring (massive damage!)
             PlayableCharacter.NAMOR -> 11       // High-pressure hydro water blast
+            PlayableCharacter.CYCLOPS -> 12     // Ruby quartz optic beam!
             PlayableCharacter.CUSTOM_GLB -> when {
-                hasCustomPower(CustomPower.FIRE_BLAST) -> 1
-                hasCustomPower(CustomPower.LIGHTNING) -> 7
+                hasCustomPower(CustomPower.OPTIC_BLAST) || hasCustomPower(CustomPower.OPTIC_MEGA) -> 12
+                hasCustomPower(CustomPower.FIRE_BLAST) || hasCustomPower(CustomPower.FLAME_ON) -> 1
+                hasCustomPower(CustomPower.TRACER_GUNS) || hasCustomPower(CustomPower.RAPID_COMBO) -> 2
+                hasCustomPower(CustomPower.INVIS_DOME) || hasCustomPower(CustomPower.PHASE_SHIFT) -> 3
                 hasCustomPower(CustomPower.MAGNETISM) -> 4
-                hasCustomPower(CustomPower.PSYCHIC) -> 9
+                hasCustomPower(CustomPower.DOOM_ENERGY) -> 5
                 hasCustomPower(CustomPower.VOID_SHADOW) -> 6
-                hasCustomPower(CustomPower.INVIS_DOME) -> 3
+                hasCustomPower(CustomPower.ODIN_FORCE) -> 8
+                hasCustomPower(CustomPower.LIGHTNING) -> 7
+                hasCustomPower(CustomPower.PSYCHIC) -> 9
+                hasCustomPower(CustomPower.TEN_RINGS) -> 10
+                hasCustomPower(CustomPower.WATER_BLAST) || hasCustomPower(CustomPower.TSUNAMI) -> 11
                 hasCustomPower(CustomPower.SHIELD_THROW) -> {
                     launchOrRecallShield(fwdX, fwdZ)
                     return
@@ -3132,6 +3896,7 @@ class GameEngine(private val audio: GameAudio) {
             else -> 0                           // Classic Spider-Man web shot
         }
         val speed = when (kind) {
+            12 -> 88f
             2 -> 74f
             7, 8 -> 68f
             10 -> 62f
@@ -3383,22 +4148,31 @@ class GameEngine(private val audio: GameAudio) {
             boss.telegraphTimer = 0f; boss.lungeTimer = 0f
         } else if (boss.kind == BossKind.WOLVERINE) {
             updateWolverineAI(boss, dt, dirX, dirZ, distXZ)
+        } else if (boss.kind == BossKind.THING) {
+            updateThingBossAI(boss, dt, dirX, dirZ, distXZ)
         } else {
             updateDeadpoolMeleeAI(boss, dt, dirX, dirZ, distXZ)
         }
 
         boss.x += boss.vx * dt; boss.z += boss.vz * dt
-        val bound = WorldLayout.ARENA_HALF - 10f
-        boss.x = Math3D.clamp(boss.x, -bound, bound)
-        boss.z = Math3D.clamp(boss.z, -bound, bound)
-        for (b in WorldLayout.buildings) {
-            val minX = b.minX - 1.0f; val maxX = b.maxX + 1.0f
-            val minZ = b.minZ - 1.0f; val maxZ = b.maxZ + 1.0f
-            if (boss.x in minX..maxX && boss.z in minZ..maxZ) {
-                val dl = abs(boss.x - minX); val dr = abs(maxX - boss.x)
-                val db = abs(boss.z - minZ); val df = abs(maxZ - boss.z)
-                when (minOf(dl, dr, db, df)) {
-                    dl -> boss.x = minX; dr -> boss.x = maxX; db -> boss.z = minZ; else -> boss.z = maxZ
+        if (activeZone == GameZone.BIG_SHIP_INTERIOR) {
+            val bx = Earth616Layout.SHIP_INT_HALF_W - 1.6f
+            val bz = Earth616Layout.SHIP_INT_HALF_D - 1.6f
+            boss.x = Math3D.clamp(boss.x, -bx, bx)
+            boss.z = Math3D.clamp(boss.z, -bz, bz)
+        } else {
+            val bound = WorldLayout.ARENA_HALF - 10f
+            boss.x = Math3D.clamp(boss.x, -bound, bound)
+            boss.z = Math3D.clamp(boss.z, -bound, bound)
+            for (b in WorldLayout.buildings) {
+                val minX = b.minX - 1.0f; val maxX = b.maxX + 1.0f
+                val minZ = b.minZ - 1.0f; val maxZ = b.maxZ + 1.0f
+                if (boss.x in minX..maxX && boss.z in minZ..maxZ) {
+                    val dl = abs(boss.x - minX); val dr = abs(maxX - boss.x)
+                    val db = abs(boss.z - minZ); val df = abs(maxZ - boss.z)
+                    when (minOf(dl, dr, db, df)) {
+                        dl -> boss.x = minX; dr -> boss.x = maxX; db -> boss.z = minZ; else -> boss.z = maxZ
+                    }
                 }
             }
         }
@@ -3496,8 +4270,47 @@ class GameEngine(private val audio: GameAudio) {
         }
     }
 
+    /** Heavy rock boss AI for La Mole inside the Act 4 big starship bay */
+    private fun updateThingBossAI(boss: BossFighter, dt: Float, dirX: Float, dirZ: Float, distXZ: Float) {
+        if (boss.telegraphTimer > 0f) {
+            boss.vx = Math3D.damp(boss.vx, 0f, 10f, dt); boss.vz = Math3D.damp(boss.vz, 0f, 10f, dt)
+            boss.telegraphTimer -= dt
+            if (boss.telegraphTimer <= 0f) {
+                boss.lungeTimer = 0.48f; boss.attackSwingAnim = 1f
+                boss.vx = dirX * 18f; boss.vz = dirZ * 18f; boss.vy = 8.2f
+                boss.squashY = 1.18f; boss.squashVelY = 0.6f
+                spawnBurst(boss.x, boss.y + 0.6f, boss.z, 0.94f, 0.56f, 0.18f, 14, 7.5f)
+            }
+            return
+        }
+        if (boss.lungeTimer > 0f) {
+            boss.lungeTimer -= dt
+            if (Math3D.dist(boss.x, boss.y + 1.1f, boss.z, playerX, playerY + 1f, playerZ) < 3.4f) {
+                hurtPlayer(16, dirX, dirZ); boss.lungeTimer = 0f
+                camShake = 0.42f
+                spawnBurst(boss.x, boss.y + 0.4f, boss.z, 0.98f, 0.64f, 0.22f, 12, 8f)
+            }
+            return
+        }
+        boss.attackTimer -= dt
+        if (distXZ > 3.6f) {
+            boss.vx = Math3D.damp(boss.vx, dirX * 8.2f, 6.5f, dt)
+            boss.vz = Math3D.damp(boss.vz, dirZ * 8.2f, 6.5f, dt)
+        } else {
+            boss.vx = Math3D.damp(boss.vx, 0f, 8f, dt); boss.vz = Math3D.damp(boss.vz, 0f, 8f, dt)
+            if (boss.attackTimer <= 0f) {
+                boss.attackTimer = 1.45f; boss.attackSwingAnim = 1f
+                hurtPlayer(14, dirX, dirZ)
+                spawnBurst(boss.x + dirX * 1.4f, 1.0f, boss.z + dirZ * 1.4f, 0.98f, 0.60f, 0.18f, 10, 6f)
+            }
+        }
+        if (distXZ in 6.5f..20f && boss.attackTimer <= 0f) {
+            boss.telegraphTimer = 0.60f; boss.attackTimer = 3.0f
+        }
+    }
+
     private fun hurtPlayer(dmg: Int, pushX: Float, pushZ: Float) {
-        if (hurtInvuln > 0f || phase != GamePhase.PLAYING) return
+        if (hurtInvuln > 0f || phase != GamePhase.PLAYING || (selectedCharacter == PlayableCharacter.AVA_STARR && isInvisible)) return
         val finalDmg = if (forceShieldTimer > 0f) (dmg * 0.30f).toInt().coerceAtLeast(1) else dmg
         health = (health - finalDmg).coerceAtLeast(0)
         timeSinceHurt = 0f
@@ -3662,23 +4475,46 @@ class GameEngine(private val audio: GameAudio) {
         }
     }
 
+    private fun cameraSizeScale(): Float {
+        if (selectedCharacter != PlayableCharacter.ANT_MAN && selectedCharacter != PlayableCharacter.CUSTOM_GLB) return 1.0f
+        return customScaleCurrent.coerceIn(0.24f, 2.55f)
+    }
+
     private fun updateCameraInstant() {
-        val dist = 4.8f
-        camTargetX = playerX; camTargetY = playerY + 1.95f; camTargetZ = playerZ
+        val camScale = cameraSizeScale()
+        val dist = 4.8f * camScale
+        camTargetX = playerX; camTargetY = playerY + (1.95f * camScale).coerceAtLeast(0.42f); camTargetZ = playerZ
         camPosX = camTargetX - Math3D.sinD(camYaw) * Math3D.cosD(camPitch) * dist
-        camPosY = camTargetY + Math3D.sinD(camPitch) * dist + 0.85f
+        camPosY = (camTargetY + Math3D.sinD(camPitch) * dist + 0.85f * camScale).coerceAtLeast(0.32f)
         camPosZ = camTargetZ - Math3D.cosD(camYaw) * Math3D.cosD(camPitch) * dist
     }
 
     private fun updateCamera(dt: Float) {
+        // Act 4 close-up cinematic camera locked directly in front of Thor during his speech!
+        if (act4CutsceneActive) {
+            camFov = Math3D.damp(camFov, 42f, 5f, dt)
+            val tx = playerX + sin(timeSeconds * 0.38f) * 0.28f
+            val ty = playerY + 1.56f
+            val tz = playerZ + 2.65f
+            camPosX = Math3D.damp(camPosX, tx, 6.5f, dt)
+            camPosY = Math3D.damp(camPosY, ty, 6.5f, dt)
+            camPosZ = Math3D.damp(camPosZ, tz, 6.5f, dt)
+            camTargetX = Math3D.damp(camTargetX, playerX, 8f, dt)
+            camTargetY = Math3D.damp(camTargetY, playerY + 1.48f, 8f, dt)
+            camTargetZ = Math3D.damp(camTargetZ, playerZ, 8f, dt)
+            return
+        }
+        val camScale = cameraSizeScale()
         val speed = sqrt(velX * velX + velZ * velZ)
         val targetDist = when {
             planetViewActive -> 6.6f
             isSwinging -> 7.4f + (speed * 0.08f).coerceAtMost(2.0f)
-            else -> 4.8f + (speed * 0.06f).coerceAtMost(1.3f)
+            else -> (4.8f + (speed * 0.06f).coerceAtMost(1.3f)) * camScale
         }
         val targetFov = when {
             planetViewActive -> 66f
+            activeZone == GameZone.BATTLEWORLD_SURFACE && isSwinging -> 54f + (speed * 0.16f).coerceAtMost(4f)
+            activeZone == GameZone.BATTLEWORLD_SURFACE -> 49f + (speed * 0.14f).coerceAtMost(4f) // Moderate FOV trim for massive Battleworld FPS!
             isSwinging -> 65f + (speed * 0.24f).coerceAtMost(7f)
             zipVisualTimer > 0f -> 69f
             else -> 56f + (speed * 0.18f).coerceAtMost(4f)
@@ -3690,9 +4526,10 @@ class GameEngine(private val audio: GameAudio) {
             camYaw = Math3D.lerpAngleDeg(camYaw, 188f, dt * 4.5f)
             camPitch = Math3D.damp(camPitch, -22f, 4.5f, dt)
         }
-        val focusX = playerX; val focusY = playerY + (if (planetViewActive) 2.3f else 1.85f); val focusZ = playerZ
+        val focusOffsetY = if (planetViewActive) 2.3f else (1.85f * camScale).coerceAtLeast(0.38f)
+        val focusX = playerX; val focusY = playerY + focusOffsetY; val focusZ = playerZ
         val offX = -Math3D.sinD(camYaw) * Math3D.cosD(effectivePitch) * targetDist
-        val offY = Math3D.sinD(effectivePitch) * targetDist + (if (planetViewActive) -0.7f else 0.78f)
+        val offY = Math3D.sinD(effectivePitch) * targetDist + (if (planetViewActive) -0.7f else 0.78f * camScale)
         val offZ = -Math3D.cosD(camYaw) * Math3D.cosD(effectivePitch) * targetDist
 
         var hitT = 1f
@@ -3716,7 +4553,7 @@ class GameEngine(private val audio: GameAudio) {
         var targetCamX = focusX + offX * ct * distScale
         var targetCamY = focusY + offY * ct + extraFlyDist * 0.35f
         if (activeZone != GameZone.SPACE) {
-            targetCamY = targetCamY.coerceAtLeast(0.65f)
+            targetCamY = targetCamY.coerceAtLeast((0.65f * camScale).coerceAtLeast(0.28f))
         }
         var targetCamZ = focusZ + offZ * ct * distScale
 
@@ -3732,15 +4569,29 @@ class GameEngine(private val audio: GameAudio) {
                 targetCamY = targetCamY.coerceIn(1.1f, LatveriaLayout.GARAGE_CEIL_H - 0.8f)
                 targetCamZ = targetCamZ.coerceIn(-LatveriaLayout.GARAGE_HALF_D + 1.0f, LatveriaLayout.GARAGE_HALF_D - 1.0f)
             }
+            GameZone.STEVE_HOUSE_INTERIOR -> {
+                targetCamX = targetCamX.coerceIn(-Earth828Layout.STEVE_INT_HALF_W + 0.8f, Earth828Layout.STEVE_INT_HALF_W - 0.8f)
+                targetCamY = targetCamY.coerceIn(1.1f, Earth828Layout.STEVE_INT_CEIL_H - 0.7f)
+                targetCamZ = targetCamZ.coerceIn(-Earth828Layout.STEVE_INT_HALF_D + 0.8f, Earth828Layout.STEVE_INT_HALF_D - 0.8f)
+            }
             GameZone.DOOM_CASTLE_INTERIOR -> {
-                targetCamX = targetCamX.coerceIn(-LatveriaLayout.DOOM_INT_HALF_W + 1.0f, LatveriaLayout.DOOM_INT_HALF_W - 1.0f)
-                targetCamY = targetCamY.coerceIn(1.2f, LatveriaLayout.DOOM_INT_CEIL_H - 0.9f)
-                targetCamZ = targetCamZ.coerceIn(-LatveriaLayout.DOOM_INT_HALF_D + 1.0f, LatveriaLayout.DOOM_INT_HALF_D - 1.0f)
+                val maxCamX = if (playerX >= LatveriaLayout.LAB_DOOR_X - 1.5f) LatveriaLayout.LAB_MAX_X - 0.9f else LatveriaLayout.DOOM_INT_HALF_W - 1.0f
+                val maxCamY = if (playerX >= LatveriaLayout.LAB_DOOR_X - 0.5f) LatveriaLayout.LAB_CEIL_H - 0.8f else LatveriaLayout.DOOM_INT_CEIL_H - 0.9f
+                val minCamZ = if (playerX >= LatveriaLayout.LAB_DOOR_X - 0.5f) LatveriaLayout.LAB_MIN_Z + 0.8f else -LatveriaLayout.DOOM_INT_HALF_D + 1.0f
+                val maxCamZ = if (playerX >= LatveriaLayout.LAB_DOOR_X - 0.5f) LatveriaLayout.LAB_MAX_Z - 0.8f else LatveriaLayout.DOOM_INT_HALF_D - 1.0f
+                targetCamX = targetCamX.coerceIn(-LatveriaLayout.DOOM_INT_HALF_W + 1.0f, maxCamX)
+                targetCamY = targetCamY.coerceIn(1.2f, maxCamY)
+                targetCamZ = targetCamZ.coerceIn(minCamZ, maxCamZ)
             }
             GameZone.AVENGERS_INTERIOR -> {
                 targetCamX = targetCamX.coerceIn(-AvengersInteriorLayout.HALF_W + 1.0f, AvengersInteriorLayout.HALF_W - 1.0f)
                 targetCamY = targetCamY.coerceIn(1.2f, AvengersInteriorLayout.HEIGHT - 0.9f)
                 targetCamZ = targetCamZ.coerceIn(-AvengersInteriorLayout.HALF_D + 1.0f, AvengersInteriorLayout.HALF_D - 1.0f)
+            }
+            GameZone.BIG_SHIP_INTERIOR -> {
+                targetCamX = targetCamX.coerceIn(-Earth616Layout.SHIP_INT_HALF_W + 1.0f, Earth616Layout.SHIP_INT_HALF_W - 1.0f)
+                targetCamY = targetCamY.coerceIn(1.2f, Earth616Layout.SHIP_INT_HEIGHT - 0.9f)
+                targetCamZ = targetCamZ.coerceIn(-Earth616Layout.SHIP_INT_HALF_D + 1.0f, Earth616Layout.SHIP_INT_HALF_D - 1.0f)
             }
             GameZone.X_MANSION_INTERIOR -> {
                 targetCamX = targetCamX.coerceIn(-Earth10005Layout.INT_HALF_W + 1.0f, Earth10005Layout.INT_HALF_W - 1.0f)
@@ -3828,11 +4679,12 @@ class GameEngine(private val audio: GameAudio) {
             GameZone.BAXTER_PENTHOUSE -> {
                 if (abs(playerX) < Earth828Layout.INT_PIT_HALF_W && abs(playerZ) < Earth828Layout.INT_PIT_HALF_D) 0.03f else Earth828Layout.INT_UPPER_Y + 0.03f
             }
-            GameZone.BAXTER_GARAGE -> 0.03f
+            GameZone.BAXTER_GARAGE, GameZone.STEVE_HOUSE_INTERIOR -> 0.03f
             GameZone.DOOM_CASTLE_INTERIOR -> LatveriaLayout.getDoomInteriorFloorY(playerX, playerZ) + 0.03f
-            GameZone.AVENGERS_INTERIOR -> 0.03f
+            GameZone.AVENGERS_INTERIOR, GameZone.BIG_SHIP_INTERIOR -> 0.03f
             GameZone.X_MANSION_INTERIOR -> if (playerZ < -7.5f && abs(playerX) < 5.2f) ((-7.5f - playerZ) / 9.0f).coerceIn(0f, 1f) * 3.8f + 0.03f else 0.03f
             GameZone.LATVERIA_CITY -> LatveriaLayout.getExteriorFloorY(playerX, playerZ) + 0.04f
+            GameZone.BATTLEWORLD_SURFACE -> maxOf(BattleworldLayout.getGroundHeight(playerX, playerZ), BattleworldLayout.WATER_Y) + 0.05f
             GameZone.SPACE -> playerY - 12f
             else -> if (onAlternatePlanet) playerY - 0.1f else 0.04f
         }
@@ -3909,6 +4761,23 @@ class GameEngine(private val audio: GameAudio) {
             pose.leftArmPitch = -58f; pose.rightArmPitch = -58f
             pose.leftArmRoll = 20f; pose.rightArmRoll = -20f
             pose.leftLegPitch = -48f; pose.rightLegPitch = -36f
+        } else if (isSwimming) {
+            // Full freestyle swimming animation applied to ALL characters!
+            val moving = hSpeed > 0.6f
+            val stroke = sin(swimCycle)
+            val strokeCos = cos(swimCycle)
+            targetHeadBob = stroke * 0.045f
+            pose.bodyPitchDeg = Math3D.damp(pose.bodyPitchDeg, if (moving) 72f else 12f, 10f, dt)
+            pose.bodyRollDeg = Math3D.damp(pose.bodyRollDeg, if (moving) stroke * 18f else 0f, 10f, dt)
+            pose.headPitchDeg = if (moving) -56f + strokeCos * 6f else -8f
+            pose.headYawDeg = Math3D.damp(pose.headYawDeg, if (moving) strokeCos * 14f else 0f, 10f, dt)
+            pose.leftArmPitch = if (moving) -(swimCycle * 57.3f % 360f) else -45f + stroke * 18f
+            pose.rightArmPitch = if (moving) -((swimCycle * 57.3f + 180f) % 360f) else -45f - stroke * 18f
+            pose.leftArmRoll = if (moving) 22f else 38f
+            pose.rightArmRoll = if (moving) -22f else -38f
+            val kick = sin(swimCycle * 2.2f) * (if (moving) 38f else 22f)
+            pose.leftLegPitch = kick
+            pose.rightLegPitch = -kick
         } else if (!grounded) {
             val dive = if (velY < -3f) 28f else -10f
             targetHeadBob = if (velY > 0f) 0.016f else -0.01f
@@ -4023,19 +4892,79 @@ class GameEngine(private val audio: GameAudio) {
     private fun distPlayer(x: Float, y: Float, z: Float): Float =
         Math3D.dist(playerX, playerY + 1.2f, playerZ, x, y, z)
 
+    private fun updateReedAllyFollow(dt: Float) {
+        val dx = playerX - reedAllyX
+        val dz = playerZ - reedAllyZ
+        val dist = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+        if (dist > 2.8f) {
+            val speed = (dist * 2.2f).coerceIn(4.5f, 12.5f)
+            reedAllyX += (dx / dist) * speed * dt
+            reedAllyZ += (dz / dist) * speed * dt
+            reedAllyYaw = Math3D.lerpAngleDeg(reedAllyYaw, Math3D.yawFromDir(dx, dz), dt * 10f)
+            reedAllyWalkPhase += dt * 11f
+        }
+        // Keep Reed cleanly aligned through the lab doorway if Doom walks inside
+        if (playerX > LatveriaLayout.LAB_DOOR_X - 0.5f && reedAllyX < LatveriaLayout.LAB_DOOR_X + 0.4f) {
+            reedAllyZ = Math3D.damp(reedAllyZ, LatveriaLayout.LAB_DOOR_Z, 8f, dt)
+        }
+        reedAllyY = Math3D.damp(reedAllyY, LatveriaLayout.getDoomInteriorFloorY(reedAllyX, reedAllyZ), 12f, dt)
+    }
+
     private fun computeMissionObjective(): String? = when {
-        phase != GamePhase.PLAYING || missionAct != 2 -> null
-        activeZone == GameZone.BAXTER_GARAGE -> "SUBE AL FANTASTICAR"
-        activeZone == GameZone.EARTH_828_CITY && isFlyingFantasticar -> "DIRÍGETE A LATVERIA"
-        activeZone == GameZone.LATVERIA_CITY -> "ACÉRCATE AL CASTILLO DE DR. DOOM"
-        activeZone == GameZone.DOOM_CASTLE_INTERIOR -> "ACÉRCATE AL TRONO DE DR. DOOM"
+        phase != GamePhase.PLAYING -> null
+        missionAct == 2 && activeZone == GameZone.BAXTER_GARAGE -> "SUBE AL FANTASTICAR"
+        missionAct == 2 && activeZone == GameZone.EARTH_828_CITY && isFlyingFantasticar -> "DIRÍGETE A LATVERIA"
+        missionAct == 2 && activeZone == GameZone.LATVERIA_CITY -> "ACÉRCATE AL CASTILLO DE DR. DOOM"
+        missionAct == 2 && activeZone == GameZone.DOOM_CASTLE_INTERIOR -> "ACÉRCATE AL TRONO DE DR. DOOM"
+        missionAct == 3 && storyStep == 1 -> "ENTRA AL LABORATORIO CON REED RICHARDS"
+        missionAct == 3 && storyStep == 3 -> "ACÉRCATE AL EQUIPO EN EL GARAJE"
+        missionAct == 3 && storyStep == 4 -> "VE A LA CASA DE STEVE ROGERS (A PIE O EN NAVE)"
+        missionAct == 3 && storyStep == 5 -> "DESPÍDETE DE PEGGY CARTER"
+        missionAct == 3 && storyStep == 6 && activeZone == GameZone.EARTH_828_CITY -> "REÚNE A LOS 6 HÉROES Y DESPEGA"
+        missionAct == 3 && storyStep == 6 && activeZone == GameZone.SPACE -> "SIGUE LAS FLECHAS HACIA TIERRA-616"
+        missionAct == 4 && activeZone == GameZone.EARTH_616_CITY -> "ALGO SE ACERCA • ABORDA LA NAVE GRANDE"
+        missionAct == 4 && activeZone == GameZone.BIG_SHIP_INTERIOR && thingBoss.active -> "DERROTA A LA MOLE"
         else -> null
     }
 
     private fun emitHud() {
         val boss = activeBoss()
         val tx: Float; val tz: Float; val td: Float
+        var showGuideArrow = false
+        var spaceGuide616 = false
         when {
+            missionAct == 3 && storyStep == 1 && activeZone == GameZone.DOOM_CASTLE_INTERIOR -> {
+                tx = LatveriaLayout.LAB_CONSOLE_X; tz = LatveriaLayout.LAB_CONSOLE_Z
+                td = distPlayer(tx, 1f, tz)
+                showGuideArrow = true
+            }
+            missionAct == 3 && storyStep == 3 && activeZone == GameZone.BAXTER_GARAGE -> {
+                tx = LatveriaLayout.ACT3_MEET_X; tz = LatveriaLayout.ACT3_MEET_Z
+                td = distPlayer(tx, 1f, tz)
+                showGuideArrow = true
+            }
+            missionAct == 3 && storyStep == 4 && activeZone == GameZone.EARTH_828_CITY -> {
+                tx = Earth828Layout.STEVE_HOUSE_DOOR_X; tz = Earth828Layout.STEVE_HOUSE_DOOR_Z
+                td = distPlayer(tx, 1f, tz)
+                showGuideArrow = true
+            }
+            missionAct == 3 && storyStep == 6 && activeZone == GameZone.EARTH_828_CITY -> {
+                tx = parkedFantasticarX; tz = parkedFantasticarZ
+                td = distPlayer(tx, 1f, tz)
+                showGuideArrow = true
+            }
+            missionAct == 3 && storyStep == 6 && activeZone == GameZone.SPACE -> {
+                val p616 = SpaceLayout.planets.firstOrNull { it.id == WorldId.EARTH_616 }
+                tx = p616?.x ?: 0f; tz = p616?.z ?: 0f
+                td = if (p616 != null) Math3D.dist(playerX, playerY, playerZ, p616.x, p616.y, p616.z) else 0f
+                showGuideArrow = true
+                spaceGuide616 = true
+            }
+            missionAct == 4 && activeZone == GameZone.EARTH_616_CITY -> {
+                tx = Earth616Layout.BIG_SHIP_BEACON_X; tz = Earth616Layout.BIG_SHIP_BEACON_Z
+                td = distPlayer(tx, 1f, tz)
+                showGuideArrow = true
+            }
             missionAct == 2 && activeZone == GameZone.LATVERIA_CITY -> {
                 tx = LatveriaLayout.DOOM_GATE_X; tz = LatveriaLayout.DOOM_GATE_Z
                 td = distPlayer(tx, LatveriaLayout.DOOM_GATE_Y, tz)
@@ -4078,9 +5007,17 @@ class GameEngine(private val audio: GameAudio) {
             travelPickerOpen = travelPickerOpen,
             isFlyingFantasticar = isFlyingFantasticar,
             missionAct = missionAct,
+            storyStep = storyStep,
             missionObjective = computeMissionObjective(),
             doomIntroActive = doomIntroActive,
             victoryIsDoomAct = victoryIsDoomAct,
+            victoryIsAct3 = victoryIsAct3,
+            victoryIsAct4 = victoryIsAct4,
+            act4CutsceneActive = act4CutsceneActive,
+            act4CutsceneText = if (act4CutsceneActive) "No sé qué hace la mitad de ustedes, ni siquiera sé quiénes son la mitad de ustedes. Dejen de lado sus peleas mezquinas. Llegó el momento. Únanse y permanezcan juntos" else null,
+            dialogueActive = dialogueActive,
+            dialogueSpeaker = dialogueSpeaker,
+            dialogueText = dialogueText,
             transitionAlpha = transitionAlpha,
             doorPrompt = doorPrompt,
             promptActionAvailable = promptActionAvailable,
@@ -4095,7 +5032,7 @@ class GameEngine(private val audio: GameAudio) {
             activeBossHealth = (boss?.health ?: 0f).toInt(),
             activeBossMaxHealth = (boss?.maxHealth ?: 130f).toInt(),
             activeBossIsWolverine = (boss?.kind ?: BossKind.WOLVERINE) == BossKind.WOLVERINE,
-            activeBossActive = (activeZone == GameZone.EARTH_1127_CITY && (boss != null || bombPhaseActive)) || (missionAct == 2 && td > 0.1f),
+            activeBossActive = (activeZone == GameZone.EARTH_1127_CITY && (boss != null || bombPhaseActive)) || (activeZone == GameZone.BIG_SHIP_INTERIOR && thingBoss.active) || (missionAct >= 2 && td > 0.1f),
             activeBossTelegraph = (boss?.telegraphTimer ?: 0f) > 0f,
             activeBossStunned = (boss?.stunTimer ?: 0f) > 0f,
             bombPhaseActive = bombPhaseActive,
@@ -4135,6 +5072,10 @@ class GameEngine(private val audio: GameAudio) {
             isDrivingVehicle = isDrivingVehicle,
             canExitVehicle = isDrivingVehicle,
             isTsunamiActive = tsunamiWave.active,
+            spaceGuideTargetEarth616 = spaceGuide616,
+            guideArrowAngleDeg = targetAngle,
+            guideArrowDistM = td.toInt(),
+            showGuideArrow = showGuideArrow,
             spacePlanetDistances = if (activeZone == GameZone.SPACE) {
                 buildList {
                     for (pl in SpaceLayout.planets) {
@@ -4159,7 +5100,10 @@ class GameEngine(private val audio: GameAudio) {
             activeGlbId = activeGlbId,
             customSizeMode = customSizeMode,
             customPowers = customPowers,
-            travelPickerMode = travelPickerMode
+            travelPickerMode = travelPickerMode,
+            isSwimming = isSwimming,
+            battleworldDomain = currentBattleworldDomain,
+            cyclopsBeamActive = cyclopsBeamTimer > 0f
         )
     }
 }

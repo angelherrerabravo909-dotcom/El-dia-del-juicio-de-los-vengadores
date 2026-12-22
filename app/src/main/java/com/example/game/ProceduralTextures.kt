@@ -2573,4 +2573,592 @@ object ProceduralTextures {
         }
         return loadTexture(bmp, repeat = false)
     }
+
+    /** Peggy Carter LEGO-style face matching reference: warm peach skin, arched brows, eyelashes & crimson smile */
+    fun createPeggyFaceTexture(): Int {
+        val w = 512; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(242, 206, 178))
+        val cx = w * 0.5f; val cy = h * 0.54f
+        val darkBrown = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(66, 38, 22); strokeWidth = 6f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
+        }
+        val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 16, 18); style = Paint.Style.FILL }
+        val lash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(18, 16, 18); strokeWidth = 4.5f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
+        }
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(252, 252, 254); style = Paint.Style.FILL }
+        // Arched dark brows
+        val lBrow = Path().apply { moveTo(cx - 42f, cy - 26f); quadTo(cx - 26f, cy - 36f, cx - 10f, cy - 28f) }
+        val rBrow = Path().apply { moveTo(cx + 10f, cy - 28f); quadTo(cx + 26f, cy - 36f, cx + 42f, cy - 26f) }
+        c.drawPath(lBrow, darkBrown); c.drawPath(rBrow, darkBrown)
+        // Glossy eyes with crisp catchlights & 1940s winged eyelashes
+        c.drawCircle(cx - 24f, cy - 8f, 9.5f, black)
+        c.drawCircle(cx + 24f, cy - 8f, 9.5f, black)
+        c.drawCircle(cx - 21f, cy - 11f, 3.2f, white)
+        c.drawCircle(cx + 27f, cy - 11f, 3.2f, white)
+        c.drawLine(cx - 32f, cy - 14f, cx - 40f, cy - 20f, lash)
+        c.drawLine(cx + 32f, cy - 14f, cx + 40f, cy - 20f, lash)
+        // Cheerful crimson-red lipstick smile
+        val mouthDark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(24, 14, 16); strokeWidth = 5f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
+        }
+        val lipFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(196, 36, 30); strokeWidth = 10f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
+        }
+        val smile = Path().apply { moveTo(cx - 24f, cy + 24f); quadTo(cx - 2f, cy + 44f, cx + 24f, cy + 22f) }
+        c.drawPath(smile, lipFill)
+        c.drawPath(smile, mouthDark)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Peggy Carter khaki/tan SSR military officer jacket torso matching reference photo */
+    fun createPeggyTorsoTexture(): Int {
+        val w = 1024; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        // Tan / khaki uniform base
+        c.drawColor(Color.rgb(194, 168, 126))
+        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(34, 24, 16); strokeWidth = 6f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        }
+        val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(24, 20, 18); style = Paint.Style.FILL }
+        val shirtWhite = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(246, 246, 242); style = Paint.Style.FILL }
+        val oliveTie = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(156, 174, 108); style = Paint.Style.FILL }
+        val gold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(206, 152, 52); style = Paint.Style.FILL }
+        val goldShade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(142, 98, 24); strokeWidth = 4f; style = Paint.Style.STROKE }
+        val beltBrown = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(112, 76, 52); style = Paint.Style.FILL }
+        val buckleSilver = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(164, 150, 132); style = Paint.Style.FILL }
+        val cx = 256f
+
+        // Subtle curved feminine waist shadows
+        val lW = Path().apply { moveTo(0f, 512f); lineTo(56f, 512f); quadTo(100f, 360f, 24f, 190f); lineTo(0f, 190f); close() }
+        val rW = Path().apply { moveTo(512f, 512f); lineTo(456f, 512f); quadTo(412f, 360f, 488f, 190f); lineTo(512f, 190f); close() }
+        c.drawPath(lW, black); c.drawPath(rW, black)
+
+        // Crisp white shirt V-opening at collar
+        val vShirt = Path().apply { moveTo(cx - 102f, 0f); lineTo(cx + 102f, 0f); lineTo(cx, 195f); close() }
+        c.drawPath(vShirt, shirtWhite)
+        c.drawPath(vShirt, outline)
+        // Olive-green necktie
+        val tieKnot = Path().apply { moveTo(cx - 26f, 26f); lineTo(cx + 26f, 26f); lineTo(cx + 18f, 70f); lineTo(cx - 18f, 70f); close() }
+        val tieBody = Path().apply { moveTo(cx - 18f, 70f); lineTo(cx + 18f, 70f); lineTo(cx + 38f, 148f); lineTo(cx, 188f); lineTo(cx - 38f, 148f); close() }
+        c.drawPath(tieBody, oliveTie); c.drawPath(tieBody, outline)
+        c.drawPath(tieKnot, oliveTie); c.drawPath(tieKnot, outline)
+        // White shirt collar flaps
+        val colL = Path().apply { moveTo(cx - 106f, 0f); lineTo(cx - 24f, 10f); lineTo(cx - 60f, 92f); close() }
+        val colR = Path().apply { moveTo(cx + 106f, 0f); lineTo(cx + 24f, 10f); lineTo(cx + 60f, 92f); close() }
+        c.drawPath(colL, shirtWhite); c.drawPath(colL, outline)
+        c.drawPath(colR, shirtWhite); c.drawPath(colR, outline)
+
+        // Center jacket placket & small gold buttons
+        c.drawLine(cx - 18f, 196f, cx - 18f, 404f, outline)
+        c.drawLine(cx + 18f, 196f, cx + 18f, 404f, outline)
+        for (by in listOf(228f, 286f, 344f)) {
+            c.drawCircle(cx, by, 7f, outline)
+        }
+        // Two buttoned chest flap pockets
+        c.drawRoundRect(cx - 154f, 210f, cx - 50f, 332f, 10f, 10f, outline)
+        c.drawLine(cx - 154f, 248f, cx - 102f, 266f, outline); c.drawLine(cx - 50f, 248f, cx - 102f, 266f, outline)
+        c.drawCircle(cx - 102f, 248f, 6f, outline)
+        c.drawRoundRect(cx + 50f, 210f, cx + 154f, 332f, 10f, 10f, outline)
+        c.drawLine(cx + 50f, 248f, cx + 102f, 266f, outline); c.drawLine(cx + 154f, 248f, cx + 102f, 266f, outline)
+        c.drawCircle(cx + 102f, 248f, 6f, outline)
+
+        // Braided golden aiguillette shoulder cord on Peggy's right (viewer left)
+        for (i in 0..6) {
+            val ax = cx - 122f - i * 10f
+            val ay = 98f + i * 32f
+            c.drawOval(ax - 12f, ay - 22f, ax + 12f, ay + 22f, gold)
+            c.drawOval(ax - 12f, ay - 22f, ax + 12f, ay + 22f, goldShade)
+        }
+        // Shoulder rank pins
+        c.drawRect(cx - 146f, 34f, cx - 110f, 64f, gold); c.drawRect(cx - 146f, 34f, cx - 110f, 64f, outline)
+        c.drawRect(cx + 110f, 34f, cx + 146f, 64f, gold); c.drawRect(cx + 110f, 34f, cx + 146f, 64f, outline)
+
+        // Golden shield-star officer badge on viewer right chest
+        val bx = cx + 124f; val by = 212f
+        val shield = Path().apply {
+            moveTo(bx, by - 58f); lineTo(bx + 44f, by - 40f); lineTo(bx + 48f, by + 16f)
+            quadTo(bx + 32f, by + 56f, bx, by + 68f)
+            quadTo(bx - 32f, by + 56f, bx - 48f, by + 16f); lineTo(bx - 44f, by - 40f); close()
+        }
+        c.drawPath(shield, gold); c.drawPath(shield, outline)
+        c.drawCircle(bx, by + 4f, 30f, goldShade)
+        val star = Path().apply {
+            for (k in 0..9) {
+                val r = if (k % 2 == 0) 22f else 9f
+                val ang = Math.toRadians((k * 36 - 90).toDouble())
+                val sx = bx + (kotlin.math.cos(ang) * r).toFloat()
+                val sy = by + 4f + (kotlin.math.sin(ang) * r).toFloat()
+                if (k == 0) moveTo(sx, sy) else lineTo(sx, sy)
+            }
+            close()
+        }
+        c.drawPath(star, outline)
+
+        // Dark-brown leather belt with rectangular silver buckle & side eyelets
+        c.drawRect(36f, 404f, 476f, 478f, beltBrown)
+        c.drawRect(36f, 404f, 476f, 478f, outline)
+        c.drawRect(cx - 42f, 396f, cx + 42f, 486f, buckleSilver)
+        c.drawRect(cx - 42f, 396f, cx + 42f, 486f, outline)
+        for (ex in listOf(cx + 88f, cx + 112f)) {
+            c.drawCircle(ex, 424f, 6f, outline); c.drawCircle(ex, 456f, 6f, outline)
+        }
+        // Back panel belt & jacket seam
+        c.drawRect(512f, 404f, 1024f, 478f, beltBrown)
+        c.drawLine(768f, 60f, 768f, 404f, outline)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Peggy Carter emerald/navy plaid pleated skirt over bare peach legs & glossy black heels */
+    fun createPeggyLegAtlasTexture(): Int {
+        val w = 256; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        // Upper 62% = dark emerald/navy tartan pleated skirt
+        c.drawColor(Color.rgb(22, 62, 56))
+        val navy = Paint().apply { color = Color.rgb(16, 36, 56) }
+        val teal = Paint().apply { color = Color.rgb(34, 88, 82) }
+        val pleat = Paint().apply { color = Color.rgb(10, 24, 24); strokeWidth = 5f }
+        // Tartan vertical/horizontal checks
+        for (x in 0 until w step 48) {
+            c.drawRect(x.toFloat(), 0f, (x + 18).toFloat(), 320f, navy)
+            c.drawRect((x + 28).toFloat(), 0f, (x + 36).toFloat(), 320f, teal)
+        }
+        for (y in 0 until 320 step 56) {
+            c.drawRect(0f, y.toFloat(), w.toFloat(), (y + 18).toFloat(), navy)
+            c.drawRect(0f, (y + 30).toFloat(), w.toFloat(), (y + 38).toFloat(), teal)
+        }
+        for (px in listOf(64f, 128f, 192f)) c.drawLine(px, 0f, px, 320f, pleat)
+        // Bare peach shins below skirt hem
+        c.drawRect(0f, 316f, w.toFloat(), 436f, Paint().apply { color = Color.rgb(242, 206, 178) })
+        // Dark hem line
+        c.drawRect(0f, 310f, w.toFloat(), 326f, Paint().apply { color = Color.rgb(14, 22, 24) })
+        // Glossy black shoes / heels at bottom
+        c.drawRect(0f, 434f, w.toFloat(), h.toFloat(), Paint().apply { color = Color.rgb(20, 22, 26) })
+        return loadTexture(bmp, repeat = false)
+    }
+
+    // ==================== ACT 4 ROSTER & NPC TEXTURES ====================
+
+    /** Ant-Man classic crimson/black/silver LEGO suit torso with chest Pym regulator dial & belt */
+    fun createAntManTorsoTexture(): Int {
+        val w = 1024; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(26, 28, 34))
+        val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(198, 28, 34) }
+        val redDark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(140, 18, 24) }
+        val silver = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(198, 206, 214) }
+        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(12, 12, 16); strokeWidth = 5f; style = Paint.Style.STROKE }
+        val cx = 256f
+        // Iconic red chest V-panels
+        val vPanel = Path().apply {
+            moveTo(cx - 170f, 24f); lineTo(cx + 170f, 24f); lineTo(cx + 112f, 360f); lineTo(cx, 392f); lineTo(cx - 112f, 360f); close()
+        }
+        c.drawPath(vPanel, red); c.drawPath(vPanel, outline)
+        // Silver ribs & seams
+        c.drawRect(cx - 46f, 24f, cx + 46f, 118f, silver); c.drawRect(cx - 46f, 24f, cx + 46f, 118f, outline)
+        c.drawRect(cx - 118f, 178f, cx - 32f, 204f, silver)
+        c.drawRect(cx + 32f, 178f, cx + 118f, 204f, silver)
+        c.drawRect(cx - 88f, 260f, cx + 88f, 286f, redDark)
+        // Circular silver chest regulator button
+        c.drawCircle(cx, 152f, 34f, silver); c.drawCircle(cx, 152f, 34f, outline)
+        c.drawCircle(cx, 152f, 16f, Paint().apply { color = Color.rgb(220, 46, 46) })
+        // Silver & red utility belt
+        c.drawRect(0f, 396f, 512f, 472f, Paint().apply { color = Color.rgb(44, 48, 56) })
+        c.drawRect(cx - 48f, 390f, cx + 48f, 478f, silver); c.drawRect(cx - 48f, 390f, cx + 48f, 478f, outline)
+        // Back panel
+        c.drawRect(590f, 40f, 946f, 370f, red)
+        c.drawRect(744f, 40f, 792f, 370f, silver)
+        c.drawRect(512f, 396f, 1024f, 472f, Paint().apply { color = Color.rgb(44, 48, 56) })
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Ant-Man metallic silver & crimson helmet face with translucent red visor eyes & respirator */
+    fun createAntManHelmetFaceTexture(): Int {
+        val w = 512; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(186, 194, 204))
+        val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(22, 24, 30) }
+        val redVisor = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(224, 42, 46) }
+        val visorGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 130, 120) }
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(26, 28, 34); strokeWidth = 5f; style = Paint.Style.STROKE }
+        val cx = w * 0.5f; val cy = h * 0.5f
+        // Red forehead crest
+        c.drawRect(cx - 95f, 0f, cx + 95f, 52f, Paint().apply { color = Color.rgb(188, 28, 34) })
+        // Dark goggle frame + red insectoid lenses
+        c.drawRoundRect(cx - 104f, cy - 42f, cx - 10f, cy + 20f, 22f, 22f, dark)
+        c.drawRoundRect(cx + 10f, cy - 42f, cx + 104f, cy + 20f, 22f, 22f, dark)
+        c.drawRoundRect(cx - 94f, cy - 32f, cx - 20f, cy + 10f, 16f, 16f, redVisor)
+        c.drawRoundRect(cx + 20f, cy - 32f, cx + 94f, cy + 10f, 16f, 16f, redVisor)
+        c.drawOval(cx - 80f, cy - 26f, cx - 44f, cy - 8f, visorGlow)
+        c.drawOval(cx + 44f, cy - 26f, cx + 80f, cy - 8f, visorGlow)
+        // Lower silver respirator grille
+        c.drawRoundRect(cx - 56f, cy + 26f, cx + 56f, cy + 84f, 12f, 12f, dark)
+        for (gx in listOf(cx - 32f, cx, cx + 32f)) {
+            c.drawLine(gx, cy + 36f, gx, cy + 74f, Paint().apply { color = Color.rgb(186, 194, 204); strokeWidth = 5f })
+        }
+        c.drawRoundRect(cx - 56f, cy + 26f, cx + 56f, cy + 84f, 12f, 12f, stroke)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Ant-Man crimson & charcoal leg atlas */
+    fun createAntManLegAtlasTexture(): Int {
+        val w = 256; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(26, 28, 34))
+        val red = Paint().apply { color = Color.rgb(196, 28, 34) }
+        val silver = Paint().apply { color = Color.rgb(186, 194, 204) }
+        c.drawRect(0f, 40f, w.toFloat(), 210f, red)
+        c.drawRect(24f, 204f, w - 24f, 240f, silver)
+        c.drawRect(0f, 340f, w.toFloat(), h.toFloat(), red)
+        c.drawRect(0f, 440f, w.toFloat(), h.toFloat(), Paint().apply { color = Color.rgb(20, 22, 26) })
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Bucky (Winter Soldier) dark navy/black tactical jacket torso with chest straps & ammo belt */
+    fun createBuckyTorsoTexture(): Int {
+        val w = 1024; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(30, 36, 48))
+        val leather = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 20, 26) }
+        val silver = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(182, 190, 202) }
+        val strap = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(68, 76, 92); strokeWidth = 24f }
+        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(10, 12, 16); strokeWidth = 5f; style = Paint.Style.STROKE }
+        val cx = 256f
+        // Diagonal tactical chest harness & silver buckles
+        c.drawLine(cx - 170f, 20f, cx + 120f, 400f, strap)
+        c.drawRect(cx - 48f, 180f, cx + 22f, 226f, silver)
+        c.drawRect(cx - 48f, 180f, cx + 22f, 226f, outline)
+        // Armored collar & seam lines
+        c.drawRect(cx - 88f, 10f, cx + 88f, 64f, leather)
+        c.drawLine(cx + 36f, 64f, cx + 36f, 400f, outline)
+        // Tactical waist belt & pouches
+        c.drawRect(0f, 396f, 512f, 474f, leather)
+        for (px in listOf(cx - 140f, cx - 72f, cx + 72f, cx + 140f)) {
+            c.drawRect(px - 22f, 408f, px + 22f, 462f, Paint().apply { color = Color.rgb(54, 58, 66) })
+            c.drawRect(px - 22f, 408f, px + 22f, 462f, outline)
+        }
+        c.drawRect(cx - 32f, 402f, cx + 32f, 468f, silver)
+        // Back panel
+        c.drawRect(512f, 396f, 1024f, 474f, leather)
+        c.drawLine(640f, 20f, 896f, 396f, strap)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Bucky stern face with brown beard stubble */
+    fun createBuckyFaceTexture(): Int {
+        val w = 512; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(240, 202, 174))
+        val beard = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(66, 48, 36) }
+        val eye = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 18, 22) }
+        val brow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(48, 34, 24); strokeWidth = 9f; strokeCap = Paint.Cap.ROUND }
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        val cx = w * 0.5f; val cy = h * 0.5f
+        // Stubble jaw
+        c.drawRoundRect(cx - 72f, cy + 16f, cx + 72f, cy + 78f, 28f, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(95, 72, 52, 38) })
+        c.drawLine(cx - 64f, cy - 34f, cx - 20f, cy - 22f, brow)
+        c.drawLine(cx + 64f, cy - 34f, cx + 20f, cy - 22f, brow)
+        c.drawCircle(cx - 38f, cy - 4f, 13f, eye); c.drawCircle(cx + 38f, cy - 4f, 13f, eye)
+        c.drawCircle(cx - 42f, cy - 9f, 4f, white); c.drawCircle(cx + 34f, cy - 9f, 4f, white)
+        c.drawLine(cx - 32f, cy + 36f, cx + 32f, cy + 36f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(52, 34, 28); strokeWidth = 7f })
+        c.drawRect(cx - 56f, cy + 56f, cx + 56f, cy + 72f, beard)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Ava Starr (Ghost) white/silver phased stealth suit torso with dark grey panel lines & chest core */
+    fun createAvaStarrTorsoTexture(): Int {
+        val w = 1024; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(220, 226, 234))
+        val grey = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(72, 78, 88) }
+        val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(34, 38, 46) }
+        val redGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(230, 42, 48) }
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(52, 58, 66); strokeWidth = 6f; style = Paint.Style.STROKE }
+        val cx = 256f
+        // Stealth ribbing panels
+        c.drawRect(cx - 172f, 24f, cx - 90f, 380f, grey)
+        c.drawRect(cx + 90f, 24f, cx + 172f, 380f, grey)
+        c.drawCircle(cx, 162f, 46f, dark); c.drawCircle(cx, 162f, 26f, redGlow)
+        c.drawCircle(cx, 162f, 46f, stroke)
+        for (ry in listOf(254f, 304f, 354f)) {
+            c.drawLine(cx - 86f, ry, cx + 86f, ry, stroke)
+        }
+        c.drawRect(0f, 398f, 512f, 472f, dark)
+        c.drawRect(cx - 38f, 408f, cx + 38f, 460f, grey)
+        // Back panel
+        c.drawRect(732f, 36f, 804f, 370f, grey)
+        c.drawCircle(768f, 160f, 30f, dark); c.drawCircle(768f, 160f, 14f, redGlow)
+        c.drawRect(512f, 398f, 1024f, 472f, dark)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Ava Starr white masked helmet face with glowing multi-red tactical goggles */
+    fun createAvaStarrFaceTexture(): Int {
+        val w = 512; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(226, 232, 238))
+        val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(26, 30, 38) }
+        val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(235, 36, 42) }
+        val hot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 160, 150) }
+        val cx = w * 0.5f; val cy = h * 0.5f
+        // Full dark face visor band
+        c.drawRoundRect(cx - 118f, cy - 52f, cx + 118f, cy + 44f, 32f, 32f, dark)
+        // Signature asymmetric glowing red optic lenses
+        c.drawCircle(cx - 48f, cy - 6f, 26f, red); c.drawCircle(cx - 48f, cy - 6f, 10f, hot)
+        c.drawCircle(cx + 42f, cy - 12f, 20f, red); c.drawCircle(cx + 42f, cy - 12f, 8f, hot)
+        c.drawCircle(cx + 76f, cy + 12f, 11f, red)
+        c.drawCircle(cx - 12f, cy + 16f, 10f, red)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Yelena Belova olive-green tactical vest over crisp black/white stealth suit with golden belt pouches */
+    fun createYelenaTorsoTexture(): Int {
+        val w = 1024; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(26, 28, 34))
+        val olive = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(86, 104, 62) }
+        val oliveDark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(58, 72, 42) }
+        val gold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(228, 194, 96) }
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(232, 236, 240) }
+        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(16, 18, 22); strokeWidth = 5f; style = Paint.Style.STROKE }
+        val cx = 256f
+        // White inner undershirt collar V
+        c.drawRect(cx - 44f, 0f, cx + 44f, 148f, white)
+        // Iconic olive-green tactical vest with pockets ("lots of pockets!")
+        c.drawRect(cx - 148f, 34f, cx - 24f, 386f, olive); c.drawRect(cx - 148f, 34f, cx - 24f, 386f, outline)
+        c.drawRect(cx + 24f, 34f, cx + 148f, 386f, olive); c.drawRect(cx + 24f, 34f, cx + 148f, 386f, outline)
+        for (px in listOf(cx - 128f, cx + 44f)) {
+            for (py in listOf(130f, 250f)) {
+                c.drawRect(px, py, px + 84f, py + 76f, oliveDark)
+                c.drawRect(px, py, px + 84f, py + 76f, outline)
+            }
+        }
+        // Golden utility belt
+        c.drawRect(0f, 398f, 512f, 474f, Paint().apply { color = Color.rgb(42, 44, 48) })
+        c.drawRect(cx - 38f, 394f, cx + 38f, 478f, gold); c.drawRect(cx - 38f, 394f, cx + 38f, 478f, outline)
+        // Back vest
+        c.drawRect(610f, 34f, 926f, 386f, olive); c.drawRect(610f, 34f, 926f, 386f, outline)
+        c.drawRect(512f, 398f, 1024f, 474f, Paint().apply { color = Color.rgb(42, 44, 48) })
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Yelena fierce blonde-browed minifigure face */
+    fun createYelenaFaceTexture(): Int {
+        val w = 512; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(246, 210, 184))
+        val eye = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 18, 22) }
+        val lash = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 18, 22); strokeWidth = 6f; strokeCap = Paint.Cap.ROUND }
+        val brow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(168, 134, 72); strokeWidth = 8f; strokeCap = Paint.Cap.ROUND }
+        val lips = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(196, 98, 92); strokeWidth = 7f; strokeCap = Paint.Cap.ROUND }
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        val cx = w * 0.5f; val cy = h * 0.5f
+        c.drawLine(cx - 64f, cy - 34f, cx - 22f, cy - 26f, brow)
+        c.drawLine(cx + 64f, cy - 34f, cx + 22f, cy - 26f, brow)
+        c.drawCircle(cx - 38f, cy - 4f, 13f, eye); c.drawCircle(cx + 38f, cy - 4f, 13f, eye)
+        c.drawLine(cx - 52f, cy - 12f, cx - 60f, cy - 20f, lash)
+        c.drawLine(cx + 52f, cy - 12f, cx + 60f, cy - 20f, lash)
+        c.drawCircle(cx - 42f, cy - 9f, 4f, white); c.drawCircle(cx + 34f, cy - 9f, 4f, white)
+        c.drawLine(cx - 28f, cy + 34f, cx + 28f, cy + 28f, lips)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** John Walker (NPC inside Avengers Tower) dark-navy US Agent tactical torso with red/white chest stripes */
+    fun createJohnWalkerTorsoTexture(): Int {
+        val w = 1024; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(22, 30, 48))
+        val red = Paint().apply { color = Color.rgb(176, 28, 34) }
+        val white = Paint().apply { color = Color.rgb(228, 232, 238) }
+        val silver = Paint().apply { color = Color.rgb(196, 202, 210) }
+        val cx = 256f
+        // Iconic dark tactical red & white stripes across torso
+        c.drawRect(cx - 110f, 226f, cx - 62f, 396f, red)
+        c.drawRect(cx - 50f, 226f, cx - 12f, 396f, white)
+        c.drawRect(cx + 12f, 226f, cx + 50f, 396f, white)
+        c.drawRect(cx + 62f, 226f, cx + 110f, 396f, red)
+        // Silver chest star emblem
+        c.drawCircle(cx, 134f, 38f, silver)
+        c.drawRect(0f, 396f, 512f, 474f, Paint().apply { color = Color.rgb(42, 30, 26) })
+        c.drawRect(cx - 34f, 404f, cx + 34f, 466f, silver)
+        c.drawRect(512f, 396f, 1024f, 474f, Paint().apply { color = Color.rgb(42, 30, 26) })
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Classic 90s LEGO Cyclops face: medium-blue cowl, peach jaw, golden-yellow wrap-around visor & glowing red optic slit */
+    fun createCyclopsFaceTexture(): Int {
+        val w = 512; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        // Base royal-medium blue cowl
+        c.drawColor(Color.rgb(29, 110, 224))
+        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(16, 20, 32); strokeWidth = 5f; style = Paint.Style.STROKE }
+        val peach = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(246, 208, 178) }
+        val yellow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 214, 40) }
+        val darkRed = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(185, 16, 22) }
+        val brightRed = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 36, 36) }
+        val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 150, 140) }
+        val frown = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(24, 18, 18); strokeWidth = 6f; strokeCap = Paint.Cap.ROUND }
+
+        val cx = w * 0.5f; val cy = h * 0.5f
+        // Peach lower-face opening inside cowl (mouth & chin)
+        val jaw = Path().apply {
+            moveTo(cx - 72f, cy - 2f)
+            lineTo(cx + 72f, cy - 2f)
+            lineTo(cx + 66f, cy + 56f)
+            lineTo(cx + 28f, cy + 72f)
+            lineTo(cx - 28f, cy + 72f)
+            lineTo(cx - 66f, cy + 56f)
+            close()
+        }
+        c.drawPath(jaw, peach)
+        c.drawPath(jaw, outline)
+
+        // Stern determined frown
+        c.drawLine(cx - 26f, cy + 32f, cx + 26f, cy + 28f, frown)
+        c.drawLine(cx - 26f, cy + 32f, cx - 32f, cy + 37f, frown)
+
+        // Iconic golden-yellow wrap-around ruby-quartz visor band
+        val visor = android.graphics.RectF(cx - 108f, cy - 44f, cx + 108f, cy + 12f)
+        c.drawRoundRect(visor, 18f, 18f, yellow)
+        c.drawRoundRect(visor, 18f, 18f, outline)
+        // Side temple straps extending toward back
+        c.drawRect(cx - 165f, cy - 26f, cx - 102f, cy + 4f, yellow)
+        c.drawRect(cx + 102f, cy - 26f, cx + 165f, cy + 4f, yellow)
+        // Crimson glowing optic slit
+        val slit = android.graphics.RectF(cx - 86f, cy - 28f, cx + 86f, cy - 4f)
+        c.drawRoundRect(slit, 10f, 10f, darkRed)
+        val core = android.graphics.RectF(cx - 78f, cy - 23f, cx + 78f, cy - 9f)
+        c.drawRoundRect(core, 7f, 7f, brightRed)
+        c.drawLine(cx - 56f, cy - 18f, cx + 48f, cy - 18f, sheen.apply { strokeWidth = 4f; strokeCap = Paint.Cap.ROUND })
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Classic 90s LEGO Cyclops torso: royal blue suit, yellow diagonal & vertical harness, red X medallion & pouch belt */
+    fun createCyclopsTorsoTexture(): Int {
+        val w = 1024; val h = 512
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(29, 110, 224))
+        val yellow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 214, 40) }
+        val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(218, 28, 34) }
+        val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 22, 32) }
+        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 22, 32); strokeWidth = 6f; style = Paint.Style.STROKE }
+        val muscle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 42, 92); strokeWidth = 5f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+
+        // Front panel [0..512]
+        val cx = 256f
+        // Subtle blue musculature contour lines matching reference
+        c.drawLine(cx - 108f, 168f, cx - 12f, 176f, muscle)
+        c.drawLine(cx + 108f, 168f, cx + 12f, 176f, muscle)
+        c.drawLine(cx - 72f, 232f, cx + 52f, 232f, muscle)
+        c.drawLine(cx - 64f, 294f, cx + 48f, 294f, muscle)
+        c.drawLine(cx - 48f, 354f, cx + 42f, 354f, muscle)
+        c.drawLine(cx, 176f, cx, 382f, muscle)
+
+        // Vertical golden-yellow chest strap running up from belt to left shoulder (viewer's right)
+        c.drawRect(cx + 26f, 0f, cx + 82f, 406f, yellow)
+        c.drawRect(cx + 26f, 0f, cx + 82f, 406f, outline)
+        // Strap pouch segment lines
+        for (sy in listOf(210f, 270f, 330f)) {
+            c.drawLine(cx + 26f, sy, cx + 82f, sy, outline)
+        }
+
+        // Diagonal golden-yellow cross-chest strap from right shoulder down to X medallion
+        val diag = Path().apply {
+            moveTo(cx - 144f, 12f)
+            lineTo(cx - 98f, 0f)
+            lineTo(cx + 68f, 92f)
+            lineTo(cx + 38f, 134f)
+            close()
+        }
+        c.drawPath(diag, yellow)
+        c.drawPath(diag, outline)
+        // Segmented hash marks along diagonal bandolier
+        for (k in 1..4) {
+            val t = k / 5f
+            val x1 = (cx - 144f) + (cx + 38f - (cx - 144f)) * t
+            val y1 = 12f + (134f - 12f) * t
+            val x2 = (cx - 98f) + (cx + 68f - (cx - 98f)) * t
+            val y2 = 0f + (92f - 0f) * t
+            c.drawLine(x1, y1, x2, y2, outline)
+        }
+
+        // Iconic round X-Men chest medallion (yellow rim, black inner ring, red X)
+        val mx = cx + 54f; val my = 112f
+        c.drawCircle(mx, my, 48f, yellow); c.drawCircle(mx, my, 48f, outline)
+        c.drawCircle(mx, my, 36f, black)
+        val xPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(228, 34, 38); strokeWidth = 14f; strokeCap = Paint.Cap.ROUND }
+        c.drawLine(mx - 20f, my - 20f, mx + 20f, my + 20f, xPaint)
+        c.drawLine(mx + 20f, my - 20f, mx - 20f, my + 20f, xPaint)
+
+        // Yellow utility pouch belt at waist + red X buckle
+        c.drawRect(0f, 396f, 512f, 482f, yellow)
+        c.drawRect(0f, 396f, 512f, 482f, outline)
+        for (px in listOf(58f, 118f, 178f, 334f, 394f, 454f)) {
+            c.drawLine(px, 396f, px, 482f, outline)
+        }
+        // Center red-and-black X buckle
+        c.drawRect(cx - 46f, 394f, cx + 46f, 484f, black)
+        c.drawRect(cx - 46f, 394f, cx + 46f, 484f, outline)
+        c.drawLine(cx - 28f, 412f, cx + 28f, 466f, xPaint)
+        c.drawLine(cx + 28f, 412f, cx - 28f, 466f, xPaint)
+
+        // Back panel [512..1024]
+        val bx = 768f
+        c.drawRect(bx + 26f, 0f, bx + 82f, 406f, yellow); c.drawRect(bx + 26f, 0f, bx + 82f, 406f, outline)
+        val diagB = Path().apply {
+            moveTo(bx - 138f, 16f); lineTo(bx - 92f, 0f); lineTo(bx + 68f, 108f); lineTo(bx + 36f, 148f); close()
+        }
+        c.drawPath(diagB, yellow); c.drawPath(diagB, outline)
+        c.drawRect(512f, 396f, 1024f, 482f, yellow); c.drawRect(512f, 396f, 1024f, 482f, outline)
+        return loadTexture(bmp, repeat = false)
+    }
+
+    /** Classic 90s LEGO Cyclops leg atlas: blue legs, yellow thigh accents, yellow shin straps/pouches & yellow boots */
+    fun createCyclopsLegAtlasTexture(): Int {
+        val w = 512; val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(29, 110, 224))
+        val yellow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 214, 40) }
+        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 22, 32); strokeWidth = 4f; style = Paint.Style.STROKE }
+        for (panelX in listOf(0f, 256f)) {
+            // Yellow upper thigh trunks trim
+            val trunk = Path().apply {
+                moveTo(panelX + 24f, 0f)
+                lineTo(panelX + 232f, 0f)
+                lineTo(panelX + 160f, 54f)
+                lineTo(panelX + 42f, 44f)
+                close()
+            }
+            c.drawPath(trunk, yellow); c.drawPath(trunk, outline)
+            // Yellow strapped knee/shin tactical pouch band
+            c.drawRect(panelX + 14f, 88f, panelX + 242f, 132f, yellow)
+            c.drawRect(panelX + 14f, 88f, panelX + 242f, 132f, outline)
+            for (sx in listOf(panelX + 68f, panelX + 128f, panelX + 188f)) {
+                c.drawLine(sx, 88f, sx, 132f, outline)
+            }
+            c.drawCircle(panelX + 98f, 110f, 6f, outline)
+            c.drawCircle(panelX + 158f, 110f, 6f, outline)
+            // Classic yellow folded cuff boots at bottom!
+            c.drawRect(panelX, 178f, panelX + 256f, 256f, yellow)
+            c.drawLine(panelX, 178f, panelX + 256f, 178f, outline)
+        }
+        return loadTexture(bmp, repeat = false)
+    }
 }

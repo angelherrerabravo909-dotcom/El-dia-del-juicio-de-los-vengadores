@@ -1176,4 +1176,354 @@ object MeshBuilders {
         }
         return GlMesh(verts.toFloatArray(), inds.toShortArray())
     }
+
+    /** Helper to compute smooth per-vertex normals from a (rings+1) x (slices+1) grid of positions */
+    private fun computeGridNormals(px: FloatArray, py: FloatArray, pz: FloatArray, rings: Int, slices: Int, wrapX: Boolean): FloatArray {
+        val row = slices + 1
+        val normals = FloatArray(px.size * 3)
+        for (i in 0..rings) {
+            for (j in 0..slices) {
+                val idx = i * row + j
+                val jL = if (j > 0) j - 1 else if (wrapX) slices - 1 else 0
+                val jR = if (j < slices) j + 1 else if (wrapX) 1 else slices
+                val iD = if (i > 0) i - 1 else 0
+                val iU = if (i < rings) i + 1 else rings
+
+                val dxU = px[i * row + jR] - px[i * row + jL]
+                val dyU = py[i * row + jR] - py[i * row + jL]
+                val dzU = pz[i * row + jR] - pz[i * row + jL]
+
+                val dxV = px[iU * row + j] - px[iD * row + j]
+                val dyV = py[iU * row + j] - py[iD * row + j]
+                val dzV = pz[iU * row + j] - pz[iD * row + j]
+
+                // Outward normal: tangent_V cross tangent_U (for rings going bottom->top, theta CCW)
+                var nx = dyV * dzU - dzV * dyU
+                var ny = dzV * dxU - dxV * dzU
+                var nz = dxV * dyU - dyV * dxU
+                val len = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
+                if (len > 1e-5f) {
+                    nx /= len; ny /= len; nz /= len
+                } else {
+                    nx = 0f; ny = 1f; nz = 0f
+                }
+                normals[idx * 3] = nx
+                normals[idx * 3 + 1] = ny
+                normals[idx * 3 + 2] = nz
+            }
+        }
+        return normals
+    }
+
+    /**
+     * High-resolution sculpted natural mountain peak (base y=0 radius ~0.55, peak y=1)
+     * variant 0 = Green Alpine ridged peak (sweeping concave flanks + sharp arêtes)
+     * variant 1 = Desert Spitzkoppe granite dome (rounded steep summit + layered buttresses & diagonal gullies)
+     * variant 2 = Jagged twin-ridged snow massif
+     */
+    fun buildSculptedMountain(rings: Int = 22, slices: Int = 40, variant: Int = 0): GlMesh {
+        val row = slices + 1
+        val count = (rings + 1) * row
+        val px = FloatArray(count)
+        val py = FloatArray(count)
+        val pz = FloatArray(count)
+        val pu = FloatArray(count)
+        val pv = FloatArray(count)
+
+        val peakShiftX = when (variant) { 1 -> 0.03f; 2 -> -0.04f; else -> 0.02f }
+        val peakShiftZ = when (variant) { 1 -> -0.02f; 2 -> 0.03f; else -> -0.02f }
+
+        for (i in 0..rings) {
+            val t = i.toFloat() / rings // 0 = base apron, 1 = summit
+            for (j in 0..slices) {
+                val frac = j.toFloat() / slices
+                val theta = (if (j == slices) 0f else frac) * 2f * PI.toFloat()
+                val cT = cos(theta)
+                val sT = sin(theta)
+
+                // Sculpted radial ridges & natural asymmetry
+                val rBase: Float
+                var hVal: Float
+                when (variant) {
+                    1 -> {
+                        // Spitzkoppe Desert Granite Dome: broad rocky base rising steeply into rounded sculpted peak + flanking sub-domes
+                        val dome = Math.pow((1.0 - t * 0.90), 1.35).toFloat()
+                        val subDome1 = kotlin.math.max(0f, cos(theta - 0.8f)) * (1f - t) * t * 0.95f
+                        val subDome2 = kotlin.math.max(0f, cos(theta - 3.6f)) * (1f - t) * t * 0.85f
+                        val diagGully = kotlin.math.abs(sin(theta * 5f + t * 5.2f))
+                        val ridgeBoost = Math.pow(diagGully.toDouble(), 0.7).toFloat() * 0.14f * (1f - t * 0.45f)
+                        val rough = sin(theta * 9f + t * 8f) * 0.035f * (1f - t * 0.35f) +
+                            cos(theta * 14f - t * 11f) * 0.02f * (1f - t * 0.2f)
+                        rBase = (0.04f + dome * 0.56f + subDome1 * 0.22f + subDome2 * 0.18f + ridgeBoost + rough).coerceAtLeast(0.015f)
+                        // Rounded summit shoulder profile
+                        hVal = Math.pow(t.toDouble(), 0.82).toFloat()
+                        hVal += kotlin.math.max(0f, cos(theta - 0.8f)) * sin(t * PI.toFloat()) * 0.06f
+                        hVal -= (1f - diagGully) * 0.04f * (1f - t) * t * 2.2f
+                    }
+                    2 -> {
+                        // Jagged Snow-Capped Alpine Massif: dramatic sharp arêtes & carved couloirs
+                        val arete1 = kotlin.math.abs(cos(theta * 2.5f + 0.4f))
+                        val arete2 = kotlin.math.abs(sin(theta * 4f - t * 2.2f))
+                        val flare = Math.pow((1.0 - t), 1.38).toFloat()
+                        val rough = sin(theta * 11f + t * 9f) * 0.042f * (1f - t * 0.4f) +
+                            cos(theta * 17f + t * 13f) * 0.02f
+                        rBase = (0.02f + flare * (0.48f + arete1 * 0.24f + arete2 * 0.09f) + rough).coerceAtLeast(0.01f)
+                        hVal = t + arete1 * 0.08f * (1f - t) * t * 2f - (1f - arete2) * 0.045f * sin(t * PI.toFloat())
+                    }
+                    else -> {
+                        // Green Alpine Ridged Peak (matching Image 1: graceful concave foothills + sharp sweeping ridges!)
+                        val arete = kotlin.math.abs(cos(theta * 2.5f - 0.25f))
+                        val secondary = kotlin.math.abs(sin(theta * 5f + t * 1.4f))
+                        val flare = Math.pow((1.0 - t), 1.50).toFloat()
+                        val gully = (1f - secondary) * 0.055f * sin(t * PI.toFloat())
+                        val rough = sin(theta * 8f + t * 6.5f) * 0.026f * (1f - t * 0.5f) +
+                            cos(theta * 13f - t * 8f) * 0.014f * (1f - t * 0.3f)
+                        rBase = (0.022f + flare * (0.48f + arete * 0.25f) - gully * 0.65f + rough).coerceAtLeast(0.012f)
+                        hVal = t + arete * 0.05f * sin(t * PI.toFloat()) - gully * 0.55f
+                    }
+                }
+
+                // Force exact crisp apex convergence at top ring & smooth ground skirt at bottom ring
+                val finalR = if (i == rings) 0.018f else if (i == 0) rBase * 1.08f else rBase
+                val finalY = if (i == 0) -0.02f else if (i == rings) 1.0f else hVal.coerceIn(0f, 0.99f)
+
+                val idx = i * row + j
+                px[idx] = cT * finalR + peakShiftX * t
+                pz[idx] = sT * finalR + peakShiftZ * t
+                py[idx] = finalY
+                // Ping-pong U wrap so texture has zero seam around the mountain!
+                val uWrap = frac * 2f
+                pu[idx] = if (uWrap <= 1f) uWrap else 2f - uWrap
+                pv[idx] = (1f - finalY.coerceIn(0f, 1f))
+            }
+        }
+
+        val normals = computeGridNormals(px, py, pz, rings, slices, wrapX = true)
+        val verts = FloatArray(count * 8)
+        for (idx in 0 until count) {
+            verts[idx * 8] = px[idx]
+            verts[idx * 8 + 1] = py[idx]
+            verts[idx * 8 + 2] = pz[idx]
+            verts[idx * 8 + 3] = normals[idx * 3]
+            verts[idx * 8 + 4] = normals[idx * 3 + 1]
+            verts[idx * 8 + 5] = normals[idx * 3 + 2]
+            verts[idx * 8 + 6] = pu[idx]
+            verts[idx * 8 + 7] = pv[idx]
+        }
+
+        val inds = ShortArray(rings * slices * 6)
+        var k = 0
+        for (i in 0 until rings) {
+            for (j in 0 until slices) {
+                val a = (i * row + j).toShort()
+                val b = ((i + 1) * row + j).toShort()
+                val c = ((i + 1) * row + j + 1).toShort()
+                val d = (i * row + j + 1).toShort()
+                inds[k++] = a; inds[k++] = c; inds[k++] = b
+                inds[k++] = a; inds[k++] = d; inds[k++] = c
+            }
+        }
+        return GlMesh(verts, inds)
+    }
+
+    /** Organic rolling meadow hill mound (base radius ~1.0 at y=0, crest y=1.0) with soft sculpted undulations */
+    fun buildSculptedHill(rings: Int = 14, slices: Int = 28): GlMesh {
+        val row = slices + 1
+        val count = (rings + 1) * row
+        val px = FloatArray(count)
+        val py = FloatArray(count)
+        val pz = FloatArray(count)
+        val pu = FloatArray(count)
+        val pv = FloatArray(count)
+
+        for (i in 0..rings) {
+            val t = i.toFloat() / rings // 0 = outer rim, 1 = summit
+            val rad = (1f - t).coerceAtLeast(0.001f)
+            for (j in 0..slices) {
+                val frac = j.toFloat() / slices
+                val theta = (if (j == slices) 0f else frac) * 2f * PI.toFloat()
+                val lump = 1f + sin(theta * 3f + 0.5f) * 0.14f + cos(theta * 5f - 1.1f) * 0.08f
+                val r = rad * lump
+                // Cosine bell curve matches rolling hills + gentle organic ripples
+                val baseH = (1f - rad * rad).coerceAtLeast(0f)
+                val ripple = sin(theta * 4f + t * 5f) * 0.06f * rad * (1f - rad)
+                val y = if (i == 0) -0.04f else (baseH + ripple).coerceAtLeast(0f)
+                val idx = i * row + j
+                px[idx] = cos(theta) * r
+                pz[idx] = sin(theta) * r
+                py[idx] = y
+                pu[idx] = px[idx] * 0.5f + 0.5f
+                pv[idx] = pz[idx] * 0.5f + 0.5f
+            }
+        }
+
+        val normals = computeGridNormals(px, py, pz, rings, slices, wrapX = true)
+        val verts = FloatArray(count * 8)
+        for (idx in 0 until count) {
+            verts[idx * 8] = px[idx]
+            verts[idx * 8 + 1] = py[idx]
+            verts[idx * 8 + 2] = pz[idx]
+            verts[idx * 8 + 3] = normals[idx * 3]
+            verts[idx * 8 + 4] = normals[idx * 3 + 1]
+            verts[idx * 8 + 5] = normals[idx * 3 + 2]
+            verts[idx * 8 + 6] = pu[idx]
+            verts[idx * 8 + 7] = pv[idx]
+        }
+
+        val inds = ShortArray(rings * slices * 6)
+        var k = 0
+        for (i in 0 until rings) {
+            for (j in 0 until slices) {
+                val a = (i * row + j).toShort()
+                val b = ((i + 1) * row + j).toShort()
+                val c = ((i + 1) * row + j + 1).toShort()
+                val d = (i * row + j + 1).toShort()
+                inds[k++] = a; inds[k++] = c; inds[k++] = b
+                inds[k++] = a; inds[k++] = d; inds[k++] = c
+            }
+        }
+        return GlMesh(verts, inds)
+    }
+
+    /** Weathered sculpted granite boulder (flat bottom seated near y=0, radius ~0.55) */
+    fun buildSculptedRock(stacks: Int = 10, slices: Int = 18, seed: Int = 1): GlMesh {
+        val row = slices + 1
+        val count = (stacks + 1) * row
+        val px = FloatArray(count)
+        val py = FloatArray(count)
+        val pz = FloatArray(count)
+        val pu = FloatArray(count)
+        val pv = FloatArray(count)
+
+        for (i in 0..stacks) {
+            val v = i.toFloat() / stacks
+            val phi = (1f - v) * PI.toFloat() // bottom (PI) -> top (0)
+            val sP = sin(phi)
+            val cP = cos(phi)
+            for (j in 0..slices) {
+                val u = j.toFloat() / slices
+                val theta = (if (j == slices) 0f else u) * 2f * PI.toFloat()
+                val d1 = sin(theta * 3f + seed * 1.7f) * cos(phi * 2.4f + seed) * 0.16f
+                val d2 = cos(theta * 5f - phi * 3.8f + seed * 2.3f) * 0.09f
+                val rad = (0.52f + d1 + d2).coerceAtLeast(0.32f)
+                val idx = i * row + j
+                px[idx] = cos(theta) * sP * rad * 1.15f
+                pz[idx] = sin(theta) * sP * rad
+                // Flatten underside slightly so boulder seats naturally into dirt/grass
+                val rawY = cP * rad * 0.80f + 0.34f
+                py[idx] = rawY.coerceAtLeast(-0.04f)
+                pu[idx] = u
+                pv[idx] = 1f - v
+            }
+        }
+
+        val normals = computeGridNormals(px, py, pz, stacks, slices, wrapX = true)
+        val verts = FloatArray(count * 8)
+        for (idx in 0 until count) {
+            verts[idx * 8] = px[idx]
+            verts[idx * 8 + 1] = py[idx]
+            verts[idx * 8 + 2] = pz[idx]
+            verts[idx * 8 + 3] = normals[idx * 3]
+            verts[idx * 8 + 4] = normals[idx * 3 + 1]
+            verts[idx * 8 + 5] = normals[idx * 3 + 2]
+            verts[idx * 8 + 6] = pu[idx]
+            verts[idx * 8 + 7] = pv[idx]
+        }
+
+        val inds = ShortArray(stacks * slices * 6)
+        var k = 0
+        for (i in 0 until stacks) {
+            for (j in 0 until slices) {
+                val a = (i * row + j).toShort()
+                val b = ((i + 1) * row + j).toShort()
+                val c = ((i + 1) * row + j + 1).toShort()
+                val d = (i * row + j + 1).toShort()
+                inds[k++] = a; inds[k++] = c; inds[k++] = b
+                inds[k++] = a; inds[k++] = d; inds[k++] = c
+            }
+        }
+        return GlMesh(verts, inds)
+    }
+
+    /** High-resolution rounded organic island slab (replaces blocky 6-sided hexMesh!). Base y=-0.5, flat top y=+0.5 */
+    fun buildOrganicIsland(slices: Int = 44): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        fun coastR(theta: Float): Float =
+            0.50f + sin(theta * 3f + 0.4f) * 0.024f + cos(theta * 5f - 1.2f) * 0.015f + sin(theta * 9f) * 0.008f
+
+        // Top center vertex
+        verts.addAll(listOf(0f, 0.5f, 0f, 0f, 1f, 0f, 0.5f, 0.5f))
+        // Top rim ring
+        for (j in 0..slices) {
+            val theta = (j.toFloat() / slices) * 2f * PI.toFloat()
+            val r = coastR(theta)
+            val cx = cos(theta) * r; val cz = sin(theta) * r
+            verts.addAll(listOf(cx, 0.5f, cz, 0f, 1f, 0f, cx + 0.5f, cz + 0.5f))
+        }
+        for (j in 0 until slices) {
+            inds.addAll(listOf(0, (j + 2).toShort(), (j + 1).toShort()))
+        }
+
+        // Smooth bevelled shoreline cliff wall (top rim -> flared submerged shelf)
+        val wallBase = (verts.size / 8)
+        for (ring in 0..1) {
+            val y = if (ring == 0) 0.5f else -0.5f
+            val rMul = if (ring == 0) 1.0f else 1.08f
+            val v = ring.toFloat()
+            for (j in 0..slices) {
+                val frac = j.toFloat() / slices
+                val theta = frac * 2f * PI.toFloat()
+                val r = coastR(theta) * rMul
+                val cx = cos(theta) * r; val cz = sin(theta) * r
+                val nx = cos(theta); val nz = sin(theta)
+                verts.addAll(listOf(cx, y, cz, nx * 0.92f, 0.38f, nz * 0.92f, frac * 4f, v))
+            }
+        }
+        val wRow = slices + 1
+        for (j in 0 until slices) {
+            val a = (wallBase + j).toShort()
+            val b = (wallBase + wRow + j).toShort()
+            val c = (wallBase + wRow + j + 1).toShort()
+            val d = (wallBase + j + 1).toShort()
+            inds.addAll(listOf(a, d, c, a, c, b))
+        }
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
+
+    /** Crisp smooth 28-slice cylinder (base y=0, top y=1, radius=0.5f) for realistic round castle towers */
+    fun buildSmoothCylinder(slices: Int = 28): GlMesh {
+        val verts = ArrayList<Float>()
+        val inds = ArrayList<Short>()
+        val r = 0.5f
+        for (ring in 0..1) {
+            val y = ring.toFloat()
+            val v = 1f - ring.toFloat()
+            for (j in 0..slices) {
+                val frac = j.toFloat() / slices
+                val theta = frac * 2f * PI.toFloat()
+                val nx = cos(theta); val nz = sin(theta)
+                verts.addAll(listOf(nx * r, y, nz * r, nx, 0f, nz, frac * 2f, v))
+            }
+        }
+        val row = slices + 1
+        for (j in 0 until slices) {
+            val a = j.toShort()
+            val b = (row + j).toShort()
+            val c = (row + j + 1).toShort()
+            val d = (j + 1).toShort()
+            inds.addAll(listOf(a, c, b, a, d, c))
+        }
+        // Top cap
+        val topCenter = (verts.size / 8).toShort()
+        verts.addAll(listOf(0f, 1f, 0f, 0f, 1f, 0f, 0.5f, 0.5f))
+        for (j in 0..slices) {
+            val theta = (j.toFloat() / slices) * 2f * PI.toFloat()
+            verts.addAll(listOf(cos(theta) * r, 1f, sin(theta) * r, 0f, 1f, 0f, cos(theta) * 0.5f + 0.5f, sin(theta) * 0.5f + 0.5f))
+        }
+        for (j in 0 until slices) {
+            inds.addAll(listOf(topCenter, (topCenter + j + 2).toShort(), (topCenter + j + 1).toShort()))
+        }
+        return GlMesh(verts.toFloatArray(), inds.toShortArray())
+    }
 }

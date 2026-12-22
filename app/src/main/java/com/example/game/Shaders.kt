@@ -107,11 +107,13 @@ object Shaders {
             float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 2.8);
             vec3 rim = uRimColor * (fresnel * 0.65 + rimNdl * 0.25);
 
-            vec3 lit = base * (ambient + diff) + spec * vec3(1.0, 0.96, 0.92) + rim * base * 0.75 + uEmissive;
+            vec3 lit = base * (ambient + diff) + spec * vec3(1.0, 0.96, 0.90) + rim * base * 0.55 + uEmissive;
+            // Subtle photographic filmic highlight roll-off so sunlit rock, grass, and snow never clip flat
+            vec3 mapped = lit / (vec3(1.0) + max(lit - vec3(0.76), vec3(0.0)) * 0.42);
 
             float dist = length(uCamPos - vWorldPos);
             float fogF = clamp(1.0 - exp(-pow(max(dist * uFogDensity, 0.0001), 1.45)), 0.0, 1.0);
-            vec3 finalRgb = mix(lit, uFogColor, fogF);
+            vec3 finalRgb = mix(mapped, uFogColor, fogF);
             gl_FragColor = vec4(finalRgb, uAlpha);
         }
     """
@@ -217,9 +219,89 @@ object Shaders {
             );
         }
 
+        float fbm4(vec2 p) {
+            float v = 0.0;
+            float a = 0.5;
+            for (int i = 0; i < 4; i++) {
+                v += noise(p) * a;
+                p = p * 2.04 + vec2(17.1, 31.7);
+                a *= 0.5;
+            }
+            return v;
+        }
+
         void main() {
             vec3 d = normalize(vDir);
             float h = clamp(d.y, 0.0, 1.0);
+
+            if (uBright > 4.5) {
+                if (uBright > 5.5) {
+                    // Deadlands (south of The Shield): moody stormy emerald mist & brooding clouds
+                    vec3 zenith = vec3(0.06, 0.14, 0.10);
+                    vec3 horizon = vec3(0.18, 0.34, 0.22);
+                    vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.72, h));
+                    if (d.y > 0.01) {
+                        vec2 cUv = d.xz / (d.y + 0.20) * 1.4 + vec2(uTime * 0.010, uTime * 0.006);
+                        float c = fbm4(cUv);
+                        float mask = smoothstep(0.38, 0.76, c) * smoothstep(0.01, 0.18, d.y);
+                        sky = mix(sky, mix(vec3(0.09, 0.18, 0.12), vec3(0.26, 0.54, 0.34), c), mask * 0.78);
+                    }
+                    if (d.y < 0.0) {
+                        sky = mix(horizon, vec3(0.06, 0.12, 0.08), clamp(-d.y * 4.5, 0.0, 1.0));
+                    }
+                    gl_FragColor = vec4(sky, 1.0);
+                    return;
+                }
+
+                // Photorealistic Battleworld daylight sky matching user's mountain references:
+                // Deep cerulean zenith -> vibrant azure -> bright sunlit cyan-white horizon!
+                vec3 zenith = vec3(0.11, 0.38, 0.72);
+                vec3 midSky = vec3(0.28, 0.58, 0.88);
+                vec3 horizon = vec3(0.76, 0.87, 0.94);
+                vec3 sky = mix(horizon, midSky, smoothstep(0.0, 0.34, h));
+                sky = mix(sky, zenith, smoothstep(0.26, 0.92, h));
+
+                // Warm natural sunlit Mie scattering halo
+                vec3 sunDir = normalize(vec3(-0.56, 0.44, -0.64));
+                float sunDot = max(dot(d, sunDir), 0.0);
+                float sunHalo = pow(sunDot, 5.5);
+                float sunCore = pow(sunDot, 160.0);
+                sky += vec3(1.0, 0.94, 0.80) * (sunHalo * 0.28 + sunCore * 1.15);
+
+                // Layered realistic puffy volumetric-shaded cumulus clouds!
+                if (d.y > 0.015) {
+                    vec2 cUv = d.xz / (d.y + 0.16) * 0.92 + vec2(uTime * 0.0055, -uTime * 0.0028);
+                    float cBase = fbm4(cUv);
+                    float cDetail = fbm4(cUv * 2.6 + vec2(4.2, -1.8));
+                    float density = cBase * 0.76 + cDetail * 0.24;
+                    float edge = smoothstep(0.45, 0.76, density) * smoothstep(0.015, 0.16, d.y);
+
+                    // Fake self-shadowing by sampling slightly toward the sun
+                    vec2 sunShift = normalize(sunDir.xz + vec2(0.001)) * 0.085;
+                    float cLit = fbm4(cUv + sunShift);
+                    float shadow = clamp((density - cLit) * 3.8 + 0.55, 0.18, 1.0);
+                    vec3 cloudDark = mix(vec3(0.56, 0.65, 0.76), vec3(0.70, 0.76, 0.82), sunHalo);
+                    vec3 cloudBright = mix(vec3(0.95, 0.97, 0.99), vec3(1.0, 0.97, 0.90), sunHalo * 0.85);
+                    vec3 cloudCol = mix(cloudDark, cloudBright, smoothstep(0.22, 0.82, shadow));
+                    // Silver lining rim near the sun
+                    cloudCol += vec3(1.0, 0.95, 0.84) * sunHalo * (1.0 - edge * 0.5) * 0.24;
+
+                    // Secondary wispy high-altitude cirrus veil
+                    float cirrus = fbm4(cUv * 1.8 + vec2(-uTime * 0.002, 7.3));
+                    float cirrusMask = smoothstep(0.56, 0.86, cirrus) * smoothstep(0.08, 0.45, d.y) * 0.28;
+                    sky = mix(sky, vec3(0.94, 0.96, 1.0), cirrusMask);
+                    sky = mix(sky, cloudCol, edge * 0.92);
+                }
+
+                // Soft atmospheric haze band right at the distant horizon
+                float hBand = exp(-abs(d.y) * 10.5);
+                sky = mix(sky, vec3(0.80, 0.89, 0.95), hBand * 0.42);
+                if (d.y < 0.0) {
+                    sky = mix(horizon, vec3(0.14, 0.34, 0.52), clamp(-d.y * 4.5, 0.0, 1.0));
+                }
+                gl_FragColor = vec4(sky, 1.0);
+                return;
+            }
 
             if (uBright > 3.5) {
                 // Deep space void with crisp twinkling starfield & subtle multiverse nebula band!

@@ -80,6 +80,14 @@ class GameRenderer(
     private lateinit var coneMesh: GlMesh
     private lateinit var gableRoofMesh: GlMesh
     private lateinit var horizonRing: GlMesh
+    // Realistic sculpted open-world Battleworld meshes
+    private lateinit var mountainGreenMesh: GlMesh
+    private lateinit var mountainDesertMesh: GlMesh
+    private lateinit var mountainSnowMesh: GlMesh
+    private lateinit var hillMesh: GlMesh
+    private lateinit var rockMesh: GlMesh
+    private lateinit var islandMesh: GlMesh
+    private lateinit var smoothCylMesh: GlMesh
 
     // Textures
     private var texPlanet = 0
@@ -170,6 +178,49 @@ class GameRenderer(
     private var texBeastFur = 0
     private var texBeastFace = 0
     private var texBeastFaceGlasses = 0
+    // Peggy Carter NPC textures (strictly NPC, NOT playable!)
+    private var texPeggyFace = 0
+    private var texPeggyTorso = 0
+    private var texPeggyLegs = 0
+    // Act 4 new heroes & John Walker NPC textures
+    private var texAntManTorso = 0
+    private var texAntManFace = 0
+    private var texAntManLegs = 0
+    private var texBuckyTorso = 0
+    private var texBuckyFace = 0
+    private var texAvaTorso = 0
+    private var texAvaFace = 0
+    private var texYelenaTorso = 0
+    private var texYelenaFace = 0
+    private var texJohnWalkerTorso = 0
+    // Cyclops (90s Jim Lee LEGO) textures
+    private var texCyclopsFace = 0
+    private var texCyclopsTorso = 0
+    private var texCyclopsLegs = 0
+    // Battleworld high-res procedural textures
+    private var texBwWater = 0
+    private var texBwStone = 0
+    private var texBwSand = 0
+    private var texBwCyber = 0
+    private var texBwSymbiote = 0
+    private var texBwGround = 0
+    private var texBwLava = 0
+    private var texBwSpiderWeb = 0
+    private var texBwShield = 0
+    private var texBwLeafRealistic = 0
+    private var texBwMountain = 0
+    private var texBwRuins = 0
+    private var texBwMtnGreen = 0
+    private var texBwMtnDesert = 0
+    private var texBwMtnSnow = 0
+    private var texBwMtnVolcanic = 0
+    private var texBwRoofSlate = 0
+    private var texBwGrassLush = 0
+    private var texBwDesertSand = 0
+    private var texBwStoneCity = 0
+    private var texBwSnowGround = 0
+    private var texBwVolcanicGround = 0
+    private var texBwDeadlandsGround = 0
     // Lazily loaded custom GLB character on GL thread
     private var loadedGlbModel: GlbGpuModel? = null
     private var loadedGlbPath: String? = null
@@ -236,9 +287,16 @@ class GameRenderer(
             torusRingMesh = MeshBuilders.buildTorusRing(majorR = 0.88f, minorR = 0.105f, majorSegs = 24, minorSegs = 10)
             funnelHoodMesh = MeshBuilders.buildFunnelFireplace(slices = 24, stacks = 10)
             sofaArcMesh = MeshBuilders.buildCurvedWallArc(innerR = 4.3f, outerR = 6.0f, startDeg = -45f, endDeg = 135f, height = 1.05f, segs = 18)
-            coneMesh = MeshBuilders.buildCone(slices = 14)
+            coneMesh = MeshBuilders.buildCone(slices = 24)
             gableRoofMesh = MeshBuilders.buildGableRoof()
             horizonRing = MeshBuilders.buildHorizonCylinder(slices = 32)
+            mountainGreenMesh = MeshBuilders.buildSculptedMountain(rings = 22, slices = 40, variant = 0)
+            mountainDesertMesh = MeshBuilders.buildSculptedMountain(rings = 22, slices = 40, variant = 1)
+            mountainSnowMesh = MeshBuilders.buildSculptedMountain(rings = 22, slices = 40, variant = 2)
+            hillMesh = MeshBuilders.buildSculptedHill(rings = 14, slices = 28)
+            rockMesh = MeshBuilders.buildSculptedRock(stacks = 10, slices = 18, seed = 3)
+            islandMesh = MeshBuilders.buildOrganicIsland(slices = 44)
+            smoothCylMesh = MeshBuilders.buildSmoothCylinder(slices = 28)
 
             texPlanet = ProceduralTextures.loadPlanetTexture(context)
             texBuildingConcrete = ProceduralTextures.createBuildingTexture(0)
@@ -324,6 +382,45 @@ class GameRenderer(
             texBeastFur = ProceduralTextures.createBeastFurTexture()
             texBeastFace = ProceduralTextures.createBeastFaceTexture(withGlasses = false)
             texBeastFaceGlasses = ProceduralTextures.createBeastFaceTexture(withGlasses = true)
+            texPeggyFace = ProceduralTextures.createPeggyFaceTexture()
+            texPeggyTorso = ProceduralTextures.createPeggyTorsoTexture()
+            texPeggyLegs = ProceduralTextures.createPeggyLegAtlasTexture()
+            texAntManTorso = ProceduralTextures.createAntManTorsoTexture()
+            texAntManFace = ProceduralTextures.createAntManHelmetFaceTexture()
+            texAntManLegs = ProceduralTextures.createAntManLegAtlasTexture()
+            texBuckyTorso = ProceduralTextures.createBuckyTorsoTexture()
+            texBuckyFace = ProceduralTextures.createBuckyFaceTexture()
+            texAvaTorso = ProceduralTextures.createAvaStarrTorsoTexture()
+            texAvaFace = ProceduralTextures.createAvaStarrFaceTexture()
+            texYelenaTorso = ProceduralTextures.createYelenaTorsoTexture()
+            texYelenaFace = ProceduralTextures.createYelenaFaceTexture()
+            texJohnWalkerTorso = ProceduralTextures.createJohnWalkerTorsoTexture()
+            texCyclopsFace = ProceduralTextures.createCyclopsFaceTexture()
+            texCyclopsTorso = ProceduralTextures.createCyclopsTorsoTexture()
+            texCyclopsLegs = ProceduralTextures.createCyclopsLegAtlasTexture()
+            texBwWater = BattleworldTextures.createWaterTexture()
+            texBwStone = BattleworldTextures.createStoneCastleTexture()
+            texBwSand = BattleworldTextures.createSandstonePyramidTexture()
+            texBwCyber = BattleworldTextures.createCyberNeonTowerTexture()
+            texBwSymbiote = BattleworldTextures.createSymbioteTendrilTexture()
+            texBwGround = BattleworldTextures.createGroundBiomeTexture()
+            texBwLava = BattleworldTextures.createLavaFlowTexture()
+            texBwSpiderWeb = BattleworldTextures.createSpiderWebFacadeTexture()
+            texBwShield = BattleworldTextures.createShieldWallTexture()
+            texBwLeafRealistic = BattleworldTextures.createRealisticTreeLeafTexture()
+            texBwMountain = BattleworldTextures.createMountainRockTexture()
+            texBwRuins = BattleworldTextures.createRuinedFacadeTexture()
+            texBwMtnGreen = BattleworldTextures.createMountainGreenTexture()
+            texBwMtnDesert = BattleworldTextures.createMountainDesertTexture()
+            texBwMtnSnow = BattleworldTextures.createMountainAlpineSnowTexture()
+            texBwMtnVolcanic = BattleworldTextures.createMountainVolcanicTexture()
+            texBwRoofSlate = BattleworldTextures.createRoofSlateTexture()
+            texBwGrassLush = BattleworldTextures.createBiomeGrassTexture()
+            texBwDesertSand = BattleworldTextures.createBiomeDesertTexture()
+            texBwStoneCity = BattleworldTextures.createBiomeStoneCityTexture()
+            texBwSnowGround = BattleworldTextures.createBiomeSnowTexture()
+            texBwVolcanicGround = BattleworldTextures.createBiomeVolcanicTexture()
+            texBwDeadlandsGround = BattleworldTextures.createBiomeDeadlandsTexture()
             // Clear any old GPU GLB handle if context was recreated
             loadedGlbModel = null
             loadedGlbPath = null
@@ -395,7 +492,11 @@ class GameRenderer(
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
             val aspect = viewWidth.toFloat() / viewHeight.toFloat()
-            val farPlane = if (engine.activeZone == GameZone.SPACE) 6500f else 1200f
+            val farPlane = when (engine.activeZone) {
+                GameZone.SPACE -> 6500f
+                GameZone.BATTLEWORLD_SURFACE -> 4200f
+                else -> 1200f
+            }
             Matrix.perspectiveM(projMat, 0, engine.camFov, aspect, 0.5f, farPlane)
             Matrix.setLookAtM(
                 viewMat, 0,
@@ -464,6 +565,20 @@ class GameRenderer(
                     drawDoomCastleInterior()
                     drawDoomInteriorEffects()
                 }
+                GameZone.STEVE_HOUSE_INTERIOR -> {
+                    drawSteveHouseInterior()
+                    drawSteveHouseEffects()
+                }
+                GameZone.BIG_SHIP_INTERIOR -> {
+                    drawBigShipInterior()
+                    drawBigShipEffects()
+                }
+                GameZone.BATTLEWORLD_SURFACE -> {
+                    val bwSky = if (engine.playerZ > BattleworldLayout.SHIELD_Z + 18f) 6f else 5f
+                    drawSkyDome(skyMode = bwSky)
+                    drawBattleworldWorld()
+                    drawBattleworldEffects()
+                }
                 GameZone.EARTH_1127_CITY -> {
                     drawSkyDome(skyMode = 0f)
                     drawHorizonBackdrop(texHorizon1127, radius = 395f, height = 165f, yBase = -32f, tr = 0.96f, tg = 0.84f, tb = 0.82f, alpha = 0.92f)
@@ -481,7 +596,7 @@ class GameRenderer(
         GLES20.glDepthMask(false)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
         skyShader.use()
-        val skyScale = if (skyMode > 3.5f) 5200f else 860f
+        val skyScale = if (skyMode > 4.5f) 3600f else if (skyMode > 3.5f) 5200f else 860f
         Matrix.setIdentityM(modelMat, 0)
         Matrix.translateM(modelMat, 0, engine.camPosX, engine.camPosY, engine.camPosZ)
         Matrix.scaleM(modelMat, 0, skyScale, skyScale, skyScale)
@@ -1762,9 +1877,31 @@ class GameRenderer(
         // 5. Sleek retro-futuristic street cars AND flying cars hovering across aerial lanes!
         drawTrafficCars()
 
+        // 3b. Steve Rogers' cozy suburban house to the LEFT (-X) of Baxter Building!
+        drawSteveRogersHouseExterior()
+
         // 5b. Parked drivable Fantasticar outside the Baxter Building + Rocket Launch Pad in Free Roam!
         if (!engine.isFlyingFantasticar) {
             drawFantasticar(engine.parkedFantasticarX, 1.0f, engine.parkedFantasticarZ, yawDeg = 152f, flying = false)
+        }
+        // Act 3 Step 6: All 6 team members gathered beside the Fantasticar for takeoff to Tierra-616!
+        if (engine.phase == GamePhase.PLAYING && engine.missionAct == 3 && engine.storyStep == 6 && !engine.isFlyingFantasticar) {
+            val bob = sin(engine.timeSeconds * 2.2f) * 0.02f
+            val sx = engine.parkedFantasticarX
+            val sz = engine.parkedFantasticarZ
+            val teamOffsets = listOf(
+                Triple(PlayableCharacter.DR_DOOM, sx - 4.4f, sz + 1.8f),
+                Triple(PlayableCharacter.BEN_GRIMM, sx - 5.8f, sz - 0.8f),
+                Triple(PlayableCharacter.SUE_STORM, sx + 4.0f, sz + 1.6f),
+                Triple(PlayableCharacter.JOHNNY_STORM, sx + 5.6f, sz - 0.8f),
+                Triple(PlayableCharacter.STEVE_ROGERS, sx + 2.4f, sz + 4.0f),
+                Triple(PlayableCharacter.REED_RICHARDS, sx - 1.8f, sz + 4.1f)
+            )
+            for ((hero, hx, hz) in teamOffsets) {
+                if (hero == engine.selectedCharacter) continue
+                val yaw = atan2(engine.playerX - hx, engine.playerZ - hz) * Math3D.RAD_TO_DEG
+                drawNpcMinifig(hero, 0, hx, 0f, hz, yaw, bob)
+            }
         }
         if (engine.phase == GamePhase.FREE_ROAM) {
             SpaceLayout.rocketPads[GameZone.EARTH_828_CITY]?.let { pad ->
@@ -2745,12 +2882,26 @@ class GameRenderer(
         // 6. Iconic parked FANTASTICAR!
         drawFantasticar(LatveriaLayout.FANTASTICAR_X, 0.85f, LatveriaLayout.FANTASTICAR_Z, yawDeg = 0f, flying = false)
 
-        // 7. Sue Storm standing beside the Fantasticar waiting for Reed!
-        val sueYaw = atan2(engine.playerX - LatveriaLayout.SUE_X, engine.playerZ - LatveriaLayout.SUE_Z) * Math3D.RAD_TO_DEG
+        // 7. Team NPCs standing beside the Fantasticar!
         val sueBob = sin(engine.timeSeconds * 2.2f) * 0.02f
-        drawNpcMinifig(PlayableCharacter.SUE_STORM, 0, LatveriaLayout.SUE_X, 0f, LatveriaLayout.SUE_Z, sueYaw, sueBob)
+        if (engine.phase == GamePhase.PLAYING && engine.missionAct == 3 && engine.storyStep == 3) {
+            // Act 3 Step 3: Sue Storm, La Mole, Johnny Storm & Dr. Doom gathered together!
+            val group = listOf(
+                Triple(PlayableCharacter.SUE_STORM, LatveriaLayout.ACT3_SUE_X, LatveriaLayout.ACT3_SUE_Z),
+                Triple(PlayableCharacter.BEN_GRIMM, LatveriaLayout.ACT3_BEN_X, LatveriaLayout.ACT3_BEN_Z),
+                Triple(PlayableCharacter.JOHNNY_STORM, LatveriaLayout.ACT3_JOHNNY_X, LatveriaLayout.ACT3_JOHNNY_Z),
+                Triple(PlayableCharacter.DR_DOOM, LatveriaLayout.ACT3_DOOM_X, LatveriaLayout.ACT3_DOOM_Z)
+            )
+            for ((chNpc, nx, nz) in group) {
+                val nYaw = atan2(engine.playerX - nx, engine.playerZ - nz) * Math3D.RAD_TO_DEG
+                drawNpcMinifig(chNpc, 0, nx, 0f, nz, nYaw, sueBob)
+            }
+        } else {
+            val sueYaw = atan2(engine.playerX - LatveriaLayout.SUE_X, engine.playerZ - LatveriaLayout.SUE_Z) * Math3D.RAD_TO_DEG
+            drawNpcMinifig(PlayableCharacter.SUE_STORM, 0, LatveriaLayout.SUE_X, 0f, LatveriaLayout.SUE_Z, sueYaw, sueBob)
+        }
 
-        // 8. Selected playable hero (Reed Richards in Mission Act 2!)
+        // 8. Selected playable hero (Reed Richards in Mission Act 2 & Act 3 Step 3!)
         drawPlayableHero(engine.pose, engine.selectedCharacter, engine.selectedSkinIndex)
         drawActiveProjectiles()
     }
@@ -3076,9 +3227,55 @@ class GameRenderer(
         drawRoomBox(0f, ch * 0.5f, -hd, hw * 2f, ch, 0.8f)
         drawRoomBox(0f, ch * 0.5f,  hd, hw * 2f, ch, 0.8f)
         drawRoomBox(-hw, ch * 0.5f, 0f, 0.8f, ch, hd * 2f)
-        drawRoomBox( hw, ch * 0.5f, 0f, 0.8f, ch, hd * 2f)
+        // East wall split cleanly around the open archway leading into Doctor Doom's Laboratory!
+        val northSegD = LatveriaLayout.LAB_DOOR_MIN_Z - (-hd)
+        drawRoomBox(hw, ch * 0.5f, -hd + northSegD * 0.5f, 0.8f, ch, northSegD)
+        val southSegD = hd - LatveriaLayout.LAB_DOOR_MAX_Z
+        drawRoomBox(hw, ch * 0.5f, LatveriaLayout.LAB_DOOR_MAX_Z + southSegD * 0.5f, 0.8f, ch, southSegD)
+        drawRoomBox(hw, 10.6f, LatveriaLayout.LAB_DOOR_Z, 0.9f, 7.8f, LatveriaLayout.LAB_DOOR_MAX_Z - LatveriaLayout.LAB_DOOR_MIN_Z + 0.4f)
         GLES20.glUniform3f(wColor, 0.28f, 0.30f, 0.34f)
         drawRoomBox(0f, ch + 0.2f, 0f, hw * 2.1f, 0.5f, hd * 2.1f)
+
+        // 2b. Connected small DOCTOR DOOM LABORATORY on the east (+X) side of Throne Room!
+        val labMinX = LatveriaLayout.LAB_DOOR_X
+        val labMaxX = LatveriaLayout.LAB_MAX_X
+        val labW = labMaxX - labMinX
+        val labCx = (labMinX + labMaxX) * 0.5f
+        val labMinZ = LatveriaLayout.LAB_MIN_Z
+        val labMaxZ = LatveriaLayout.LAB_MAX_Z
+        val labD = labMaxZ - labMinZ
+        val labCz = (labMinZ + labMaxZ) * 0.5f
+        val labCh = LatveriaLayout.LAB_CEIL_H
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texGarageFloor)
+        GLES20.glUniform2f(wUvScale, 4f, 3f)
+        GLES20.glUniform3f(wColor, 0.56f, 0.64f, 0.60f)
+        drawRoomBox(labCx, -0.05f, labCz, labW + 0.8f, 0.14f, labD + 0.4f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texCastleStone)
+        GLES20.glUniform2f(wUvScale, 3f, 2f)
+        GLES20.glUniform3f(wColor, 0.46f, 0.50f, 0.52f)
+        drawRoomBox(labMaxX, labCh * 0.5f, labCz, 0.6f, labCh, labD)
+        drawRoomBox(labCx, labCh * 0.5f, labMinZ, labW, labCh, 0.6f)
+        drawRoomBox(labCx, labCh * 0.5f, labMaxZ, labW, labCh, 0.6f)
+        GLES20.glUniform3f(wColor, 0.20f, 0.24f, 0.26f)
+        drawRoomBox(labCx, labCh + 0.2f, labCz, labW + 0.8f, 0.4f, labD + 0.8f)
+        // Glowing emerald lab console, holographic screen & energy containment cylinders
+        val labPulse = 0.78f + 0.22f * sin(engine.timeSeconds * 3.1f)
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, 0.18f, 0.22f, 0.26f)
+        drawRoomBox(28.8f, 1.0f, LatveriaLayout.LAB_DOOR_Z, 1.8f, 2.0f, 4.8f) // main terminal
+        drawRoomBox(22.8f, 0.75f, labMinZ + 1.15f, 4.4f, 1.5f, 1.6f) // side workbench
+        GLES20.glUniform3f(wColor, 0.16f, 0.96f, 0.48f)
+        GLES20.glUniform3f(wEmissive, 0.12f * labPulse, 0.78f * labPulse, 0.34f * labPulse)
+        drawRoomBox(29.3f, 2.85f, LatveriaLayout.LAB_DOOR_Z, 0.25f, 2.0f, 4.2f) // giant green screen
+        // Doorway emerald frame beacon
+        drawRoomBox(labMinX + 0.15f, 6.45f, LatveriaLayout.LAB_DOOR_Z, 0.35f, 0.42f, 5.8f)
+        // Containment energy canister on south lab wall
+        Matrix.setIdentityM(modelMat, 0)
+        Matrix.translateM(modelMat, 0, 22.1f, 2.0f, labMaxZ - 1.15f)
+        Matrix.scaleM(modelMat, 0, 1.15f, 3.2f, 1.15f)
+        uploadWorldAndDraw(limbMesh)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        GLES20.glUniform1f(wUseTex, 1f)
 
         // 3. Elevated stone dais + central wide steps + curved flank stair balustrades
         GLES20.glUniform2f(wUvScale, 3f, 1f)
@@ -3198,9 +3395,23 @@ class GameRenderer(
         drawRoomBox(tx, ty + 2.3f, tz - 0.72f, 2.4f, 3.0f, 0.5f) // tall carved backrest
         GLES20.glUniform3f(wColor, 0.14f, 0.36f, 0.62f)
         drawRoomBox(tx, ty + 1.34f, tz + 0.05f, 1.9f, 0.18f, 1.3f) // cushion
-        // Dr. Doom standing regally right in front of his throne!
-        val doomBob = sin(engine.timeSeconds * 1.9f) * 0.02f
-        drawNpcMinifig(PlayableCharacter.DR_DOOM, 0, tx, ty, tz + 2.0f, 0f, doomBob)
+        // Dr. Doom standing regally right in front of his throne (hidden during Act 3 Step 1 when Doom is playable!)
+        if (!(engine.missionAct == 3 && engine.storyStep == 1)) {
+            val doomBob = sin(engine.timeSeconds * 1.9f) * 0.02f
+            drawNpcMinifig(PlayableCharacter.DR_DOOM, 0, tx, ty, tz + 2.0f, 0f, doomBob)
+        }
+        // Reed Richards AI ally following Doctor Doom smoothly into the laboratory!
+        if (engine.reedAllyActive && engine.missionAct == 3 && engine.storyStep == 1) {
+            val swing = sin(engine.reedAllyWalkPhase) * 24f
+            val rPose = PlayerRenderPose(
+                x = engine.reedAllyX, y = engine.reedAllyY, z = engine.reedAllyZ,
+                yawDeg = engine.reedAllyYaw,
+                leftLegPitch = swing, rightLegPitch = -swing,
+                leftArmPitch = -swing * 0.65f, rightArmPitch = swing * 0.65f,
+                headBobY = sin(engine.timeSeconds * 2.4f) * 0.02f
+            )
+            drawFantasticFourMinifig(rPose, PlayableCharacter.REED_RICHARDS, 0)
+        }
 
         // 9. Glowing exit portal behind player on south (+Z) wall
         GLES20.glUniform1f(wUseTex, 0f)
@@ -3211,6 +3422,273 @@ class GameRenderer(
         // 10. Selected playable hero entering the throne room!
         drawPlayableHero(engine.pose, engine.selectedCharacter, engine.selectedSkinIndex)
         drawActiveProjectiles()
+    }
+
+    /** Steve Rogers' cozy suburban clapboard house to the LEFT of Baxter Building (images__7__80825f84.jpeg) */
+    private fun drawSteveRogersHouseExterior() {
+        val hx = Earth828Layout.STEVE_HOUSE_X
+        val hz = Earth828Layout.STEVE_HOUSE_Z
+        val hw = Earth828Layout.STEVE_HOUSE_W
+        val hd = Earth828Layout.STEVE_HOUSE_D
+        val hh = Earth828Layout.STEVE_HOUSE_H
+        val frontZ = hz + hd * 0.5f
+        val porchD = Earth828Layout.STEVE_PORCH_D
+        val porchY = Earth828Layout.STEVE_PORCH_Y
+        val porchFrontZ = frontZ + porchD
+
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        GLES20.glUniform1f(wSpecStr, 0.16f)
+        GLES20.glUniform1f(wSpecPow, 16f)
+
+        // Lush green grass front yard lot connecting cleanly beside Baxter plaza (zero street overlap!)
+        GLES20.glUniform3f(wColor, 0.34f, 0.54f, 0.28f)
+        drawRoomBox(hx, 0.03f, hz + 2.8f, 16.4f, 0.06f, 16.4f)
+        // Front stone walkway path leading south toward sidewalk + east path to Baxter plaza
+        GLES20.glUniform3f(wColor, 0.72f, 0.68f, 0.62f)
+        drawRoomBox(hx, 0.055f, porchFrontZ + 3.4f, 2.5f, 0.05f, 6.2f)
+        drawRoomBox(hx + 6.8f, 0.055f, porchFrontZ + 2.8f, 8.2f, 0.05f, 2.1f)
+
+        // Warm cream/beige clapboard house body
+        GLES20.glUniform3f(wColor, 0.88f, 0.81f, 0.68f)
+        drawRoomBox(hx, hh * 0.5f + 0.3f, hz, hw, hh, hd)
+
+        // Raised front porch deck + dark foundation skirt
+        GLES20.glUniform3f(wColor, 0.52f, 0.48f, 0.44f)
+        drawRoomBox(hx, porchY * 0.5f, frontZ + porchD * 0.5f, hw + 0.2f, porchY, porchD)
+        // Wide concrete front steps
+        for (st in 0..3) {
+            val f = (st + 1) / 4f
+            drawRoomBox(hx, porchY * (1f - f * 0.22f) * 0.5f, porchFrontZ + st * 0.52f + 0.25f, 3.0f, porchY * (1f - f * 0.20f), 0.55f)
+        }
+        // Porch roof overhang beam
+        GLES20.glUniform3f(wColor, 0.94f, 0.92f, 0.88f)
+        drawRoomBox(hx, 3.85f, frontZ + porchD * 0.5f, hw + 0.8f, 0.38f, porchD + 0.6f)
+        // 4 white classical porch columns
+        for (cx in floatArrayOf(hx - 6.0f, hx - 1.85f, hx + 1.85f, hx + 6.0f)) {
+            drawRoomBox(cx, 2.25f, porchFrontZ - 0.25f, 0.34f, 3.1f, 0.34f)
+        }
+        // White porch railings (left & right of stairs)
+        for (rx in floatArrayOf(hx - 3.92f, hx + 3.92f)) {
+            drawRoomBox(rx, 1.55f, porchFrontZ - 0.25f, 3.8f, 0.14f, 0.18f)
+            drawRoomBox(rx, 0.96f, porchFrontZ - 0.25f, 3.8f, 0.12f, 0.18f)
+            for (bIdx in -3..3) {
+                drawRoomBox(rx + bIdx * 0.48f, 1.25f, porchFrontZ - 0.25f, 0.10f, 0.58f, 0.10f)
+            }
+        }
+
+        // Warm brown pitched shingled main roof
+        GLES20.glUniform3f(wColor, 0.44f, 0.32f, 0.24f)
+        Matrix.setIdentityM(modelMat, 0)
+        Matrix.translateM(modelMat, 0, hx, hh + 1.4f, hz - 0.4f)
+        Matrix.scaleM(modelMat, 0, hw * 0.72f, 2.5f, hd * 0.72f)
+        uploadWorldAndDraw(coneMesh)
+        // Right cream gable triangle pediment + small square attic window
+        GLES20.glUniform3f(wColor, 0.88f, 0.81f, 0.68f)
+        drawRoomBox(hx + 3.2f, 5.2f, frontZ - 0.05f, 5.2f, 2.2f, 0.3f)
+        GLES20.glUniform3f(wColor, 0.42f, 0.30f, 0.22f)
+        drawRoomBox(hx + 3.2f, 6.4f, frontZ + 0.1f, 5.8f, 0.42f, 0.8f)
+        GLES20.glUniform3f(wColor, 0.54f, 0.70f, 0.80f)
+        drawRoomBox(hx + 3.2f, 5.2f, frontZ + 0.16f, 1.1f, 1.1f, 0.12f)
+        // Red brick chimney rising cleanly behind roof peak
+        GLES20.glUniform3f(wColor, 0.64f, 0.28f, 0.22f)
+        drawRoomBox(hx + 0.9f, hh + 2.6f, hz - 1.4f, 1.15f, 3.0f, 1.15f)
+
+        // Dark wooden glass-pane front door (glowing softly when mission guides here!)
+        val dGlow = if (engine.missionAct == 3 && engine.storyStep == 4) 0.48f + 0.22f * sin(engine.timeSeconds * 3.8f) else 0.12f
+        GLES20.glUniform3f(wColor, 0.26f, 0.16f, 0.12f)
+        drawRoomBox(hx, 2.05f, frontZ + 0.08f, 1.85f, 2.65f, 0.24f)
+        GLES20.glUniform3f(wColor, 0.98f, 0.86f, 0.54f)
+        GLES20.glUniform3f(wEmissive, 0.85f * dGlow, 0.66f * dGlow, 0.28f * dGlow)
+        drawRoomBox(hx, 2.25f, frontZ + 0.20f, 1.15f, 1.65f, 0.08f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        // Flanking porch windows
+        for (wx in floatArrayOf(hx - 3.6f, hx + 3.8f)) {
+            GLES20.glUniform3f(wColor, 0.94f, 0.92f, 0.86f)
+            drawRoomBox(wx, 2.25f, frontZ + 0.08f, 1.8f, 1.9f, 0.16f)
+            GLES20.glUniform3f(wColor, 0.34f, 0.48f, 0.56f)
+            drawRoomBox(wx, 2.25f, frontZ + 0.16f, 1.45f, 1.55f, 0.08f)
+        }
+
+        // Lush green front bushes & flanking trees matching reference yard!
+        GLES20.glUniform3f(wColor, 0.22f, 0.46f, 0.18f)
+        for ((bx, bz, bs) in listOf(
+            Triple(hx - 4.4f, porchFrontZ + 1.0f, 1.45f),
+            Triple(hx - 2.6f, porchFrontZ + 0.8f, 1.1f),
+            Triple(hx + 2.7f, porchFrontZ + 0.9f, 1.25f),
+            Triple(hx + 4.8f, porchFrontZ + 1.1f, 1.35f)
+        )) {
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, bx, bs * 0.55f, bz)
+            Matrix.scaleM(modelMat, 0, bs * 1.1f, bs * 0.85f, bs)
+            uploadWorldAndDraw(sphereLo)
+        }
+        drawOrganicTree(hx - 7.1f, 0.05f, hz + 5.6f, scale = 1.0f, yawDeg = 35f, withered = false, inBarrel = false)
+        drawOrganicTree(hx + 7.2f, 0.05f, hz - 3.6f, scale = 0.95f, yawDeg = 140f, withered = false, inBarrel = false)
+    }
+
+    /** Cozy interior of Steve Rogers' house with Peggy Carter (faithful minifigure NPC!) and Steve Rogers */
+    private fun drawSteveHouseInterior() {
+        worldShader.use()
+        GLES20.glUniform3f(wSunDir, 0.22f, 0.88f, 0.45f)
+        GLES20.glUniform3f(wSunColor, 1.0f, 0.92f, 0.78f)
+        GLES20.glUniform3f(wRimColor, 0.98f, 0.84f, 0.62f)
+        GLES20.glUniform3f(wSkyAmb, 0.58f, 0.52f, 0.44f)
+        GLES20.glUniform3f(wGroundAmb, 0.34f, 0.26f, 0.20f)
+        GLES20.glUniform3f(wFogColor, 0.26f, 0.20f, 0.16f)
+        GLES20.glUniform3f(wCamPos, engine.camPosX, engine.camPosY, engine.camPosZ)
+        GLES20.glUniform1f(wFogDens, 0.008f)
+        GLES20.glUniform1f(wAlpha, 1f)
+        GLES20.glUniform1i(wTex, 0)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        val hw = Earth828Layout.STEVE_INT_HALF_W
+        val hd = Earth828Layout.STEVE_INT_HALF_D
+        val ch = Earth828Layout.STEVE_INT_CEIL_H
+
+        // Warm hardwood plank floor + vintage Persian rug
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texDarkWood)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform2f(wUvScale, 4f, 4f)
+        GLES20.glUniform3f(wColor, 0.94f, 0.82f, 0.68f)
+        GLES20.glUniform1f(wSpecStr, 0.28f)
+        GLES20.glUniform1f(wSpecPow, 24f)
+        Matrix.setIdentityM(modelMat, 0)
+        Matrix.scaleM(modelMat, 0, hw * 2.1f, 1f, hd * 2.1f)
+        uploadWorldAndDraw(groundMesh)
+
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texPersianRug)
+        GLES20.glUniform2f(wUvScale, 1f, 1f)
+        GLES20.glUniform3f(wColor, 0.96f, 0.90f, 0.84f)
+        drawRoomBox(0f, 0.04f, -0.8f, 8.6f, 0.05f, 6.2f)
+
+        // Cream clapboard walls & wooden wainscoting
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, 0.92f, 0.86f, 0.74f)
+        drawRoomBox(0f, ch * 0.5f, -hd, hw * 2f, ch, 0.5f)
+        drawRoomBox(0f, ch * 0.5f,  hd, hw * 2f, ch, 0.5f)
+        drawRoomBox(-hw, ch * 0.5f, 0f, 0.5f, ch, hd * 2f)
+        drawRoomBox( hw, ch * 0.5f, 0f, 0.5f, ch, hd * 2f)
+        GLES20.glUniform3f(wColor, 0.56f, 0.38f, 0.24f)
+        drawRoomBox(0f, 0.65f, -hd + 0.3f, hw * 2f, 1.3f, 0.14f)
+        drawRoomBox(-hw + 0.3f, 0.65f, 0f, 0.14f, 1.3f, hd * 2f)
+        drawRoomBox( hw - 0.3f, 0.65f, 0f, 0.14f, 1.3f, hd * 2f)
+        // Warm white ceiling + recessed hanging light
+        GLES20.glUniform3f(wColor, 0.94f, 0.92f, 0.88f)
+        drawRoomBox(0f, ch + 0.15f, 0f, hw * 2.1f, 0.35f, hd * 2.1f)
+        GLES20.glUniform3f(wColor, 1.0f, 0.94f, 0.76f)
+        GLES20.glUniform3f(wEmissive, 0.80f, 0.68f, 0.42f)
+        drawRoomBox(0f, ch - 0.15f, -0.8f, 1.8f, 0.22f, 1.8f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        // Cozy furniture: sofa, coffee table, fireplace mantel, armchair & sunlit window
+        GLES20.glUniform3f(wColor, 0.46f, 0.24f, 0.20f)
+        drawRoomBox(-6.1f, 0.52f, -0.8f, 2.2f, 1.04f, 4.8f) // sofa
+        GLES20.glUniform3f(wColor, 0.44f, 0.28f, 0.16f)
+        drawRoomBox(-2.7f, 0.32f, 0.35f, 1.6f, 0.64f, 1.5f) // coffee table
+        drawRoomBox(0f, 1.35f, -hd + 0.85f, 5.8f, 2.7f, 1.1f) // brick mantel
+        GLES20.glUniform3f(wColor, 0.24f, 0.38f, 0.44f)
+        drawRoomBox(6.1f, 0.52f, -1.1f, 2.2f, 1.04f, 3.0f) // armchair
+        // Glowing sunlit window on west & east walls
+        GLES20.glUniform3f(wColor, 0.86f, 0.94f, 1.0f)
+        GLES20.glUniform3f(wEmissive, 0.42f, 0.50f, 0.56f)
+        drawRoomBox(-hw + 0.35f, 2.8f, 3.2f, 0.15f, 2.1f, 2.8f)
+        drawRoomBox( hw - 0.35f, 2.8f, 3.2f, 0.15f, 2.1f, 2.8f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        // Front wooden exit door behind player
+        GLES20.glUniform3f(wColor, 0.36f, 0.22f, 0.14f)
+        drawRoomBox(Earth828Layout.STEVE_INT_EXIT_X, 1.7f, hd - 0.38f, 2.6f, 3.4f, 0.26f)
+
+        // Peggy Carter NPC (faithful minifigure!) & Steve Rogers waiting beside her
+        val bob = sin(engine.timeSeconds * 2.1f) * 0.018f
+        val pYaw = atan2(engine.playerX - Earth828Layout.PEGGY_X, engine.playerZ - Earth828Layout.PEGGY_Z) * Math3D.RAD_TO_DEG
+        val sYaw = atan2(engine.playerX - Earth828Layout.STEVE_NPC_X, engine.playerZ - Earth828Layout.STEVE_NPC_Z) * Math3D.RAD_TO_DEG
+        drawPeggyCarterNpc(Earth828Layout.PEGGY_X, 0f, Earth828Layout.PEGGY_Z, pYaw, bob)
+        drawNpcMinifig(PlayableCharacter.STEVE_ROGERS, 0, Earth828Layout.STEVE_NPC_X, 0f, Earth828Layout.STEVE_NPC_Z, sYaw, bob)
+
+        // Active playable character inside the house
+        drawPlayableHero(engine.pose, engine.selectedCharacter, engine.selectedSkinIndex)
+        drawActiveProjectiles()
+    }
+
+    private fun drawSteveHouseEffects() {
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        GLES20.glDepthMask(false)
+        glowShader.use()
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        drawShadow(engine.pose.x, 0.03f, engine.pose.z, 2.0f, 0.35f)
+        drawShadow(Earth828Layout.PEGGY_X, 0.03f, Earth828Layout.PEGGY_Z, 1.8f, 0.32f)
+        drawShadow(Earth828Layout.STEVE_NPC_X, 0.03f, Earth828Layout.STEVE_NPC_Z, 1.9f, 0.34f)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+        drawBillboard(0f, 4.6f, -0.8f, 5.2f, 1.0f, 0.86f, 0.56f, 0.22f, 1f)
+        GLES20.glDepthMask(true)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    /** Faithful Peggy Carter LEGO minifigure NPC (strictly NPC, matching Screenshot_20261221-114454_c386bbc7.jpg) */
+    private fun drawPeggyCarterNpc(x: Float, y: Float, z: Float, yawDeg: Float, bobY: Float) {
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform2f(wUvScale, 1f, 1f)
+        GLES20.glUniform1f(wSpecStr, 0.88f)
+        GLES20.glUniform1f(wSpecPow, 48f)
+        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        Matrix.setIdentityM(playerMat, 0)
+        Matrix.translateM(playerMat, 0, x, y, z)
+        Matrix.rotateM(playerMat, 0, yawDeg, 0f, 1f, 0f)
+
+        // Emerald/navy plaid pleated skirt waist & legs over bare peach shins & black heels
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texPeggyLegs)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 0.70f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.58f, 0.16f, 0.26f)
+        uploadWorldAndDraw(boxMesh)
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.148f, 0.62f, 0f)
+            Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+            uploadWorldAndDraw(figLegMesh)
+        }
+        // Khaki/tan officer jacket torso with white shirt, olive tie, gold cord & star badge
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texPeggyTorso)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.03f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+        uploadWorldAndDraw(figTorsoMesh)
+        // Warm peach face with eyelashes & crimson lipstick smile
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texPeggyFace)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.545f + bobY, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1.06f, 1.04f, 1.06f)
+        uploadWorldAndDraw(figHeadMesh)
+        // Sculpted 1940s wavy dark-brown retro bob hairpiece (crown wave + flaring side curls + back bob)
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, 0.27f, 0.18f, 0.11f)
+        // Main crown dome
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.79f + bobY, -0.02f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.56f, 0.30f, 0.52f)
+        uploadWorldAndDraw(sphereLo)
+        // Rolled victory pompadour wave over right crown
+        Matrix.translateM(torsoMat, 0, playerMat, 0, -0.14f, 1.85f + bobY, 0.14f)
+        Matrix.rotateM(torsoMat, 0, -24f, 0f, 0f, 1f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.28f, 0.16f, 0.20f)
+        uploadWorldAndDraw(sphereLo)
+        // Flaring left & right retro bob curls
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.27f, 1.50f + bobY, -0.03f)
+            Matrix.rotateM(torsoMat, 0, s * -16f, 0f, 0f, 1f)
+            Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.16f, 0.36f, 0.28f)
+            uploadWorldAndDraw(sphereLo)
+        }
+        // Back bob fullness
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.52f + bobY, -0.22f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.54f, 0.44f, 0.22f)
+        uploadWorldAndDraw(sphereLo)
+        // Khaki/tan officer sleeves + warm peach hands
+        drawSolidMinifigArm(playerMat, -0.285f, 1.22f, -8f, -8f, 0.76f, 0.66f, 0.49f, 0.95f, 0.81f, 0.70f)
+        drawSolidMinifigArm(playerMat,  0.285f, 1.22f, -8f,  8f, 0.76f, 0.66f, 0.49f, 0.95f, 0.81f, 0.70f)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
     }
 
     /** Universal playable minifigure dispatcher supporting all 9 characters & skin variants! */
@@ -3246,6 +3724,11 @@ class GameRenderer(
             PlayableCharacter.SHANG_CHI -> drawShangChiMinifig(pose, skin)
             PlayableCharacter.NAMOR -> drawNamorMinifig(pose, skin)
             PlayableCharacter.BEAST -> drawBeastBigFig(pose, skin)
+            PlayableCharacter.ANT_MAN -> drawAntManMinifig(pose, skin)
+            PlayableCharacter.BUCKY -> drawBuckyMinifig(pose, skin)
+            PlayableCharacter.AVA_STARR -> drawAvaStarrMinifig(pose, skin)
+            PlayableCharacter.YELENA -> drawYelenaMinifig(pose, skin)
+            PlayableCharacter.CYCLOPS -> drawCyclopsMinifig(pose, skin)
             PlayableCharacter.CUSTOM_GLB -> drawCustomGlbHero(pose)
         }
     }
@@ -4075,6 +4558,444 @@ class GameRenderer(
         drawPlayableHero(npcPose, character, skin)
     }
 
+    /** Ant-Man (Scott Lang) LEGO minifigure — scales dynamically with Pym size-shift when playable! */
+    private fun drawAntManMinifig(pose: PlayerRenderPose, skin: Int) {
+        val sqY = pose.squashY.coerceIn(0.74f, 1.24f)
+        val sqXZ = 1f / sqrt(sqY)
+        val dynScale = if (pose === engine.pose) engine.customScaleCurrent.coerceIn(0.14f, 2.55f) else 1.0f
+        GLES20.glUniform1f(wSpecStr, 0.90f)
+        GLES20.glUniform1f(wSpecPow, 52f)
+        GLES20.glUniform3f(wEmissive, pose.hitFlash * 0.9f, pose.hitFlash * 0.15f, pose.hitFlash * 0.15f)
+        Matrix.setIdentityM(playerMat, 0)
+        Matrix.translateM(playerMat, 0, pose.x, pose.y, pose.z)
+        Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
+        Matrix.scaleM(playerMat, 0, dynScale * sqXZ, dynScale * sqY, dynScale * sqXZ)
+        Matrix.translateM(playerMat, 0, 0f, 0.78f, 0f)
+        Matrix.rotateM(playerMat, 0, pose.bodyRollDeg, 0f, 0f, 1f)
+        Matrix.rotateM(playerMat, 0, pose.bodyPitchDeg, 1f, 0f, 0f)
+        Matrix.translateM(playerMat, 0, 0f, -0.78f, 0f)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        // Hips & legs
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texAntManLegs)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 0.70f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.56f, 0.14f, 0.24f)
+        uploadWorldAndDraw(boxMesh)
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.148f, 0.62f, 0f)
+            Matrix.rotateM(torsoMat, 0, if (s < 0) pose.leftLegPitch else pose.rightLegPitch, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+            uploadWorldAndDraw(figLegMesh)
+        }
+        // Torso
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texAntManTorso)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.03f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+        uploadWorldAndDraw(figTorsoMesh)
+        // Metallic helmet head + red crest + antennae
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texAntManFace)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.545f + pose.headBobY, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1.06f, 1.04f, 1.06f)
+        uploadWorldAndDraw(figHeadMesh)
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, 0.76f, 0.12f, 0.14f)
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0.20f, -0.02f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.18f, 0.14f, 0.44f)
+        uploadWorldAndDraw(boxMesh)
+        GLES20.glUniform3f(wColor, 0.76f, 0.80f, 0.84f)
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(tempMat, 0, torsoMat, 0, s * 0.25f, 0.08f, 0.05f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.05f, 0.30f, 0.05f)
+            uploadWorldAndDraw(boxMesh)
+        }
+        val rSuit = if (skin == 1) 0.86f else 0.78f
+        drawSolidMinifigArm(playerMat, -0.285f, 1.22f, pose.leftArmPitch, -pose.leftArmRoll, rSuit, 0.11f, 0.13f, 0.14f, 0.15f, 0.18f)
+        drawSolidMinifigArm(playerMat,  0.285f, 1.22f, pose.rightArmPitch, -pose.rightArmRoll, rSuit, 0.11f, 0.13f, 0.14f, 0.15f, 0.18f)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+    }
+
+    /** Bucky (Winter Soldier) — dark tactical jacket, long brown hair & iconic metallic silver left arm with red star! */
+    private fun drawBuckyMinifig(pose: PlayerRenderPose, skin: Int) {
+        val sqY = pose.squashY.coerceIn(0.74f, 1.24f)
+        val sqXZ = 1f / sqrt(sqY)
+        GLES20.glUniform1f(wSpecStr, 0.88f)
+        GLES20.glUniform1f(wSpecPow, 54f)
+        GLES20.glUniform3f(wEmissive, pose.hitFlash * 0.9f, pose.hitFlash * 0.15f, pose.hitFlash * 0.15f)
+        Matrix.setIdentityM(playerMat, 0)
+        Matrix.translateM(playerMat, 0, pose.x, pose.y, pose.z)
+        Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
+        Matrix.scaleM(playerMat, 0, 1.04f * sqXZ, 1.04f * sqY, 1.04f * sqXZ)
+        Matrix.translateM(playerMat, 0, 0f, 0.78f, 0f)
+        Matrix.rotateM(playerMat, 0, pose.bodyRollDeg, 0f, 0f, 1f)
+        Matrix.rotateM(playerMat, 0, pose.bodyPitchDeg, 1f, 0f, 0f)
+        Matrix.translateM(playerMat, 0, 0f, -0.78f, 0f)
+
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, 0.11f, 0.13f, 0.18f)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 0.70f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.56f, 0.14f, 0.24f)
+        uploadWorldAndDraw(boxMesh)
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.148f, 0.62f, 0f)
+            Matrix.rotateM(torsoMat, 0, if (s < 0) pose.leftLegPitch else pose.rightLegPitch, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+            uploadWorldAndDraw(figLegMesh)
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBuckyTorso)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.03f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+        uploadWorldAndDraw(figTorsoMesh)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBuckyFace)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.545f + pose.headBobY, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1.04f, 1.04f, 1.04f)
+        uploadWorldAndDraw(figHeadMesh)
+        // Long dark brown hair sweeping past shoulders
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, 0.20f, 0.13f, 0.09f)
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0.14f, -0.05f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.46f, 0.26f, 0.46f)
+        uploadWorldAndDraw(boxMesh)
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, -0.06f, -0.22f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.46f, 0.42f, 0.14f)
+        uploadWorldAndDraw(boxMesh)
+        // Iconic metallic silver vibranium left arm (skin 1 = darker gunmetal shimmer)
+        val armR = if (skin == 1) 0.56f else 0.78f
+        val armG = if (skin == 1) 0.60f else 0.82f
+        val armB = if (skin == 1) 0.66f else 0.86f
+        drawSolidMinifigArm(playerMat, -0.285f, 1.22f, pose.leftArmPitch, -pose.leftArmRoll, armR, armG, armB, 0.22f, 0.24f, 0.28f)
+        // Red star shoulder accent
+        GLES20.glUniform3f(wColor, 0.88f, 0.12f, 0.14f)
+        Matrix.translateM(tempMat, 0, playerMat, 0, -0.34f, 1.24f, 0.06f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.07f, 0.07f, 0.07f)
+        uploadWorldAndDraw(sphereLo)
+        // Dark right arm
+        drawSolidMinifigArm(playerMat,  0.285f, 1.22f, pose.rightArmPitch, -pose.rightArmRoll, 0.12f, 0.15f, 0.20f, 0.12f, 0.13f, 0.16f)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+    }
+
+    /** Ava Starr (Ghost) — white/silver stealth suit, glowing red goggles, semi-transparent phase shimmer when invisible! */
+    private fun drawAvaStarrMinifig(pose: PlayerRenderPose, skin: Int) {
+        val sqY = pose.squashY.coerceIn(0.74f, 1.24f)
+        val sqXZ = 1f / sqrt(sqY)
+        val phasing = (pose === engine.pose && engine.isInvisible)
+        GLES20.glUniform1f(wSpecStr, 0.90f)
+        GLES20.glUniform1f(wSpecPow, 56f)
+        if (phasing) {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glUniform1f(wAlpha, 0.36f + 0.12f * sin(engine.timeSeconds * 16f))
+            GLES20.glUniform3f(wEmissive, 0.42f, 0.10f, 0.14f)
+        } else {
+            GLES20.glUniform3f(wEmissive, pose.hitFlash * 0.9f, pose.hitFlash * 0.15f, pose.hitFlash * 0.15f)
+        }
+        Matrix.setIdentityM(playerMat, 0)
+        Matrix.translateM(playerMat, 0, pose.x, pose.y, pose.z)
+        Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
+        Matrix.scaleM(playerMat, 0, sqXZ, sqY, sqXZ)
+        Matrix.translateM(playerMat, 0, 0f, 0.78f, 0f)
+        Matrix.rotateM(playerMat, 0, pose.bodyRollDeg, 0f, 0f, 1f)
+        Matrix.rotateM(playerMat, 0, pose.bodyPitchDeg, 1f, 0f, 0f)
+        Matrix.translateM(playerMat, 0, 0f, -0.78f, 0f)
+
+        GLES20.glUniform1f(wUseTex, 0f)
+        val baseW = if (skin == 1) 0.72f else 0.88f
+        GLES20.glUniform3f(wColor, baseW, baseW + 0.02f, baseW + 0.05f)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 0.70f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.56f, 0.14f, 0.24f)
+        uploadWorldAndDraw(boxMesh)
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.148f, 0.62f, 0f)
+            Matrix.rotateM(torsoMat, 0, if (s < 0) pose.leftLegPitch else pose.rightLegPitch, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+            uploadWorldAndDraw(figLegMesh)
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texAvaTorso)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.03f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+        uploadWorldAndDraw(figTorsoMesh)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texAvaFace)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.545f + pose.headBobY, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1.05f, 1.04f, 1.05f)
+        uploadWorldAndDraw(figHeadMesh)
+        // White stealth hood over helmet
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, baseW, baseW + 0.02f, baseW + 0.05f)
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0.12f, -0.04f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.48f, 0.30f, 0.48f)
+        uploadWorldAndDraw(boxMesh)
+        drawSolidMinifigArm(playerMat, -0.285f, 1.22f, pose.leftArmPitch, -pose.leftArmRoll, baseW, baseW, baseW + 0.03f, 0.24f, 0.26f, 0.30f)
+        drawSolidMinifigArm(playerMat,  0.285f, 1.22f, pose.rightArmPitch, -pose.rightArmRoll, baseW, baseW, baseW + 0.03f, 0.24f, 0.26f, 0.30f)
+        if (phasing) {
+            GLES20.glUniform1f(wAlpha, 1f)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+    }
+
+    /** Yelena Belova — olive-green tactical vest, blonde swept bob hair & twin glowing Widow batons! */
+    private fun drawYelenaMinifig(pose: PlayerRenderPose, skin: Int) {
+        val sqY = pose.squashY.coerceIn(0.74f, 1.24f)
+        val sqXZ = 1f / sqrt(sqY)
+        val suitR = if (skin == 1) 0.90f else 0.12f
+        val suitG = if (skin == 1) 0.92f else 0.13f
+        val suitB = if (skin == 1) 0.94f else 0.16f
+        GLES20.glUniform1f(wSpecStr, 0.86f)
+        GLES20.glUniform1f(wSpecPow, 48f)
+        GLES20.glUniform3f(wEmissive, pose.hitFlash * 0.9f, pose.hitFlash * 0.15f, pose.hitFlash * 0.15f)
+        Matrix.setIdentityM(playerMat, 0)
+        Matrix.translateM(playerMat, 0, pose.x, pose.y, pose.z)
+        Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
+        Matrix.scaleM(playerMat, 0, sqXZ, sqY, sqXZ)
+        Matrix.translateM(playerMat, 0, 0f, 0.78f, 0f)
+        Matrix.rotateM(playerMat, 0, pose.bodyRollDeg, 0f, 0f, 1f)
+        Matrix.rotateM(playerMat, 0, pose.bodyPitchDeg, 1f, 0f, 0f)
+        Matrix.translateM(playerMat, 0, 0f, -0.78f, 0f)
+
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, suitR, suitG, suitB)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 0.70f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.56f, 0.14f, 0.24f)
+        uploadWorldAndDraw(boxMesh)
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.148f, 0.62f, 0f)
+            Matrix.rotateM(torsoMat, 0, if (s < 0) pose.leftLegPitch else pose.rightLegPitch, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+            uploadWorldAndDraw(figLegMesh)
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texYelenaTorso)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.03f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+        uploadWorldAndDraw(figTorsoMesh)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texYelenaFace)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.545f + pose.headBobY, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1.04f, 1.04f, 1.04f)
+        uploadWorldAndDraw(figHeadMesh)
+        // Golden blonde bob hair
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, 0.90f, 0.78f, 0.44f)
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0.14f, -0.02f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.47f, 0.24f, 0.46f)
+        uploadWorldAndDraw(boxMesh)
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, -0.02f, -0.18f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.46f, 0.34f, 0.18f)
+        uploadWorldAndDraw(boxMesh)
+        drawSolidMinifigArm(playerMat, -0.285f, 1.22f, pose.leftArmPitch, -pose.leftArmRoll, suitR, suitG, suitB, 0.96f, 0.82f, 0.72f)
+        drawSolidMinifigArm(playerMat,  0.285f, 1.22f, pose.rightArmPitch, -pose.rightArmRoll, suitR, suitG, suitB, 0.96f, 0.82f, 0.72f)
+        // Twin glowing blue Widow batons
+        GLES20.glUniform3f(wColor, 0.22f, 0.86f, 1.0f)
+        GLES20.glUniform3f(wEmissive, 0.14f, 0.56f, 0.88f)
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(tempMat, 0, playerMat, 0, s * 0.34f, 0.92f, 0.28f)
+            Matrix.rotateM(tempMat, 0, 68f, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.06f, 0.42f, 0.06f)
+            uploadWorldAndDraw(boxMesh)
+        }
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+    }
+
+    /** Cyclops (Scott Summers) — 90s Jim Lee blue & yellow suit, ginger tousled hair & glowing ruby visor! */
+    private fun drawCyclopsMinifig(pose: PlayerRenderPose, skin: Int) {
+        val sqY = pose.squashY.coerceIn(0.74f, 1.24f)
+        val sqXZ = 1f / sqrt(sqY)
+        val suitR = 0.11f; val suitG = 0.43f; val suitB = 0.88f
+        val yelR = 0.98f; val yelG = 0.84f; val yelB = 0.16f
+        val hairR = 0.78f; val hairG = 0.41f; val hairB = 0.12f
+        val beaming = engine.cyclopsBeamTimer > 0f
+        val visorGlow = if (beaming) 1.0f else if (skin == 1) 0.88f else 0.56f
+
+        GLES20.glUniform1f(wSpecStr, 0.86f)
+        GLES20.glUniform1f(wSpecPow, 48f)
+        GLES20.glUniform3f(wEmissive, pose.hitFlash * 0.9f, pose.hitFlash * 0.15f, pose.hitFlash * 0.15f)
+        Matrix.setIdentityM(playerMat, 0)
+        Matrix.translateM(playerMat, 0, pose.x, pose.y, pose.z)
+        Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
+        Matrix.scaleM(playerMat, 0, sqXZ, sqY, sqXZ)
+        Matrix.translateM(playerMat, 0, 0f, 0.78f, 0f)
+        Matrix.rotateM(playerMat, 0, pose.bodyRollDeg, 0f, 0f, 1f)
+        Matrix.rotateM(playerMat, 0, pose.bodyPitchDeg, 1f, 0f, 0f)
+        Matrix.translateM(playerMat, 0, 0f, -0.78f, 0f)
+
+        // Yellow pelvis block (90s Jim Lee trunks!)
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, yelR, yelG, yelB)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 0.70f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.56f, 0.14f, 0.24f)
+        uploadWorldAndDraw(boxMesh)
+
+        // Legs with yellow thigh trim, shin pouches & yellow boots atlas
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texCyclopsLegs)
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.148f, 0.62f, 0f)
+            Matrix.rotateM(torsoMat, 0, if (s < 0) pose.leftLegPitch else pose.rightLegPitch, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+            uploadWorldAndDraw(figLegMesh)
+        }
+
+        // Blue torso w/ yellow diagonal harness, red X medallion & pouch belt
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texCyclopsTorso)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.03f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+        uploadWorldAndDraw(figTorsoMesh)
+
+        // Blue cowl head w/ peach jaw & printed visor base
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texCyclopsFace)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.545f + pose.headBobY, 0f)
+        Matrix.rotateM(torsoMat, 0, pose.headYawDeg, 0f, 1f, 0f)
+        Matrix.rotateM(torsoMat, 0, pose.headPitchDeg, 1f, 0f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1.04f, 1.04f, 1.04f)
+        uploadWorldAndDraw(figHeadMesh)
+
+        // 3D golden-yellow wrap-around visor + side ear nodes + glowing ruby optic slit
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, yelR, yelG, yelB)
+        GLES20.glUniform3f(wEmissive, if (beaming) 0.30f else 0f, 0f, 0f)
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0.05f, 0.145f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.44f, 0.115f, 0.24f)
+        uploadWorldAndDraw(boxMesh)
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(tempMat, 0, torsoMat, 0, s * 0.235f, 0.05f, 0.04f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.075f, 0.125f, 0.15f)
+            uploadWorldAndDraw(boxMesh)
+        }
+        // Emissive ruby-crimson optic lens slit
+        GLES20.glUniform3f(wColor, 1.0f, 0.10f, 0.08f)
+        GLES20.glUniform3f(wEmissive, visorGlow, 0.06f * visorGlow, 0.05f * visorGlow)
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0.05f, 0.268f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.37f, 0.052f, 0.03f)
+        uploadWorldAndDraw(boxMesh)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        // Swept ginger-brown tousled hair (left/right bangs, crown & back volume)
+        GLES20.glUniform3f(wColor, hairR, hairG, hairB)
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0.185f, -0.02f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.49f, 0.19f, 0.48f)
+        uploadWorldAndDraw(boxMesh)
+        // Tousled front-right swept fringe
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0.09f, 0.14f, 0.19f)
+        Matrix.rotateM(tempMat, 0, -14f, 0f, 0f, 1f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.26f, 0.11f, 0.14f)
+        uploadWorldAndDraw(boxMesh)
+        // Side-left hair tuft
+        Matrix.translateM(tempMat, 0, torsoMat, 0, -0.15f, 0.13f, 0.16f)
+        Matrix.rotateM(tempMat, 0, 18f, 0f, 0f, 1f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.18f, 0.10f, 0.14f)
+        uploadWorldAndDraw(boxMesh)
+        // Back & side hair locks hugging cowl
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0.03f, -0.19f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.48f, 0.28f, 0.16f)
+        uploadWorldAndDraw(boxMesh)
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(tempMat, 0, torsoMat, 0, s * 0.24f, 0.08f, -0.06f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.07f, 0.22f, 0.26f)
+            uploadWorldAndDraw(boxMesh)
+        }
+
+        // Classic blue arms with bright yellow minifigure hands
+        drawSolidMinifigArm(playerMat, -0.285f, 1.22f, pose.leftArmPitch, -pose.leftArmRoll, suitR, suitG, suitB, yelR, yelG, yelB)
+        drawSolidMinifigArm(playerMat,  0.285f, 1.22f, pose.rightArmPitch, -pose.rightArmRoll, suitR, suitG, suitB, yelR, yelG, yelB)
+
+        // Wide sustained crimson optic mega-beam when special power fires!
+        if (beaming) {
+            drawCyclopsOpticBeam(pose, originY = 1.56f + pose.headBobY, scale = 1.0f)
+        }
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+    }
+
+    /** Shared blazing sustained ruby optic beam for Cyclops & custom GLB heroes */
+    private fun drawCyclopsOpticBeam(pose: PlayerRenderPose, originY: Float, scale: Float) {
+        val pulse = 0.88f + 0.16f * sin(engine.timeSeconds * 42f)
+        val beamLen = 28f * scale.coerceAtLeast(0.45f)
+        val beamThick = (0.34f + 0.08f * pulse) * scale.coerceIn(0.35f, 2.2f)
+        val beamYaw = if (engine.cyclopsBeamDirX != 0f || engine.cyclopsBeamDirZ != 0f) {
+            atan2(engine.cyclopsBeamDirX, engine.cyclopsBeamDirZ) * Math3D.RAD_TO_DEG
+        } else {
+            pose.yawDeg
+        }
+        GLES20.glUniform1f(wUseTex, 0f)
+        Matrix.setIdentityM(tempMat, 0)
+        Matrix.translateM(tempMat, 0, pose.x, pose.y + originY, pose.z)
+        Matrix.rotateM(tempMat, 0, beamYaw, 0f, 1f, 0f)
+
+        // Outer blazing ruby aura
+        GLES20.glUniform3f(wColor, 1.0f, 0.08f, 0.08f)
+        GLES20.glUniform3f(wEmissive, 1.0f, 0.14f, 0.10f)
+        Matrix.translateM(torsoMat, 0, tempMat, 0, 0f, 0f, beamLen * 0.5f + 0.25f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, beamThick * 1.45f, beamThick * 0.92f, beamLen)
+        uploadWorldAndDraw(boxMesh)
+
+        // White-hot inner optic core
+        GLES20.glUniform3f(wColor, 1.0f, 0.92f, 0.88f)
+        GLES20.glUniform3f(wEmissive, 1.0f, 0.72f, 0.68f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, beamThick * 0.56f, beamThick * 0.42f, beamLen)
+        uploadWorldAndDraw(boxMesh)
+
+        // Bright visor muzzle flare
+        GLES20.glUniform3f(wColor, 1.0f, 0.26f, 0.20f)
+        GLES20.glUniform3f(wEmissive, 1.0f, 0.22f, 0.14f)
+        Matrix.translateM(torsoMat, 0, tempMat, 0, 0f, 0f, 0.30f * scale.coerceAtLeast(0.4f))
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, beamThick * 1.8f, beamThick * 1.25f, beamThick * 1.2f)
+        uploadWorldAndDraw(sphereLo)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+    }
+
+    /** John Walker (US Agent) — strictly NPC inside New Avengers Tower lobby! */
+    private fun drawJohnWalkerNpc(x: Float, y: Float, z: Float, yaw: Float, bobY: Float) {
+        GLES20.glUniform1f(wSpecStr, 0.84f)
+        GLES20.glUniform1f(wSpecPow, 48f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        Matrix.setIdentityM(playerMat, 0)
+        Matrix.translateM(playerMat, 0, x, y, z)
+        Matrix.rotateM(playerMat, 0, yaw, 0f, 1f, 0f)
+        Matrix.scaleM(playerMat, 0, 1.05f, 1.05f, 1.05f)
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, 0.10f, 0.14f, 0.24f)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 0.70f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.56f, 0.14f, 0.24f)
+        uploadWorldAndDraw(boxMesh)
+        for (s in floatArrayOf(-1f, 1f)) {
+            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.148f, 0.62f, 0f)
+            Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+            uploadWorldAndDraw(figLegMesh)
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texJohnWalkerTorso)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.03f, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1f, 1f, 1f)
+        uploadWorldAndDraw(figTorsoMesh)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBuckyFace)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.545f + bobY, 0f)
+        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1.04f, 1.04f, 1.04f)
+        uploadWorldAndDraw(figHeadMesh)
+        // Dark-navy helmet with white 'A' accent
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, 0.10f, 0.14f, 0.24f)
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0.12f, -0.02f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.46f, 0.26f, 0.46f)
+        uploadWorldAndDraw(boxMesh)
+        GLES20.glUniform3f(wColor, 0.94f, 0.96f, 1.0f)
+        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0.14f, 0.23f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.08f, 0.08f, 0.04f)
+        uploadWorldAndDraw(sphereLo)
+        drawSolidMinifigArm(playerMat, -0.285f, 1.22f, -8f, 8f, 0.10f, 0.14f, 0.24f, 0.20f, 0.16f, 0.14f)
+        drawSolidMinifigArm(playerMat,  0.285f, 1.22f, -8f, -8f, 0.10f, 0.14f, 0.24f, 0.20f, 0.16f, 0.14f)
+        // Dark US Agent shield on arm
+        drawCapShield(x + 0.48f, y + 1.12f, z, yaw + 20f, 10f, 0f, 0.80f)
+        GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+    }
+
     private fun drawSpiderManBlackSuit(pose: PlayerRenderPose) {
         val sqY = pose.squashY.coerceIn(0.74f, 1.24f)
         val sqXZ = 1f / sqrt(sqY)
@@ -4478,6 +5399,11 @@ class GameRenderer(
         drawBillboard( 11.7f, 3.0f, 0.5f, 3.8f * fp, 1.0f, 0.58f, 0.18f, 0.46f, 1f)
         // Soft emerald aura behind Dr. Doom's rose window & throne
         drawBillboard(0f, 9.6f, -LatveriaLayout.DOOM_INT_HALF_D + 1.2f, 9.6f, 0.20f, 0.88f, 0.46f, 0.24f, 1f)
+        // Soft emerald guidance glow inside Doctor Doom's east-side Laboratory
+        drawBillboard(LatveriaLayout.LAB_CONSOLE_X, 2.8f, LatveriaLayout.LAB_CONSOLE_Z, 8.2f * fp, 0.14f, 0.96f, 0.48f, 0.28f, 1f)
+        if (engine.reedAllyActive) {
+            drawShadow(engine.reedAllyX, engine.reedAllyY + 0.04f, engine.reedAllyZ, 1.9f, 0.34f)
+        }
         drawHeroPowerEffects()
         drawActiveParticles()
         GLES20.glDepthMask(true)
@@ -4609,6 +5535,20 @@ class GameRenderer(
                     GLES20.glUniform3f(wColor, 0.86f, 0.98f, 1.0f)
                     Matrix.scaleM(modelMat, 0, 0.52f, 0.52f, 0.52f)
                     uploadWorldAndDraw(sphereLo)
+                }
+                12 -> { // Cyclops blazing ruby-crimson Optic Blast bolt!
+                    val yaw = atan2(p.vx, p.vz) * Math3D.RAD_TO_DEG
+                    GLES20.glUniform3f(wColor, 1.0f, 0.12f, 0.10f)
+                    GLES20.glUniform3f(wEmissive, 1.0f, 0.18f, 0.12f)
+                    Matrix.setIdentityM(modelMat, 0)
+                    Matrix.translateM(modelMat, 0, p.x, p.y, p.z)
+                    Matrix.rotateM(modelMat, 0, yaw, 0f, 1f, 0f)
+                    Matrix.scaleM(modelMat, 0, 0.34f, 0.24f, 3.2f)
+                    uploadWorldAndDraw(boxMesh)
+                    GLES20.glUniform3f(wColor, 1.0f, 0.92f, 0.88f)
+                    GLES20.glUniform3f(wEmissive, 1.0f, 0.72f, 0.66f)
+                    Matrix.scaleM(modelMat, 0, 0.45f, 0.48f, 0.96f)
+                    uploadWorldAndDraw(boxMesh)
                 }
                 else -> { // Spider-Man white web-shot
                     GLES20.glUniform3f(wColor, 0.96f, 0.98f, 1.0f)
@@ -4745,6 +5685,12 @@ class GameRenderer(
         if (engine.selectedCharacter == PlayableCharacter.NAMOR) {
             val np = 0.92f + 0.10f * sin(t * 8f)
             drawBillboard(px, py + 1.10f, pz, 2.9f * np, 0.16f, 0.82f, 1.0f, 0.26f, 2f)
+        }
+        // Ava Starr quantum phase shimmer aura when invisible
+        if (engine.selectedCharacter == PlayableCharacter.AVA_STARR && engine.isInvisible) {
+            val ap = 0.88f + 0.16f * sin(t * 16f)
+            drawBillboard(px, py + 1.15f, pz, 3.2f * ap, 0.96f, 0.24f, 0.28f, 0.36f, 2f)
+            drawBillboard(px, py + 1.15f, pz, 2.6f * ap, 0.90f, 0.94f, 1.0f, 0.28f, 1f)
         }
         // Namor's translucent mist spray billboards along sweeping Tsunami front!
         if (engine.tsunamiWave.active) {
@@ -5086,6 +6032,9 @@ class GameRenderer(
             }
         }
 
+        // 5c. Large Star Cruiser hovering in Tierra-616 sky (Act 4 — distinct from Fantasticar!)
+        drawBigSpaceShipExterior()
+
         // 6. Launching Rocket, Driven/Parked Vehicle OR Selected hero minifigure + active projectiles
         drawParkedVehicleIfExternal(GameZone.EARTH_616_CITY)
         if (engine.rocketLaunching) {
@@ -5096,6 +6045,56 @@ class GameRenderer(
             drawPlayableHero(engine.pose, engine.selectedCharacter, engine.selectedSkinIndex)
         }
         drawActiveProjectiles()
+    }
+
+    /** Sleek dark-steel starship hovering above the New Avengers plaza in Tierra-616 (distinct from Fantasticar!) */
+    private fun drawBigSpaceShipExterior() {
+        val sx = Earth616Layout.BIG_SHIP_X
+        val sy = Earth616Layout.BIG_SHIP_Y + sin(engine.timeSeconds * 1.1f) * 0.75f
+        val sz = Earth616Layout.BIG_SHIP_Z
+
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform1f(wSpecStr, 0.88f)
+        GLES20.glUniform1f(wSpecPow, 56f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        // Main armored dark-steel fuselage
+        GLES20.glUniform3f(wColor, 0.22f, 0.25f, 0.30f)
+        drawRoomBox(sx, sy, sz, 9.5f, 4.2f, 22f)
+        // Tapered upper command bridge deck
+        GLES20.glUniform3f(wColor, 0.32f, 0.36f, 0.42f)
+        drawRoomBox(sx, sy + 2.8f, sz - 2.0f, 6.2f, 2.2f, 10.5f)
+        // Forward pointed bow nosecone
+        GLES20.glUniform3f(wColor, 0.16f, 0.19f, 0.24f)
+        drawRoomBox(sx, sy - 0.3f, sz - 12.8f, 6.0f, 2.6f, 4.4f)
+        // Glowing cyan panoramic bridge viewport window
+        GLES20.glUniform3f(wColor, 0.44f, 0.88f, 1.0f)
+        GLES20.glUniform3f(wEmissive, 0.22f, 0.64f, 0.92f)
+        drawRoomBox(sx, sy + 2.9f, sz - 7.35f, 4.8f, 1.0f, 0.35f)
+        // Broad swept delta wings
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        GLES20.glUniform3f(wColor, 0.26f, 0.29f, 0.35f)
+        for (side in floatArrayOf(-1f, 1f)) {
+            drawRoomBox(sx + side * 9.8f, sy - 0.4f, sz + 2.2f, 11.0f, 1.0f, 8.8f)
+            // Twin heavy engine nacelles on wingtips
+            GLES20.glUniform3f(wColor, 0.18f, 0.21f, 0.26f)
+            drawRoomBox(sx + side * 14.8f, sy - 0.2f, sz + 2.6f, 3.4f, 2.8f, 12.5f)
+            // Thruster cores glowing bright cyan!
+            GLES20.glUniform3f(wColor, 0.56f, 0.96f, 1.0f)
+            GLES20.glUniform3f(wEmissive, 0.32f, 0.82f, 1.0f)
+            drawRoomBox(sx + side * 14.8f, sy - 0.2f, sz + 9.0f, 2.2f, 1.8f, 0.45f)
+            GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+            GLES20.glUniform3f(wColor, 0.26f, 0.29f, 0.35f)
+        }
+        // Subtle hull red accent stripe
+        GLES20.glUniform3f(wColor, 0.78f, 0.18f, 0.20f)
+        drawRoomBox(sx, sy + 0.8f, sz, 9.75f, 0.45f, 18f)
+        // Ground boarding ring pad directly below ship
+        val p = 0.78f + 0.22f * sin(engine.timeSeconds * 3.4f)
+        GLES20.glUniform3f(wColor, 0.24f, 0.86f, 1.0f)
+        GLES20.glUniform3f(wEmissive, 0.18f * p, 0.68f * p, 0.92f * p)
+        drawRoomBox(Earth616Layout.BIG_SHIP_BEACON_X, 0.08f, Earth616Layout.BIG_SHIP_BEACON_Z, 4.8f, 0.16f, 4.8f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
     }
 
     /**
@@ -5312,6 +6311,12 @@ class GameRenderer(
         val ap = 0.85f + 0.15f * sin(engine.timeSeconds * 2.2f)
         drawBillboard(Earth616Layout.TOWER_X, 41.5f, Earth616Layout.TOWER_Z + 8.6f, 18f * ap, 0.96f, 0.24f, 0.20f, 0.18f, 1f)
         drawBillboard(Earth616Layout.EMPIRE_X, 150f, Earth616Layout.EMPIRE_Z, 8f * ap, 1.0f, 0.72f, 0.34f, 0.36f, 1f)
+        // Cyan tractor boarding beam descending from the Act 4 starship to the plaza
+        val bp = 0.75f + 0.25f * sin(engine.timeSeconds * 3.2f)
+        drawBillboard(Earth616Layout.BIG_SHIP_BEACON_X, 12.5f, Earth616Layout.BIG_SHIP_BEACON_Z, 12f * bp, 0.26f, 0.86f, 1.0f, 0.18f, 1f)
+        drawBillboard(Earth616Layout.BIG_SHIP_BEACON_X, 1.6f, Earth616Layout.BIG_SHIP_BEACON_Z, 6.4f * bp, 0.36f, 0.92f, 1.0f, 0.34f, 1f)
+        drawBillboard(Earth616Layout.BIG_SHIP_X - 14.8f, Earth616Layout.BIG_SHIP_Y, Earth616Layout.BIG_SHIP_Z + 10.2f, 8.5f, 0.36f, 0.92f, 1.0f, 0.45f, 1f)
+        drawBillboard(Earth616Layout.BIG_SHIP_X + 14.8f, Earth616Layout.BIG_SHIP_Y, Earth616Layout.BIG_SHIP_Z + 10.2f, 8.5f, 0.36f, 0.92f, 1.0f, 0.45f, 1f)
         drawPlayerWebEffects()
         drawHeroPowerEffects()
         drawActiveParticles()
@@ -5546,8 +6551,10 @@ class GameRenderer(
             uploadWorldAndDraw(boxMesh)
         }
 
-        // Player piloting the Rocket OR free-flying minifigure in Space!
-        if (engine.isPilotingRocket) {
+        // Player piloting the Fantasticar (Act 3 Space mission!), Rocket, OR free-flying minifigure in Space!
+        if (engine.missionAct == 3 && engine.storyStep == 6) {
+            drawFantasticar(engine.playerX, engine.playerY, engine.playerZ, engine.playerYaw, flying = true)
+        } else if (engine.isPilotingRocket) {
             drawRocketCraft(
                 engine.playerX, engine.playerY, engine.playerZ,
                 yawDeg = engine.playerYaw,
@@ -5690,24 +6697,79 @@ class GameRenderer(
     }
 
     // -------------------------------------------------------------------------
-    // CUSTOM IMPORTED GLB HERO RENDERER (inherits Spider-Man locomotion + 1cm..3m scale!)
+    // CUSTOM IMPORTED GLB HERO RENDERER (full lively character animation + multi-part limbs + optic beam!)
     // -------------------------------------------------------------------------
     private fun drawCustomGlbHero(pose: PlayerRenderPose) {
         val model = loadedGlbModel
         val s = engine.customScaleCurrent.coerceIn(0.05f, 3.0f)
-        val sqY = pose.squashY.coerceIn(0.75f, 1.25f)
+        val sqY = pose.squashY.coerceIn(0.74f, 1.26f)
         val sqXZ = 1f / sqrt(sqY)
         val flash = if (pose.hitFlash > 0.05f) 0.5f else 0f
+        val t = engine.timeSeconds
+
+        // Derive live locomotion state so custom GLBs feel as alive as built-in heroes
+        val horizSpeed = kotlin.math.hypot(engine.velX, engine.velZ)
+        val moveAmt = (horizSpeed / 14f).coerceIn(0f, 1.25f)
+        val isMoving = moveAmt > 0.08f
+        val isAirborne = (pose.y - pose.shadowY) > 0.42f && !engine.isSwimming
+        val isFlightPose = isAirborne && !pose.isSwinging && (
+            engine.isFlameOn || engine.isOdinPower ||
+                engine.customPowers.contains(CustomPower.FLIGHT) ||
+                engine.customPowers.contains(CustomPower.SPEED_GLIDE)
+            )
+
+        // Full-body expressive motion (works safely on BOTH single-mesh and multi-part GLBs!)
+        val idleBreath = sin(t * 2.6f) * 0.025f
+        val runBob = if (isMoving && !isAirborne && !engine.isSwimming) {
+            kotlin.math.abs(sin(pose.runCycle)) * 0.16f * moveAmt
+        } else 0f
+        val swimBob = if (engine.isSwimming) sin(t * 4.2f) * 0.09f else 0f
+        val flyBob = if (isFlightPose) sin(t * 3.1f) * 0.12f else 0f
+        val punchActive = pose.punchTimer > 0f
+        val punchProg = if (punchActive) sin((pose.punchTimer / 0.28f).coerceIn(0f, 1f) * Math.PI.toFloat()) else 0f
+        val punchSide = if (pose.punchComboStep % 2 == 0) 1f else -1f
+
+        val extraPitch = when {
+            engine.isSwimming -> 70f * moveAmt.coerceAtLeast(0.42f) + sin(t * 6.5f) * 5f
+            isFlightPose -> (12f + moveAmt * 38f).coerceIn(10f, 54f)
+            pose.isSwinging -> 22f * moveAmt.coerceIn(0.4f, 1.2f)
+            isMoving && !isAirborne -> 11f * moveAmt
+            punchActive -> 16f * punchProg
+            else -> 0f
+        }
+        val extraRoll = when {
+            engine.isSwimming -> sin(t * 6.5f) * 16f * moveAmt.coerceAtLeast(0.35f)
+            isMoving && !isAirborne -> sin(pose.runCycle) * 5.2f * moveAmt
+            isFlightPose -> sin(t * 2.1f) * 4.5f
+            else -> sin(t * 1.4f) * 1.2f
+        }
+        val extraYawTwist = when {
+            punchActive -> 28f * punchSide * punchProg
+            isMoving && !isAirborne && !engine.isSwimming -> sin(pose.runCycle) * 8.5f * moveAmt
+            else -> 0f
+        }
+        val breathScaleY = 1f + idleBreath * 0.65f + (if (isAirborne && !isFlightPose && !pose.isSwinging) 0.06f else 0f)
+        val breathScaleXZ = 1f / sqrt(breathScaleY.coerceAtLeast(0.85f))
+        val swimLiftY = if (engine.isSwimming) 0.55f * s else 0f
+        val punchLungeZ = if (punchActive) 0.26f * punchProg * s else 0f
 
         Matrix.setIdentityM(playerMat, 0)
-        Matrix.translateM(playerMat, 0, pose.x, pose.y + pose.headBobY * 0.35f * s, pose.z)
-        Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
-        Matrix.rotateM(playerMat, 0, pose.bodyPitchDeg, 1f, 0f, 0f)
-        Matrix.rotateM(playerMat, 0, pose.bodyRollDeg, 0f, 0f, 1f)
-        Matrix.scaleM(playerMat, 0, s * sqXZ, s * sqY, s * sqXZ)
+        Matrix.translateM(
+            playerMat, 0,
+            pose.x,
+            pose.y + (pose.headBobY * 0.35f + runBob + swimBob + flyBob) * s + swimLiftY,
+            pose.z
+        )
+        Matrix.rotateM(playerMat, 0, pose.yawDeg + extraYawTwist, 0f, 1f, 0f)
+        if (punchLungeZ > 0f) Matrix.translateM(playerMat, 0, 0f, 0f, punchLungeZ)
+        Matrix.translateM(playerMat, 0, 0f, 0.72f * s, 0f)
+        Matrix.rotateM(playerMat, 0, pose.bodyPitchDeg + extraPitch, 1f, 0f, 0f)
+        Matrix.rotateM(playerMat, 0, pose.bodyRollDeg + extraRoll, 0f, 0f, 1f)
+        Matrix.translateM(playerMat, 0, 0f, -0.72f * s, 0f)
+        Matrix.scaleM(playerMat, 0, s * sqXZ * breathScaleXZ, s * sqY * breathScaleY, s * sqXZ * breathScaleXZ)
 
-        GLES20.glUniform1f(wSpecStr, 0.38f)
-        GLES20.glUniform1f(wSpecPow, 24f)
+        GLES20.glUniform1f(wSpecStr, 0.44f)
+        GLES20.glUniform1f(wSpecPow, 28f)
         GLES20.glUniform3f(wEmissive, flash, flash * 0.2f, flash * 0.2f)
         GLES20.glUniform2f(wUvScale, 1f, 1f)
 
@@ -5723,9 +6785,53 @@ class GameRenderer(
                     GLES20.glUniform1f(wUseTex, 0f)
                     GLES20.glUniform3f(wColor, sm.colorR, sm.colorG, sm.colorB)
                 }
-                Matrix.multiplyMM(mvpMat, 0, vpMat, 0, playerMat, 0)
+
+                // Safe articulated limb/head animation only when GlbLoader classified >=3 distinct parts!
+                val drawMat = if (sm.partKind != 0) {
+                    Matrix.translateM(torsoMat, 0, playerMat, 0, sm.pivotX, sm.pivotY, sm.pivotZ)
+                    when (sm.partKind) {
+                        1 -> { // Head: look/yaw + gentle idle nod
+                            Matrix.rotateM(torsoMat, 0, pose.headYawDeg * 0.7f, 0f, 1f, 0f)
+                            Matrix.rotateM(torsoMat, 0, pose.headPitchDeg * 0.6f + sin(t * 2.2f) * 2.5f, 1f, 0f, 0f)
+                        }
+                        2 -> { // Left arm
+                            val pRot = when {
+                                engine.isSwimming -> (t * 340f) % 360f
+                                punchActive && punchSide < 0 -> -95f * punchProg
+                                isFlightPose -> -155f
+                                else -> pose.leftArmPitch * 0.85f + sin(t * 2.4f) * 4f
+                            }
+                            Matrix.rotateM(torsoMat, 0, pRot, 1f, 0f, 0f)
+                            Matrix.rotateM(torsoMat, 0, -pose.leftArmRoll * 0.5f - (if (isFlightPose) 14f else 0f), 0f, 0f, 1f)
+                        }
+                        3 -> { // Right arm
+                            val pRot = when {
+                                engine.isSwimming -> (t * 340f + 180f) % 360f
+                                punchActive && punchSide >= 0 -> -95f * punchProg
+                                isFlightPose -> -155f
+                                else -> pose.rightArmPitch * 0.85f - sin(t * 2.4f) * 4f
+                            }
+                            Matrix.rotateM(torsoMat, 0, pRot, 1f, 0f, 0f)
+                            Matrix.rotateM(torsoMat, 0, -pose.rightArmRoll * 0.5f + (if (isFlightPose) 14f else 0f), 0f, 0f, 1f)
+                        }
+                        4 -> { // Left leg
+                            val lRot = if (engine.isSwimming) sin(t * 11f) * 24f else pose.leftLegPitch * 0.88f
+                            Matrix.rotateM(torsoMat, 0, lRot, 1f, 0f, 0f)
+                        }
+                        5 -> { // Right leg
+                            val rRot = if (engine.isSwimming) -sin(t * 11f) * 24f else pose.rightLegPitch * 0.88f
+                            Matrix.rotateM(torsoMat, 0, rRot, 1f, 0f, 0f)
+                        }
+                    }
+                    Matrix.translateM(modelMat, 0, torsoMat, 0, -sm.pivotX, -sm.pivotY, -sm.pivotZ)
+                    modelMat
+                } else {
+                    playerMat
+                }
+
+                Matrix.multiplyMM(mvpMat, 0, vpMat, 0, drawMat, 0)
                 GLES20.glUniformMatrix4fv(wMVP, 1, false, mvpMat, 0)
-                GLES20.glUniformMatrix4fv(wModel, 1, false, playerMat, 0)
+                GLES20.glUniformMatrix4fv(wModel, 1, false, drawMat, 0)
                 sm.mesh.drawLit(wAPos, wANorm, wAUv)
             }
             GLES20.glEnable(GLES20.GL_CULL_FACE)
@@ -5741,6 +6847,11 @@ class GameRenderer(
             Matrix.translateM(modelMat, 0, playerMat, 0, 0f, 2.05f, 0f)
             Matrix.scaleM(modelMat, 0, 0.52f, 0.52f, 0.52f)
             uploadWorldAndDraw(sphereLo)
+        }
+
+        // Sustained Cyclops-style ruby optic beam for custom GLB heroes with OPTIC_MEGA!
+        if (engine.cyclopsBeamTimer > 0f) {
+            drawCyclopsOpticBeam(pose, originY = (1.56f + pose.headBobY * 0.35f) * s, scale = s.coerceIn(0.4f, 2.2f))
         }
         GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
         GLES20.glUniform1f(wUseTex, 0f)
@@ -5874,6 +6985,24 @@ class GameRenderer(
         drawRoomBox(AvengersInteriorLayout.EXIT_X, 2.2f, hd - 0.55f, 4.4f, 4.4f, 0.35f)
         GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
 
+        // 6b. ALL 12 requested NPCs assembled inside New Avengers Tower!
+        val nb = sin(engine.timeSeconds * 2.3f) * 0.012f
+        // Left group: Fantastic Four
+        drawNpcMinifig(PlayableCharacter.REED_RICHARDS, 0, -12.5f, 0f, -2.5f, 118f, nb)
+        drawNpcMinifig(PlayableCharacter.JOHNNY_STORM, 0, -9.8f, 0f, -5.2f, 132f, -nb)
+        drawNpcMinifig(PlayableCharacter.BEN_GRIMM, 0, -15.2f, 0f, -5.4f, 108f, nb)
+        drawNpcMinifig(PlayableCharacter.SUE_STORM, 0, -10.4f, 0f, -0.5f, 112f, -nb)
+        // Center hero lineup: Steve Rogers, Sam Wilson, Ant-Man, Shang-Chi
+        drawNpcMinifig(PlayableCharacter.STEVE_ROGERS, 0, -4.8f, 0f, -3.5f, 158f, nb)
+        drawNpcMinifig(PlayableCharacter.SAM_WILSON, 0, -1.8f, 0f, -5.5f, 172f, -nb)
+        drawNpcMinifig(PlayableCharacter.ANT_MAN, 0, 2.2f, 0f, -4.8f, 188f, nb)
+        drawNpcMinifig(PlayableCharacter.SHANG_CHI, 0, 5.2f, 0f, -2.2f, 204f, -nb)
+        // Right tactical group: Bucky, Ava Starr, Yelena & John Walker (NPC only!)
+        drawNpcMinifig(PlayableCharacter.BUCKY, 0, 8.8f, 0f, 1.5f, 224f, nb)
+        drawNpcMinifig(PlayableCharacter.AVA_STARR, 0, 11.4f, 0f, -1.2f, 232f, -nb)
+        drawNpcMinifig(PlayableCharacter.YELENA, 0, 6.6f, 0f, 3.8f, 212f, nb)
+        drawJohnWalkerNpc(12.2f, 0f, 2.6f, 240f, -nb)
+
         // 7. Playable hero + projectiles
         drawPlayableHero(engine.pose, engine.selectedCharacter, engine.selectedSkinIndex)
         drawActiveProjectiles()
@@ -5887,6 +7016,117 @@ class GameRenderer(
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
         drawBillboard(7.2f, 6.2f, -10.0f, 16f, 1.0f, 0.68f, 0.22f, 0.18f, 1f)
         drawBillboard(-8.5f, 3.0f, -18.5f, 8.5f, 1.0f, 0.72f, 0.28f, 0.16f, 1f)
+        drawHeroPowerEffects()
+        drawActiveParticles()
+        GLES20.glDepthMask(true)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    // -------------------------------------------------------------------------
+    // ACT 4: BIG STARSHIP INTERIOR BAY (battle vs La Mole + Thor speech close-up!)
+    // -------------------------------------------------------------------------
+    private fun drawBigShipInterior() {
+        worldShader.use()
+        GLES20.glUniform3f(wSunDir, 0.0f, 0.90f, 0.35f)
+        GLES20.glUniform3f(wSunColor, 0.88f, 0.94f, 1.0f)
+        GLES20.glUniform3f(wRimColor, 0.36f, 0.84f, 1.0f)
+        GLES20.glUniform3f(wSkyAmb, 0.30f, 0.36f, 0.44f)
+        GLES20.glUniform3f(wGroundAmb, 0.16f, 0.18f, 0.22f)
+        GLES20.glUniform3f(wFogColor, 0.08f, 0.11f, 0.16f)
+        GLES20.glUniform3f(wCamPos, engine.camPosX, engine.camPosY, engine.camPosZ)
+        GLES20.glUniform1f(wFogDens, 0.008f)
+        GLES20.glUniform1f(wAlpha, 1f)
+        GLES20.glUniform1i(wTex, 0)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        val hw = Earth616Layout.SHIP_INT_HALF_W
+        val hd = Earth616Layout.SHIP_INT_HALF_D
+        val ch = Earth616Layout.SHIP_INT_HEIGHT
+
+        // Metallic grated floor deck
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texDarkConcrete)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform2f(wUvScale, 5f, 4f)
+        GLES20.glUniform3f(wColor, 0.46f, 0.50f, 0.56f)
+        GLES20.glUniform1f(wSpecStr, 0.84f)
+        GLES20.glUniform1f(wSpecPow, 52f)
+        Matrix.setIdentityM(modelMat, 0)
+        Matrix.scaleM(modelMat, 0, hw * 2.1f, 1f, hd * 2.1f)
+        uploadWorldAndDraw(groundMesh)
+
+        // Armored hull walls & ribs
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, 0.18f, 0.21f, 0.27f)
+        drawRoomBox(-hw, ch * 0.5f, 0f, 0.8f, ch, hd * 2f)
+        drawRoomBox( hw, ch * 0.5f, 0f, 0.8f, ch, hd * 2f)
+        drawRoomBox(0f, ch * 0.5f, hd, hw * 2f, ch, 0.8f)
+        drawRoomBox(0f, ch * 0.5f, -hd, hw * 2f, ch, 0.8f)
+        drawRoomBox(0f, ch + 0.3f, 0f, hw * 2.1f, 0.6f, hd * 2.1f)
+        // Heavy bulkhead ribs
+        GLES20.glUniform3f(wColor, 0.26f, 0.30f, 0.37f)
+        for (rz in -10..10 step 5) {
+            drawRoomBox(-hw + 0.7f, ch * 0.5f, rz.toFloat(), 0.9f, ch, 0.8f)
+            drawRoomBox( hw - 0.7f, ch * 0.5f, rz.toFloat(), 0.9f, ch, 0.8f)
+            drawRoomBox(0f, ch - 0.4f, rz.toFloat(), hw * 2f, 0.6f, 0.8f)
+        }
+        // Overhead glowing cyan strip lights
+        GLES20.glUniform3f(wColor, 0.76f, 0.95f, 1.0f)
+        GLES20.glUniform3f(wEmissive, 0.38f, 0.78f, 0.98f)
+        for (lx in floatArrayOf(-9f, 0f, 9f)) {
+            drawRoomBox(lx, ch - 0.8f, 0f, 0.65f, 0.25f, hd * 1.65f)
+        }
+        // Wide starfield forward viewport window on north wall
+        GLES20.glUniform3f(wColor, 0.08f, 0.14f, 0.26f)
+        GLES20.glUniform3f(wEmissive, 0.08f, 0.26f, 0.48f)
+        drawRoomBox(0f, ch * 0.56f, -hd + 0.46f, hw * 1.55f, ch * 0.52f, 0.25f)
+        // Exit hatch glowing amber/cyan once battle finishes
+        if (!engine.thingBoss.active && !engine.act4CutsceneActive) {
+            GLES20.glUniform3f(wColor, 0.28f, 0.88f, 1.0f)
+            GLES20.glUniform3f(wEmissive, 0.22f, 0.72f, 0.96f)
+            drawRoomBox(Earth616Layout.SHIP_INT_EXIT_X, 2.2f, hd - 0.55f, 4.4f, 4.4f, 0.35f)
+        }
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        // La Mole boss during Act 4 fight!
+        if (engine.thingBoss.active) {
+            val b = engine.thingBoss
+            val thingPose = PlayerRenderPose(
+                x = b.x, y = b.y, z = b.z, yawDeg = b.yawDeg,
+                hitFlash = b.hitFlash, squashY = b.squashY,
+                bodyPitchDeg = b.bodyPitchDeg, bodyRollDeg = b.bodyRollDeg, headBobY = b.headBobY,
+                leftArmPitch = b.leftArmPitch, leftArmRoll = b.leftArmRoll,
+                rightArmPitch = b.rightArmPitch, rightArmRoll = b.rightArmRoll,
+                leftLegPitch = b.leftLegPitch, rightLegPitch = b.rightLegPitch
+            )
+            drawThingBigFig(thingPose, 0)
+        }
+        // Standing heroes gathered behind Thor during the Act 4 close-up speech cinematic!
+        if (engine.act4CutsceneActive) {
+            val nb = sin(engine.timeSeconds * 2.0f) * 0.01f
+            drawNpcMinifig(PlayableCharacter.BEN_GRIMM, 0, -2.6f, 0f, -1.8f, 18f, nb)
+            drawNpcMinifig(PlayableCharacter.REED_RICHARDS, 0, -1.1f, 0f, -2.4f, 10f, -nb)
+            drawNpcMinifig(PlayableCharacter.STEVE_ROGERS, 0, 1.2f, 0f, -2.3f, -12f, nb)
+            drawNpcMinifig(PlayableCharacter.BUCKY, 0, 2.6f, 0f, -1.7f, -22f, -nb)
+        }
+
+        // Playable hero + projectiles
+        drawPlayableHero(engine.pose, engine.selectedCharacter, engine.selectedSkinIndex)
+        drawActiveProjectiles()
+    }
+
+    private fun drawBigShipEffects() {
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        GLES20.glDepthMask(false)
+        glowShader.use()
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+        drawBillboard(0f, 5.5f, -13.5f, 14f, 0.28f, 0.78f, 1.0f, 0.22f, 1f)
+        if (engine.thingBoss.active) {
+            val b = engine.thingBoss
+            drawBillboard(b.x, b.y + 1.4f, b.z, if (b.telegraphTimer > 0f) 5.2f else 3.4f, 1.0f, 0.56f, 0.14f, if (b.telegraphTimer > 0f) 0.42f else 0.16f, 1f)
+        }
         drawHeroPowerEffects()
         drawActiveParticles()
         GLES20.glDepthMask(true)
@@ -6460,4 +7700,945 @@ class GameRenderer(
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glDisable(GLES20.GL_BLEND)
     }
+
+    // ------------------------------------------------------------------
+    // BATTLEWORLD — 41 Comic Domains Open World (isolated, zero enemies)
+    // ------------------------------------------------------------------
+    private fun drawBattleworldWorld() {
+        val t = engine.timeSeconds
+        val camX = engine.camPosX
+        val camZ = engine.camPosZ
+        // Vivid sunlit azure daylight atmosphere matching mountain references; stormy green mist south of The Shield
+        val inDeadlands = engine.playerZ > BattleworldLayout.SHIELD_Z + 18f
+        worldShader.use()
+        GLES20.glUniform3f(wSunDir, -0.56f, 0.56f, -0.60f)
+        if (inDeadlands) {
+            GLES20.glUniform3f(wSunColor, 0.78f, 0.94f, 0.78f)
+            GLES20.glUniform3f(wRimColor, 0.28f, 0.88f, 0.46f)
+            GLES20.glUniform3f(wSkyAmb, 0.20f, 0.30f, 0.22f)
+            GLES20.glUniform3f(wGroundAmb, 0.14f, 0.20f, 0.15f)
+            GLES20.glUniform3f(wFogColor, 0.16f, 0.28f, 0.20f)
+            GLES20.glUniform1f(wFogDens, 0.0028f)
+        } else {
+            GLES20.glUniform3f(wSunColor, 1.30f, 1.18f, 1.00f)
+            GLES20.glUniform3f(wRimColor, 0.50f, 0.78f, 1.00f)
+            GLES20.glUniform3f(wSkyAmb, 0.46f, 0.56f, 0.70f)
+            GLES20.glUniform3f(wGroundAmb, 0.28f, 0.26f, 0.23f)
+            GLES20.glUniform3f(wFogColor, 0.70f, 0.84f, 0.94f)
+            GLES20.glUniform1f(wFogDens, 0.00050f)
+        }
+        GLES20.glUniform3f(wCamPos, engine.camPosX, engine.camPosY, engine.camPosZ)
+        GLES20.glUniform1f(wAlpha, 1f)
+        GLES20.glUniform1i(wTex, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+
+        // 1. Massive sapphire ocean basin extending cleanly to the horizon from high sky
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwWater)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform2f(wUvScale, 46f, 34f)
+        GLES20.glUniform3f(wColor, 0.82f, 0.94f, 1.02f)
+        GLES20.glUniform3f(wEmissive, 0.03f, 0.08f, 0.14f)
+        GLES20.glUniform1f(wSpecStr, 0.72f)
+        GLES20.glUniform1f(wSpecPow, 64f)
+        val driftX = sin(t * 0.16f) * 6f
+        val driftZ = cos(t * 0.13f) * 6f
+        Matrix.setIdentityM(modelMat, 0)
+        Matrix.translateM(modelMat, 0, driftX, BattleworldLayout.WATER_Y, driftZ)
+        Matrix.scaleM(modelMat, 0, BattleworldLayout.HALF_X * 3.4f, 1f, BattleworldLayout.HALF_Z * 3.4f)
+        uploadWorldAndDraw(groundMesh)
+
+        // 2. All 41 sculpted organic domain islands with dedicated photographic biome textures (zero culling from sky!)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform1f(wSpecStr, 0.07f)
+        GLES20.glUniform1f(wSpecPow, 10f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        for (dom in BattleworldLayout.domains) {
+            if (dom.id == 41) continue
+
+            val domTex: Int
+            val tr: Float; val tg: Float; val tb: Float
+            val shelfScale: Float
+            when (dom.biome) {
+                BattleworldLayout.Biome.LUSH,
+                BattleworldLayout.Biome.MEDIEVAL,
+                BattleworldLayout.Biome.ASIAN_TEMPLE -> {
+                    domTex = texBwGrassLush
+                    tr = 0.96f; tg = 1.02f; tb = 0.94f
+                    shelfScale = 0.56f
+                }
+                BattleworldLayout.Biome.EGYPTIA -> {
+                    domTex = texBwDesertSand
+                    tr = 1.02f; tg = 0.96f; tb = 0.88f
+                    shelfScale = 0.62f
+                }
+                BattleworldLayout.Biome.WASTELAND -> {
+                    domTex = texBwDesertSand
+                    tr = 0.90f; tg = 0.72f; tb = 0.56f
+                    shelfScale = 0.54f
+                }
+                BattleworldLayout.Biome.SNOW_PEAK -> {
+                    domTex = texBwSnowGround
+                    tr = 0.98f; tg = 1.0f; tb = 1.04f
+                    shelfScale = 0.64f
+                }
+                BattleworldLayout.Biome.VALLEY_OF_FLAME -> {
+                    domTex = texBwVolcanicGround
+                    tr = 0.98f; tg = 0.92f; tb = 0.88f
+                    shelfScale = 0.52f
+                }
+                BattleworldLayout.Biome.DEADLANDS -> {
+                    domTex = texBwDeadlandsGround
+                    tr = 0.96f; tg = 1.02f; tb = 0.92f
+                    shelfScale = 0.50f
+                }
+                BattleworldLayout.Biome.DOOMSTADT,
+                BattleworldLayout.Biome.TECH_NEON,
+                BattleworldLayout.Biome.SPIDER_ISLAND,
+                BattleworldLayout.Biome.MANHATTAN_MULTI,
+                BattleworldLayout.Biome.ARENA_STEEL -> {
+                    domTex = texBwStoneCity
+                    tr = (0.72f + dom.r * 0.42f).coerceIn(0.45f, 1.05f)
+                    tg = (0.72f + dom.g * 0.42f).coerceIn(0.45f, 1.05f)
+                    tb = (0.74f + dom.b * 0.42f).coerceIn(0.45f, 1.08f)
+                    shelfScale = 0.58f
+                }
+                else -> {
+                    domTex = texBwGround
+                    tr = (dom.r * 1.28f).coerceIn(0.28f, 1.0f)
+                    tg = (dom.g * 1.28f).coerceIn(0.28f, 1.0f)
+                    tb = (dom.b * 1.28f).coerceIn(0.28f, 1.0f)
+                    shelfScale = 0.58f
+                }
+            }
+
+            val domTopY = BattleworldLayout.domainTopY(dom)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, domTex)
+            // Coastal submerged sandy/rocky shelf skirt
+            GLES20.glUniform2f(wUvScale, dom.rx * 0.06f, dom.rz * 0.06f)
+            GLES20.glUniform3f(wColor, tr * shelfScale, tg * shelfScale, tb * shelfScale)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, dom.cx, BattleworldLayout.SEAFLOOR_Y + (domTopY - BattleworldLayout.SEAFLOOR_Y) * 0.45f, dom.cz)
+            Matrix.scaleM(modelMat, 0, dom.rx * 2.12f, (domTopY - BattleworldLayout.SEAFLOOR_Y) * 0.90f, dom.rz * 2.12f)
+            uploadWorldAndDraw(islandMesh)
+
+            // Main walkable biome organic top plateau (staggered Y via domainTopY eliminates coastal z-fighting!)
+            GLES20.glUniform3f(wColor, tr, tg, tb)
+            when (dom.biome) {
+                BattleworldLayout.Biome.VALLEY_OF_FLAME -> GLES20.glUniform3f(wEmissive, 0.08f, 0.03f, 0.01f)
+                BattleworldLayout.Biome.WEIRDWORLD -> GLES20.glUniform3f(wEmissive, 0.06f, 0.02f, 0.10f)
+                else -> GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+            }
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, dom.cx, domTopY - 0.55f, dom.cz)
+            Matrix.scaleM(modelMat, 0, dom.rx * 1.98f, 1.1f, dom.rz * 1.98f)
+            uploadWorldAndDraw(islandMesh)
+        }
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        // 2b. Rolling organic meadow/desert/snow hills with matched biome textures (visible from high sky!)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform1f(wSpecStr, 0.05f)
+        GLES20.glUniform1f(wSpecPow, 8f)
+        GLES20.glUniform2f(wUvScale, 3.2f, 3.2f)
+        for (hl in BattleworldLayout.hills) {
+            val dx = hl.x - camX; val dz = hl.z - camZ
+            if (dx * dx + dz * dz > 1900f * 1900f) continue
+            val isDesertHill = hl.r > hl.g * 1.15f && hl.r > 0.45f
+            val isSnowHill = hl.r + hl.g + hl.b > 2.0f
+            val isDeadHill = hl.z > BattleworldLayout.SHIELD_Z + 12f
+            when {
+                isSnowHill -> {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwSnowGround)
+                    GLES20.glUniform3f(wColor, 0.98f, 1.0f, 1.04f)
+                }
+                isDesertHill -> {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwDesertSand)
+                    GLES20.glUniform3f(wColor, 1.0f, 0.95f, 0.86f)
+                }
+                isDeadHill -> {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwDeadlandsGround)
+                    GLES20.glUniform3f(wColor, 0.95f, 1.0f, 0.90f)
+                }
+                else -> {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwGrassLush)
+                    GLES20.glUniform3f(wColor, 0.96f, 1.02f, 0.94f)
+                }
+            }
+            val yaw = ((hl.x * 11f + hl.z * 7f) % 360f)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, hl.x, hl.baseY - 0.15f, hl.z)
+            Matrix.rotateM(modelMat, 0, yaw, 0f, 1f, 0f)
+            Matrix.scaleM(modelMat, 0, hl.rx, hl.height, hl.rz)
+            uploadWorldAndDraw(hillMesh)
+        }
+
+        // 2c. Photorealistic sculpted mountain ranges (ALL peaks rendered for sweeping aerial vistas!)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform1f(wSpecStr, 0.08f)
+        GLES20.glUniform1f(wSpecPow, 10f)
+        GLES20.glUniform2f(wUvScale, 1.0f, 1.0f)
+        for (mt in BattleworldLayout.mountains) {
+            val isDesert = !mt.snowCap && mt.r > mt.g * 1.18f && mt.r > 0.44f
+            val isVolcanic = !mt.snowCap && (mt.r + mt.g + mt.b) < 0.90f
+            val mMesh: GlMesh
+            val mTex: Int
+            when {
+                mt.snowCap -> {
+                    mMesh = mountainSnowMesh
+                    mTex = texBwMtnSnow
+                    GLES20.glUniform3f(wColor, 1.0f, 1.0f, 1.02f)
+                }
+                isDesert -> {
+                    mMesh = mountainDesertMesh
+                    mTex = texBwMtnDesert
+                    GLES20.glUniform3f(wColor, 1.04f, 0.98f, 0.92f)
+                }
+                isVolcanic -> {
+                    mMesh = mountainSnowMesh
+                    mTex = texBwMtnVolcanic
+                    GLES20.glUniform3f(wColor, 0.95f, 0.92f, 0.90f)
+                }
+                else -> {
+                    mMesh = mountainGreenMesh
+                    mTex = texBwMtnGreen
+                    GLES20.glUniform3f(wColor, 0.98f, 1.02f, 0.96f)
+                }
+            }
+            val yaw = ((mt.x * 13f + mt.z * 7f) % 360f)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mTex)
+            GLES20.glUniform2f(wUvScale, 1.0f, 1.0f)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, mt.x, mt.baseY - 1.1f, mt.z)
+            Matrix.rotateM(modelMat, 0, yaw, 0f, 1f, 0f)
+            Matrix.scaleM(modelMat, 0, mt.radius * 1.28f, mt.height, mt.radius * 1.28f)
+            uploadWorldAndDraw(mMesh)
+        }
+
+        // Glowing lava river cutting through Valley of Flame!
+        val lavaDx = 215f - camX; val lavaDz = 325f - camZ
+        if (lavaDx * lavaDx + lavaDz * lavaDz < 1800f * 1800f) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwLava)
+            GLES20.glUniform1f(wUseTex, 1f)
+            GLES20.glUniform2f(wUvScale, 3.5f, 8f)
+            val lPulse = 0.72f + 0.28f * sin(t * 2.6f)
+            GLES20.glUniform3f(wColor, 1f, 0.85f, 0.65f)
+            GLES20.glUniform3f(wEmissive, 0.85f * lPulse, 0.30f * lPulse, 0.06f * lPulse)
+            drawRoomBox(200f, 1.15f, 326f, 14f, 0.18f, 118f)
+            GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+            // Sculpted volcanic basalt peaks with glowing magma veins!
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwMtnVolcanic)
+            GLES20.glUniform3f(wColor, 0.96f, 0.90f, 0.88f)
+            GLES20.glUniform2f(wUvScale, 1.0f, 1.0f)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, 165f, 0.4f, 315f)
+            Matrix.scaleM(modelMat, 0, 86f, 48f, 86f)
+            uploadWorldAndDraw(mountainSnowMesh)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, 275f, 0.4f, 345f)
+            Matrix.rotateM(modelMat, 0, 115f, 0f, 1f, 0f)
+            Matrix.scaleM(modelMat, 0, 56f, 30f, 56f)
+            uploadWorldAndDraw(mountainSnowMesh)
+            // Smooth circular glowing magma crater discs nestled cleanly inside volcano summits
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwLava)
+            GLES20.glUniform3f(wEmissive, 1.0f * lPulse, 0.42f * lPulse, 0.08f * lPulse)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, 165f, 44.8f, 315f)
+            Matrix.scaleM(modelMat, 0, 15.6f, 1.8f, 15.6f)
+            uploadWorldAndDraw(smoothCylMesh)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, 275f, 27.6f, 345f)
+            Matrix.scaleM(modelMat, 0, 10.6f, 1.4f, 10.6f)
+            uploadWorldAndDraw(smoothCylMesh)
+            GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        }
+
+        // 3. The Shield (Colossal stone wall separating Deadlands from the rest of Battleworld!)
+        if (kotlin.math.abs(camZ - BattleworldLayout.SHIELD_Z) < 1800f) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwShield)
+            GLES20.glUniform1f(wUseTex, 1f)
+            GLES20.glUniform3f(wColor, 0.88f, 0.86f, 0.80f)
+            GLES20.glUniform1f(wSpecStr, 0.14f)
+            val segs = arrayOf(
+                floatArrayOf(-1080f, -584f),
+                floatArrayOf(-536f, -24f),
+                floatArrayOf(24f, 556f),
+                floatArrayOf(604f, 1080f)
+            )
+            for (seg in segs) {
+                val len = seg[1] - seg[0]
+                val mid = (seg[0] + seg[1]) * 0.5f
+                GLES20.glUniform2f(wUvScale, len * 0.045f, 2.0f)
+                drawRoomBox(mid, BattleworldLayout.SHIELD_HEIGHT * 0.5f - 2f, BattleworldLayout.SHIELD_Z, len, BattleworldLayout.SHIELD_HEIGHT, BattleworldLayout.SHIELD_THICK)
+            }
+            // Watchtowers spaced along The Shield
+            for (wx in -960..960 step 160) {
+                if (kotlin.math.abs(wx - camX) > 1800f) continue
+                GLES20.glUniform2f(wUvScale, 2.0f, 2.6f)
+                GLES20.glUniform3f(wColor, 0.82f, 0.80f, 0.74f)
+                drawRoomBox(wx.toFloat(), (BattleworldLayout.SHIELD_HEIGHT + 16f) * 0.5f - 2f, BattleworldLayout.SHIELD_Z, 22f, BattleworldLayout.SHIELD_HEIGHT + 16f, 22f)
+                GLES20.glUniform3f(wColor, 0.62f, 0.58f, 0.52f)
+                drawRoomBox(wx.toFloat(), BattleworldLayout.SHIELD_HEIGHT + 14.5f, BattleworldLayout.SHIELD_Z, 26f, 3.2f, 26f)
+            }
+        }
+
+        // 4. Bridges across oceans, cosmic rift & neon cyber skyways!
+        for (br in BattleworldLayout.bridges) {
+            val mx = (br.x1 + br.x2) * 0.5f; val mz = (br.z1 + br.z2) * 0.5f
+            if ((mx - camX) * (mx - camX) + (mz - camZ) * (mz - camZ) > 1600f * 1600f) continue
+            val vx = br.x2 - br.x1; val vz = br.z2 - br.z1
+            val len = kotlin.math.hypot(vx, vz)
+            val yaw = atan2(vx, vz) * Math3D.RAD_TO_DEG
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, when (br.style) { 2 -> texBwCyber; 3 -> texBwSymbiote; else -> texBwStone })
+            GLES20.glUniform1f(wUseTex, 1f)
+            GLES20.glUniform2f(wUvScale, 1.5f, len * 0.08f)
+            when (br.style) {
+                1 -> { GLES20.glUniform3f(wColor, 0.86f, 0.24f, 0.22f); GLES20.glUniform3f(wEmissive, 0f, 0f, 0f) }
+                2 -> { GLES20.glUniform3f(wColor, 0.34f, 0.86f, 1.0f); GLES20.glUniform3f(wEmissive, 0.14f, 0.38f, 0.56f) }
+                3 -> { GLES20.glUniform3f(wColor, 0.38f, 0.24f, 0.54f); GLES20.glUniform3f(wEmissive, 0.10f, 0.04f, 0.16f) }
+                else -> { GLES20.glUniform3f(wColor, 0.72f, 0.70f, 0.66f); GLES20.glUniform3f(wEmissive, 0f, 0f, 0f) }
+            }
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, mx, br.deckY - 0.6f, mz)
+            Matrix.rotateM(modelMat, 0, yaw, 0f, 1f, 0f)
+            Matrix.scaleM(modelMat, 0, br.width, 1.2f, len)
+            uploadWorldAndDraw(boxMesh)
+            if (br.style == 1) {
+                GLES20.glUniform3f(wColor, 0.82f, 0.18f, 0.16f)
+                for (frac in floatArrayOf(0.24f, 0.76f)) {
+                    val tx = br.x1 + vx * frac; val tz = br.z1 + vz * frac
+                    drawRoomBox(tx, br.deckY + 18f, tz, 4.2f, 38f, 4.2f)
+                }
+            }
+        }
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        // 5. All landmark architecture, expanded cities, castles & ruined districts (far aerial visibility!)
+        for (lm in BattleworldLayout.landmarks) {
+            val dx = lm.x - camX; val dz = lm.z - camZ
+            if (dx * dx + dz * dz > 1800f * 1800f) continue
+            GLES20.glUniform1f(wUseTex, 1f)
+            GLES20.glUniform2f(wUvScale, (lm.w / 14f).coerceAtLeast(1f), (lm.h / 18f).coerceAtLeast(1f))
+            if (lm.ruined || lm.style == 8) {
+                // Scorched, shattered battle-scarred skyscraper tilting into rubble!
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwRuins)
+                GLES20.glUniform3f(wColor, lm.r, lm.g, lm.b)
+                GLES20.glUniform1f(wSpecStr, 0.08f)
+                val warmSeed = ((kotlin.math.abs(lm.x.toInt()) + kotlin.math.abs(lm.z.toInt())) % 7) == 0
+                if (warmSeed) GLES20.glUniform3f(wEmissive, 0.16f, 0.05f, 0.01f) else GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, lm.x, lm.baseY + lm.h * 0.42f, lm.z)
+                Matrix.rotateM(modelMat, 0, lm.tiltX, 1f, 0f, 0f)
+                Matrix.rotateM(modelMat, 0, lm.tiltZ, 0f, 0f, 1f)
+                Matrix.scaleM(modelMat, 0, lm.w, lm.h, lm.d)
+                uploadWorldAndDraw(boxMesh)
+                GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+                continue
+            }
+
+            when (lm.style) {
+                4 -> {
+                    // Egyptia great stepped golden pyramids (high-res sandstone + gleaming gold capstone!)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwSand)
+                    GLES20.glUniform3f(wColor, lm.r, lm.g, lm.b)
+                    GLES20.glUniform1f(wSpecStr, 0.20f)
+                    if (lm.w >= 40f) {
+                        val tiers = 7
+                        for (ti in 0 until tiers) {
+                            val frac = ti.toFloat() / tiers
+                            val tw = lm.w * (1f - frac * 0.84f)
+                            val th = lm.h / tiers
+                            drawRoomBox(lm.x, lm.baseY + (ti + 0.5f) * th, lm.z, tw, th + 0.1f, tw)
+                        }
+                        GLES20.glUniform1f(wUseTex, 0f)
+                        GLES20.glUniform3f(wColor, 1.0f, 0.84f, 0.28f)
+                        GLES20.glUniform3f(wEmissive, 0.22f, 0.16f, 0.04f)
+                        drawRoomBox(lm.x, lm.baseY + lm.h + 2.2f, lm.z, 6.2f, 4.4f, 6.2f)
+                        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+                    } else {
+                        drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f, lm.z, lm.w, lm.h, lm.d)
+                    }
+                }
+                1 -> {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwCyber)
+                    GLES20.glUniform3f(wColor, lm.r + 0.28f, lm.g + 0.34f, lm.b + 0.36f)
+                    GLES20.glUniform3f(wEmissive, 0.08f, 0.22f, 0.32f)
+                    GLES20.glUniform1f(wSpecStr, 0.45f)
+                    drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f, lm.z, lm.w, lm.h, lm.d)
+                    GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+                }
+                2 -> {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwSpiderWeb)
+                    GLES20.glUniform3f(wColor, lm.r, lm.g, lm.b)
+                    GLES20.glUniform1f(wSpecStr, 0.20f)
+                    drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f, lm.z, lm.w, lm.h, lm.d)
+                }
+                5 -> {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwSymbiote)
+                    GLES20.glUniform3f(wColor, 0.85f, 0.65f, 0.96f)
+                    GLES20.glUniform3f(wEmissive, 0.14f, 0.04f, 0.22f)
+                    GLES20.glUniform1f(wSpecStr, 0.30f)
+                    drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f, lm.z, lm.w, lm.h, lm.d)
+                    GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+                }
+                else -> {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwStone)
+                    GLES20.glUniform3f(wColor, lm.r, lm.g, lm.b)
+                    GLES20.glUniform1f(wSpecStr, 0.12f)
+                    if (lm.roundRoof && (lm.style == 0 || lm.style == 3 || lm.style == 7)) {
+                        // Smooth 28-slice round castle turret tower instead of blocky box!
+                        Matrix.setIdentityM(modelMat, 0)
+                        Matrix.translateM(modelMat, 0, lm.x, lm.baseY, lm.z)
+                        Matrix.scaleM(modelMat, 0, lm.w, lm.h, lm.d)
+                        uploadWorldAndDraw(smoothCylMesh)
+                    } else {
+                        drawRoomBox(lm.x, lm.baseY + lm.h * 0.5f, lm.z, lm.w, lm.h, lm.d)
+                    }
+                }
+            }
+
+            if (lm.hasSpire) {
+                // Dark carved stone battlement/cornice collar flush on top of wall to eliminate roof seams!
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwStone)
+                GLES20.glUniform1f(wUseTex, 1f)
+                GLES20.glUniform2f(wUvScale, 2f, 0.45f)
+                GLES20.glUniform3f(wColor, (lm.r * 0.68f).coerceAtLeast(0.18f), (lm.g * 0.68f).coerceAtLeast(0.18f), (lm.b * 0.68f).coerceAtLeast(0.18f))
+                if (lm.roundRoof && (lm.style == 0 || lm.style == 3 || lm.style == 7)) {
+                    Matrix.setIdentityM(modelMat, 0)
+                    Matrix.translateM(modelMat, 0, lm.x, lm.baseY + lm.h - 0.9f, lm.z)
+                    Matrix.scaleM(modelMat, 0, lm.w * 1.12f, 1.4f, lm.d * 1.12f)
+                    uploadWorldAndDraw(smoothCylMesh)
+                } else {
+                    drawRoomBox(lm.x, lm.baseY + lm.h - 0.3f, lm.z, lm.w * 1.10f, 1.5f, lm.d * 1.10f)
+                }
+
+                // Weathered medieval slate shingle roof texture instead of flat solid color!
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwRoofSlate)
+                GLES20.glUniform1f(wUseTex, 1f)
+                GLES20.glUniform2f(wUvScale, 2.5f, 2.0f)
+                when (lm.style) {
+                    0 -> GLES20.glUniform3f(wColor, 0.24f, 0.62f, 0.38f) // Doomstadt emerald slate
+                    2 -> GLES20.glUniform3f(wColor, 0.88f, 0.20f, 0.22f) // Crimson Spider Spire
+                    3 -> GLES20.glUniform3f(wColor, 0.48f, 0.34f, 0.28f) // Medieval shingle
+                    5 -> GLES20.glUniform3f(wColor, 0.42f, 0.18f, 0.56f) // Symbiote fang spire
+                    7 -> GLES20.glUniform3f(wColor, 0.94f, 0.72f, 0.26f) // Pagoda gold finial
+                    else -> GLES20.glUniform3f(wColor, lm.r * 0.90f, lm.g * 0.90f, lm.b * 0.96f)
+                }
+
+                if (!lm.roundRoof && (lm.style == 0 || lm.style == 3 || lm.style == 7)) {
+                    // Square keeps & halls: pitched gable roof seated directly on the cornice (base y=0!)
+                    val roofH = (minOf(lm.w, lm.d) * 0.56f).coerceIn(6f, 22f)
+                    Matrix.setIdentityM(modelMat, 0)
+                    Matrix.translateM(modelMat, 0, lm.x, lm.baseY + lm.h + 0.15f, lm.z)
+                    if (lm.d > lm.w) {
+                        Matrix.rotateM(modelMat, 0, 90f, 0f, 1f, 0f)
+                        Matrix.scaleM(modelMat, 0, lm.d * 1.04f, roofH, lm.w * 1.04f)
+                    } else {
+                        Matrix.scaleM(modelMat, 0, lm.w * 1.04f, roofH, lm.d * 1.04f)
+                    }
+                    uploadWorldAndDraw(gableRoofMesh)
+                } else {
+                    // Smooth 24-slice conical tower roofs & spires seated flush on cornice!
+                    val isModernSpire = lm.style == 1 || lm.style == 2 || lm.style == 5
+                    val roofW = if (isModernSpire) lm.w * 0.72f else lm.w * 1.24f
+                    val roofD = if (isModernSpire) lm.d * 0.72f else lm.d * 1.24f
+                    val roofH = if (isModernSpire) maxOf(14f, minOf(lm.w, lm.d) * 1.45f) else maxOf(11f, minOf(lm.w, lm.d) * 1.12f)
+                    Matrix.setIdentityM(modelMat, 0)
+                    Matrix.translateM(modelMat, 0, lm.x, lm.baseY + lm.h + 0.10f, lm.z)
+                    Matrix.scaleM(modelMat, 0, roofW, roofH, roofD)
+                    uploadWorldAndDraw(coneMesh)
+                    if (lm.style == 0) {
+                        GLES20.glUniform1f(wUseTex, 0f)
+                        GLES20.glUniform3f(wColor, 0.88f, 0.76f, 0.34f)
+                        drawRoomBox(lm.x, lm.baseY + lm.h + roofH + 0.6f, lm.z, 0.9f, 2.2f, 0.9f)
+                    }
+                }
+            }
+        }
+
+        // 5b. Scattered sculpted rubble boulders around ruined cities (1:1 solid collision!)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwRuins)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform2f(wUvScale, 1.5f, 1.2f)
+        GLES20.glUniform1f(wSpecStr, 0.06f)
+        for (rb in BattleworldLayout.rubblePiles) {
+            val dx = rb.x - camX; val dz = rb.z - camZ
+            if (dx * dx + dz * dz > 1100f * 1100f) continue
+            GLES20.glUniform3f(wColor, rb.r, rb.g, rb.b)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, rb.x, rb.y - rb.sy * 0.35f, rb.z)
+            Matrix.rotateM(modelMat, 0, rb.yawDeg, 0f, 1f, 0f)
+            Matrix.scaleM(modelMat, 0, rb.sx * 1.15f, rb.sy * 1.05f, rb.sz * 1.15f)
+            uploadWorldAndDraw(rockMesh)
+        }
+
+        // 5c. Foothill weathered boulders (exact 1:1 solid collision cylinders!)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform2f(wUvScale, 1.6f, 1.4f)
+        GLES20.glUniform1f(wSpecStr, 0.08f)
+        for (bd in BattleworldLayout.boulders) {
+            val dx = bd.x - camX; val dz = bd.z - camZ
+            if (dx * dx + dz * dz > 980f * 980f) continue
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (bd.desert) texBwMtnDesert else texBwMountain)
+            GLES20.glUniform3f(wColor, bd.r, bd.g, bd.b)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, bd.x, bd.y - 0.35f, bd.z)
+            Matrix.rotateM(modelMat, 0, bd.yawDeg, 0f, 1f, 0f)
+            Matrix.scaleM(modelMat, 0, bd.sx, bd.sy, bd.sz)
+            uploadWorldAndDraw(rockMesh)
+        }
+
+        // Doomstadt emerald banners & 4 giant stone guardian statues flanking spawn plaza
+        val dDx = 125f - camX; val dDz = -155f - camZ
+        if (dDx * dDx + dDz * dDz < 1100f * 1100f) {
+            GLES20.glUniform1f(wUseTex, 0f)
+            GLES20.glUniform3f(wColor, 0.12f, 0.72f, 0.32f)
+            GLES20.glUniform3f(wEmissive, 0.04f, 0.22f, 0.08f)
+            drawRoomBox(125f - 10f, 36f, -172f, 4.5f, 26f, 0.8f)
+            drawRoomBox(125f + 10f, 36f, -172f, 4.5f, 26f, 0.8f)
+            GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwStone)
+            GLES20.glUniform1f(wUseTex, 1f)
+            GLES20.glUniform3f(wColor, 0.56f, 0.58f, 0.56f)
+            val statPos = arrayOf(floatArrayOf(101f, -159f), floatArrayOf(149f, -159f), floatArrayOf(87f, -131f), floatArrayOf(163f, -131f))
+            for (sp in statPos) {
+                drawRoomBox(sp[0], 5.5f, sp[1], 7.5f, 9f, 7.5f)
+                drawRoomBox(sp[0], 14.5f, sp[1], 5.4f, 9.5f, 4.4f)
+                drawRoomBox(sp[0], 21.5f, sp[1], 3.8f, 4.2f, 3.8f)
+            }
+        }
+
+        // 6. Weirdworld floating islands & Attilan floating terrace (organic rounded plateau + sculpted rocky spire underside!)
+        for (fi in BattleworldLayout.floatingIslands) {
+            val dx = fi.cx - camX; val dz = fi.cz - camZ
+            if (dx * dx + dz * dz > 2000f * 2000f) continue
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwGrassLush)
+            GLES20.glUniform1f(wUseTex, 1f)
+            GLES20.glUniform2f(wUvScale, 3f, 3f)
+            if (fi.cz > 0f) {
+                GLES20.glUniform3f(wColor, 0.62f, 0.42f, 0.88f)
+                GLES20.glUniform3f(wEmissive, 0.12f, 0.05f, 0.22f)
+            } else {
+                GLES20.glUniform3f(wColor, 0.88f, 0.90f, 0.94f)
+                GLES20.glUniform3f(wEmissive, 0.05f, 0.07f, 0.10f)
+            }
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, fi.cx, fi.y - 1.2f, fi.cz)
+            Matrix.scaleM(modelMat, 0, fi.radius * 2f, 2.4f, fi.radius * 2f)
+            uploadWorldAndDraw(islandMesh)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwMountain)
+            GLES20.glUniform3f(wColor, 0.34f, 0.28f, 0.40f)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, fi.cx, fi.y - 1.8f, fi.cz)
+            Matrix.rotateM(modelMat, 0, 180f, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, fi.radius * 1.85f, fi.depth, fi.radius * 1.85f)
+            uploadWorldAndDraw(mountainSnowMesh)
+            GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        }
+
+        // 7. Realistic multi-branch trees matching user's olive-green tree references (vast aerial view distance!)
+        for (tr in BattleworldLayout.trees) {
+            val dx = tr.x - camX; val dz = tr.z - camZ
+            val dist2 = dx * dx + dz * dz
+            if (dist2 > 1000f * 1000f) continue
+            drawBattleworldTree(tr, dist2 < 230f * 230f)
+        }
+
+        // 7b. Lush forest undergrowth shrubs (1:1 solid collision!)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwLeafRealistic)
+        GLES20.glUniform1f(wUseTex, 2f)
+        GLES20.glUniform2f(wUvScale, 1f, 1f)
+        GLES20.glUniform1f(wSpecStr, 0.04f)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        for (sh in BattleworldLayout.shrubs) {
+            val dx = sh.x - camX; val dz = sh.z - camZ
+            if (dx * dx + dz * dz > 520f * 520f) continue
+            when (sh.style) {
+                1 -> { GLES20.glUniform3f(wColor, 0.78f, 0.74f, 0.48f); GLES20.glUniform3f(wEmissive, 0f, 0f, 0f) }
+                2 -> { GLES20.glUniform3f(wColor, 0.88f, 0.48f, 0.96f); GLES20.glUniform3f(wEmissive, 0.14f, 0.04f, 0.22f) }
+                3 -> { GLES20.glUniform3f(wColor, 0.80f, 0.92f, 0.94f); GLES20.glUniform3f(wEmissive, 0f, 0f, 0f) }
+                else -> { GLES20.glUniform3f(wColor, 0.72f, 0.96f, 0.56f); GLES20.glUniform3f(wEmissive, 0f, 0f, 0f) }
+            }
+            val sw = 3.2f * sh.scale
+            val shH = 2.1f * sh.scale
+            for (ang in floatArrayOf(0f, 88f)) {
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, sh.x, sh.y + shH * 0.44f, sh.z)
+                Matrix.rotateM(modelMat, 0, sh.yawDeg + ang, 0f, 1f, 0f)
+                Matrix.scaleM(modelMat, 0, sw, shH, 1f)
+                uploadWorldAndDraw(billMesh)
+            }
+        }
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        // 7c. Ambient street lanterns & warm castle braziers (solid post collision!)
+        GLES20.glUniform1f(wUseTex, 0f)
+        for (lt in BattleworldLayout.lanterns) {
+            val dx = lt.x - camX; val dz = lt.z - camZ
+            if (dx * dx + dz * dz > 680f * 680f) continue
+            // Dark iron lamppost
+            GLES20.glUniform3f(wColor, 0.16f, 0.17f, 0.19f)
+            GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, lt.x, lt.y + 2.3f, lt.z)
+            Matrix.scaleM(modelMat, 0, 0.30f, 4.6f, 0.30f)
+            uploadWorldAndDraw(limbMesh)
+            // Glowing lantern head
+            GLES20.glUniform3f(wColor, lt.r, lt.g, lt.b)
+            GLES20.glUniform3f(wEmissive, lt.r * 0.95f, lt.g * 0.95f, lt.b * 0.95f)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, lt.x, lt.y + 4.9f, lt.z)
+            Matrix.scaleM(modelMat, 0, 0.56f, 0.68f, 0.56f)
+            uploadWorldAndDraw(sphereLo)
+        }
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        // 7d. Animated soaring bird flocks gliding across Battleworld skies!
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, 0.18f, 0.20f, 0.24f)
+        GLES20.glUniform3f(wEmissive, 0.04f, 0.05f, 0.06f)
+        for (fl in BattleworldLayout.birdFlocks) {
+            val baseAng = t * fl.speed + fl.seed
+            for (bi in 0 until fl.count) {
+                val bOff = bi * 0.28f
+                val radOff = fl.radius + (bi % 3 - 1) * 7.5f
+                val bx = fl.cx + cos(baseAng + bOff) * radOff
+                val bz = fl.cz + sin(baseAng + bOff) * radOff
+                val by = fl.cy + sin(t * 0.9f + fl.seed + bi) * 3.8f
+                val yaw = -(baseAng + bOff) * Math3D.RAD_TO_DEG
+                val flap = sin(t * 7.2f + bi * 1.4f + fl.seed) * 0.85f
+                // Left wing
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, bx, by + flap * 0.35f, bz)
+                Matrix.rotateM(modelMat, 0, yaw, 0f, 1f, 0f)
+                Matrix.rotateM(modelMat, 0, flap * 26f, 0f, 0f, 1f)
+                Matrix.translateM(modelMat, 0, -1.1f, 0f, 0f)
+                Matrix.scaleM(modelMat, 0, 2.2f, 0.16f, 0.65f)
+                uploadWorldAndDraw(boxMesh)
+                // Right wing
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, bx, by + flap * 0.35f, bz)
+                Matrix.rotateM(modelMat, 0, yaw, 0f, 1f, 0f)
+                Matrix.rotateM(modelMat, 0, -flap * 26f, 0f, 0f, 1f)
+                Matrix.translateM(modelMat, 0, 1.1f, 0f, 0f)
+                Matrix.scaleM(modelMat, 0, 2.2f, 0.16f, 0.65f)
+                uploadWorldAndDraw(boxMesh)
+            }
+        }
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+        // 8. Valley of Flame Dinosaurs (red T-Rex, brachiosaurs & soaring pterodactyls!)
+        for (dn in BattleworldLayout.dinos) {
+            val dx = dn.x - camX; val dz = dn.z - camZ
+            if (dx * dx + dz * dz > 900f * 900f) continue
+            drawBattleworldDino(dn, t)
+        }
+
+        // 9. Playable Hero (with full swimming animation inside ocean/rift!) + shadow + active projectiles
+        if (engine.pose.shadowY > BattleworldLayout.SEAFLOOR_Y) {
+            drawShadow(engine.pose.x, engine.pose.shadowY, engine.pose.z, engine.pose.shadowScale, 0.36f)
+        }
+        drawPlayableHero(engine.pose, engine.selectedCharacter, engine.selectedSkinIndex)
+        drawActiveProjectiles()
+    }
+
+    private fun drawBattleworldTree(tr: BattleworldLayout.TreeProp, highDetail: Boolean) {
+        val sc = tr.scale
+        val yaw = tr.yawDeg
+        val baseY = tr.y - 0.1f
+        val trunkH = (if (tr.style == 1) 7.4f else if (tr.style == 4) 8.2f else 5.8f) * sc
+        val trunkR = (if (tr.style == 1) 0.56f else 0.72f) * sc
+
+        GLES20.glUniform1i(wTex, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        GLES20.glUniform1f(wSpecStr, 0.06f)
+        GLES20.glUniform1f(wSpecPow, 8f)
+
+        // Gnarled fissured dark bark trunk (limbMesh flipped 180f so wider 0.5 radius sits at the flared roots!)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBark)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform2f(wUvScale, 1f, 2.2f)
+        if (tr.style == 2) {
+            GLES20.glUniform3f(wColor, 0.42f, 0.34f, 0.28f)
+        } else {
+            GLES20.glUniform3f(wColor, 0.72f, 0.64f, 0.56f)
+        }
+        Matrix.setIdentityM(modelMat, 0)
+        Matrix.translateM(modelMat, 0, tr.x, baseY + trunkH * 0.46f, tr.z)
+        Matrix.rotateM(modelMat, 0, yaw, 0f, 1f, 0f)
+        Matrix.rotateM(modelMat, 0, 180f, 1f, 0f, 0f)
+        Matrix.scaleM(modelMat, 0, trunkR, trunkH, trunkR)
+        uploadWorldAndDraw(limbMesh)
+
+        if (highDetail && tr.style != 1) {
+            // Flared buttress root base matching gnarled Sketchfab tree reference
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, tr.x, baseY + 0.55f * sc, tr.z)
+            Matrix.rotateM(modelMat, 0, yaw, 0f, 1f, 0f)
+            Matrix.rotateM(modelMat, 0, 180f, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, trunkR * 1.65f, 1.35f * sc, trunkR * 1.65f)
+            uploadWorldAndDraw(limbMesh)
+
+            // Spreading primary limbs including the iconic low sweeping side branch!
+            val branchDefs = if (tr.style == 2) {
+                arrayOf(
+                    floatArrayOf(0f, 52f, 0.58f, 0.64f, 0.44f),
+                    floatArrayOf(110f, 44f, 0.52f, 0.68f, 0.40f),
+                    floatArrayOf(225f, 56f, 0.60f, 0.58f, 0.38f),
+                    floatArrayOf(310f, 32f, 0.46f, 0.78f, 0.34f)
+                )
+            } else {
+                arrayOf(
+                    floatArrayOf(18f, 62f, 0.72f, 0.50f, 0.38f),   // Sweeping low side branch!
+                    floatArrayOf(128f, 38f, 0.62f, 0.66f, 0.40f),
+                    floatArrayOf(232f, 42f, 0.58f, 0.68f, 0.38f),
+                    floatArrayOf(305f, 26f, 0.56f, 0.76f, 0.34f),
+                    floatArrayOf(72f, 20f, 0.50f, 0.80f, 0.30f)
+                )
+            }
+            for (bd in branchDefs) {
+                val bLen = trunkH * bd[2]
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, tr.x, baseY + trunkH * bd[3], tr.z)
+                Matrix.rotateM(modelMat, 0, yaw + bd[0], 0f, 1f, 0f)
+                Matrix.rotateM(modelMat, 0, bd[1], 1f, 0f, 0f)
+                Matrix.translateM(modelMat, 0, 0f, bLen * 0.44f, 0f)
+                Matrix.scaleM(modelMat, 0, trunkR * bd[4], bLen, trunkR * bd[4])
+                uploadWorldAndDraw(limbMesh)
+            }
+        }
+
+        // Alpha-cutout serrated leaf-frond cards (uUseTex = 2f discards transparent pixels!)
+        if (tr.style == 2) {
+            if (highDetail) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texLeafWithered)
+                GLES20.glUniform1f(wUseTex, 2f)
+                GLES20.glUniform2f(wUvScale, 1f, 1f)
+                GLES20.glUniform3f(wColor, 0.74f, 0.66f, 0.56f)
+                GLES20.glDisable(GLES20.GL_CULL_FACE)
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, tr.x, baseY + trunkH * 0.92f, tr.z)
+                Matrix.rotateM(modelMat, 0, yaw + 25f, 0f, 1f, 0f)
+                Matrix.scaleM(modelMat, 0, 4.4f * sc, 3.6f * sc, 1f)
+                uploadWorldAndDraw(billMesh)
+                GLES20.glEnable(GLES20.GL_CULL_FACE)
+            }
+            GLES20.glUniform1f(wUseTex, 0f)
+            return
+        }
+
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBwLeafRealistic)
+        GLES20.glUniform1f(wUseTex, 2f)
+        GLES20.glUniform2f(wUvScale, 1f, 1f)
+        when (tr.style) {
+            1 -> GLES20.glUniform3f(wColor, 0.84f, 0.96f, 0.64f) // Warm sunlit Egyptia palm fronds
+            3 -> {
+                GLES20.glUniform3f(wColor, 0.96f, 0.56f, 1.0f)   // Weirdworld bioluminescent canopy
+                GLES20.glUniform3f(wEmissive, 0.24f, 0.08f, 0.34f)
+            }
+            4 -> GLES20.glUniform3f(wColor, 0.78f, 0.92f, 0.88f) // Frosted alpine pine
+            5 -> GLES20.glUniform3f(wColor, 0.68f, 0.94f, 0.60f) // Deep lush jungle
+            else -> GLES20.glUniform3f(wColor, 0.96f, 1.0f, 0.86f) // True olive-green Sketchfab foliage!
+        }
+
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        val canopyY = baseY + trunkH * (if (tr.style == 1) 1.02f else 0.98f)
+        val cardW = (if (tr.style == 1) 7.4f else if (tr.style == 4) 6.2f else 8.8f) * sc
+        val cardH = (if (tr.style == 1) 5.2f else if (tr.style == 4) 9.4f else 8.2f) * sc
+
+        // Core 3 intersecting upright frond cards (always drawn for full silhouette at all distances)
+        val coreAngles = floatArrayOf(0f, 58f, 118f)
+        for (a in coreAngles) {
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, tr.x, canopyY + (if (tr.style == 4) 0.4f * sc else 0f), tr.z)
+            Matrix.rotateM(modelMat, 0, yaw + a, 0f, 1f, 0f)
+            Matrix.scaleM(modelMat, 0, cardW, cardH, 1f)
+            uploadWorldAndDraw(billMesh)
+        }
+
+        if (highDetail) {
+            // Sweeping horizontal-tilted crown cap for lush overhead depth
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, tr.x, canopyY + cardH * 0.16f, tr.z)
+            Matrix.rotateM(modelMat, 0, yaw + 32f, 0f, 1f, 0f)
+            Matrix.rotateM(modelMat, 0, -64f, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, cardW * 0.94f, cardW * 0.88f, 1f)
+            uploadWorldAndDraw(billMesh)
+
+            if (tr.style == 4) {
+                // Upper frosted pine whorl
+                for (a in floatArrayOf(28f, 112f)) {
+                    Matrix.setIdentityM(modelMat, 0)
+                    Matrix.translateM(modelMat, 0, tr.x, canopyY + cardH * 0.34f, tr.z)
+                    Matrix.rotateM(modelMat, 0, yaw + a, 0f, 1f, 0f)
+                    Matrix.scaleM(modelMat, 0, cardW * 0.62f, cardH * 0.64f, 1f)
+                    uploadWorldAndDraw(billMesh)
+                }
+            } else {
+                // Low sweeping branch foliage tuft (matches iconic asymmetric right-side bough!)
+                val bRad = (yaw + 18f) * (PI / 180.0).toFloat()
+                val bx = tr.x + sin(bRad) * cardW * 0.32f
+                val bz = tr.z + cos(bRad) * cardW * 0.32f
+                for (a in floatArrayOf(24f, 108f)) {
+                    Matrix.setIdentityM(modelMat, 0)
+                    Matrix.translateM(modelMat, 0, bx, canopyY - cardH * 0.18f, bz)
+                    Matrix.rotateM(modelMat, 0, yaw + a, 0f, 1f, 0f)
+                    Matrix.scaleM(modelMat, 0, cardW * 0.68f, cardH * 0.60f, 1f)
+                    uploadWorldAndDraw(billMesh)
+                }
+                // Opposite upper crown tuft
+                val ox = tr.x - sin(bRad) * cardW * 0.22f
+                val oz = tr.z - cos(bRad) * cardW * 0.22f
+                for (a in floatArrayOf(46f, 134f)) {
+                    Matrix.setIdentityM(modelMat, 0)
+                    Matrix.translateM(modelMat, 0, ox, canopyY + cardH * 0.12f, oz)
+                    Matrix.rotateM(modelMat, 0, yaw + a, 0f, 1f, 0f)
+                    Matrix.scaleM(modelMat, 0, cardW * 0.64f, cardH * 0.62f, 1f)
+                    uploadWorldAndDraw(billMesh)
+                }
+            }
+        }
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        GLES20.glUniform1f(wUseTex, 0f)
+    }
+
+    private fun drawBattleworldDino(dn: BattleworldLayout.DinoProp, t: Float) {
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        when (dn.kind) {
+            0 -> {
+                // Iconic crimson brick-built T-Rex (Image 3 bottom-left!)
+                GLES20.glUniform3f(wColor, 0.78f, 0.18f, 0.16f)
+                val breath = sin(t * 2.2f) * 0.25f
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, dn.x, dn.y + 4.8f + breath, dn.z)
+                Matrix.rotateM(modelMat, 0, dn.yawDeg, 0f, 1f, 0f)
+                Matrix.scaleM(modelMat, 0, 3.6f, 4.2f, 7.6f)
+                uploadWorldAndDraw(boxMesh)
+                // Head & jaw
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, dn.x + sin(dn.yawDeg * 0.0174f) * 4.5f, dn.y + 7.4f + breath, dn.z + cos(dn.yawDeg * 0.0174f) * 4.5f)
+                Matrix.rotateM(modelMat, 0, dn.yawDeg, 0f, 1f, 0f)
+                Matrix.scaleM(modelMat, 0, 2.8f, 2.8f, 4.4f)
+                uploadWorldAndDraw(boxMesh)
+                // Legs
+                GLES20.glUniform3f(wColor, 0.62f, 0.14f, 0.12f)
+                drawRoomBox(dn.x - 1.5f, dn.y + 2.0f, dn.z, 1.4f, 4.0f, 2.0f)
+                drawRoomBox(dn.x + 1.5f, dn.y + 2.0f, dn.z, 1.4f, 4.0f, 2.0f)
+            }
+            1 -> {
+                // Gentle towering Brachiosaur
+                GLES20.glUniform3f(wColor, 0.42f, 0.56f, 0.36f)
+                drawRoomBox(dn.x, dn.y + 4.5f, dn.z, 4.2f, 4.2f, 7.8f)
+                drawRoomBox(dn.x, dn.y + 10.5f, dn.z + 3.2f, 2.0f, 10.5f, 2.0f)
+                drawRoomBox(dn.x, dn.y + 16.0f, dn.z + 4.2f, 2.2f, 1.8f, 3.2f)
+                drawRoomBox(dn.x - 1.4f, dn.y + 2.0f, dn.z + 2.2f, 1.3f, 4.2f, 1.3f)
+                drawRoomBox(dn.x + 1.4f, dn.y + 2.0f, dn.z + 2.2f, 1.3f, 4.2f, 1.3f)
+                drawRoomBox(dn.x - 1.4f, dn.y + 2.0f, dn.z - 2.2f, 1.3f, 4.2f, 1.3f)
+                drawRoomBox(dn.x + 1.4f, dn.y + 2.0f, dn.z - 2.2f, 1.3f, 4.2f, 1.3f)
+            }
+            else -> {
+                // Animated soaring Pterodactyl circling Valley of Flame volcano!
+                val ang = t * 0.55f + dn.yawDeg * 0.02f
+                val px = dn.x + cos(ang) * 28f
+                val pz = dn.z + sin(ang) * 28f
+                val flap = sin(t * 7.5f + dn.x) * 1.4f
+                GLES20.glUniform3f(wColor, 0.58f, 0.36f, 0.24f)
+                drawRoomBox(px, dn.y, pz, 1.8f, 1.0f, 4.8f)
+                drawRoomBox(px - 4.4f, dn.y + flap * 0.5f, pz, 7.2f, 0.35f, 2.2f)
+                drawRoomBox(px + 4.4f, dn.y + flap * 0.5f, pz, 7.2f, 0.35f, 2.2f)
+            }
+        }
+    }
+
+    private fun drawBattleworldEffects() {
+        val t = engine.timeSeconds
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        GLES20.glDepthMask(false)
+        glowShader.use()
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+
+        // Glowing violet-cyan cosmic rift between Spider-Island & Symbiote/Limbo Island
+        val rPulse = 0.65f + 0.35f * sin(t * 3.8f)
+        for (i in 0..7) {
+            val rx = -555f + (i - 3.5f) * 28f
+            val rz = -40f + (i - 3.5f) * 48f
+            if ((rx - engine.camPosX) * (rx - engine.camPosX) + (rz - engine.camPosZ) * (rz - engine.camPosZ) > 1400f * 1400f) continue
+            drawBillboard(rx, BattleworldLayout.WATER_Y + 2.5f, rz, 34f, 0.66f, 0.32f, 1.0f, 0.36f * rPulse, 1f)
+            drawBillboard(rx, BattleworldLayout.WATER_Y + 12f, rz, 18f, 0.32f, 0.88f, 1.0f, 0.24f * rPulse, 1f)
+        }
+
+        // Translucent waterfalls plunging off Weirdworld's floating islands!
+        for (fi in BattleworldLayout.floatingIslands) {
+            if (!fi.hasWaterfall) continue
+            if ((fi.cx - engine.camPosX) * (fi.cx - engine.camPosX) + (fi.cz - engine.camPosZ) * (fi.cz - engine.camPosZ) > 1400f * 1400f) continue
+            drawBillboard(fi.cx + fi.radius * 0.6f, fi.y * 0.5f, fi.cz, fi.y * 0.9f, 0.34f, 0.88f, 1.0f, 0.32f, 1f)
+        }
+
+        // Warm glowing halos around Doomstadt & castle street lanterns
+        val lFlick = 0.88f + 0.12f * sin(t * 6.5f)
+        for (lt in BattleworldLayout.lanterns) {
+            val dx = lt.x - engine.camPosX; val dz = lt.z - engine.camPosZ
+            if (dx * dx + dz * dz > 340f * 340f) continue
+            drawBillboard(lt.x, lt.y + 4.9f, lt.z, 5.2f * lFlick, lt.r, lt.g, lt.b, 0.32f, 1f)
+        }
+
+        // Valley of Flame volcanic ember glow (additive)
+        val vCenters = arrayOf(floatArrayOf(165f, 46f, 315f, 30f), floatArrayOf(275f, 29f, 345f, 20f))
+        for (vc in vCenters) {
+            val dx = vc[0] - engine.camPosX; val dz = vc[2] - engine.camPosZ
+            if (dx * dx + dz * dz > 1700f * 1700f) continue
+            drawBillboard(vc[0], vc[1] + 5f + sin(t * 2f) * 3f, vc[2], vc[3], 1.0f, 0.46f, 0.12f, 0.42f, 1f)
+        }
+
+        // Standard alpha blending for soft volumetric volcanic smoke plumes & sunlit valley mist wisps
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        for (vc in vCenters) {
+            val dx = vc[0] - engine.camPosX; val dz = vc[2] - engine.camPosZ
+            if (dx * dx + dz * dz > 1700f * 1700f) continue
+            for (si in 0..4) {
+                val ph = ((t * 0.18f + si * 0.2f) % 1f)
+                val sx = vc[0] + sin(t * 0.7f + si * 1.9f) * (8f + ph * 26f) + ph * 22f
+                val sy = vc[1] + 8f + ph * 86f
+                val sz = vc[2] + cos(t * 0.5f + si * 2.1f) * (6f + ph * 18f)
+                val alpha = (1f - ph) * 0.34f
+                drawBillboard(sx, sy, sz, vc[3] * (0.85f + ph * 2.1f), 0.24f, 0.20f, 0.19f, alpha, 1f)
+            }
+        }
+        for (mi in 0..11) {
+            val mt = BattleworldLayout.mountains.getOrNull(mi * 3) ?: break
+            val dx = mt.x - engine.camPosX; val dz = mt.z - engine.camPosZ
+            if (dx * dx + dz * dz > 1650f * 1650f) continue
+            val drift = sin(t * 0.14f + mi * 1.7f) * 32f
+            drawBillboard(mt.x + drift, mt.baseY + mt.height * 0.22f, mt.z + cos(t * 0.11f + mi) * 20f, mt.radius * 0.96f, 0.88f, 0.94f, 0.99f, 0.14f, 1f)
+        }
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+
+        // Gentle golden sunlit atmospheric pollen/dust motes floating around the camera!
+        if (engine.playerZ <= BattleworldLayout.SHIELD_Z + 18f) {
+            for (di in 0..13) {
+                val seed = di * 2.37f
+                val px = engine.camPosX + sin(seed * 3.1f + t * 0.25f) * 24f
+                val py = engine.camPosY + cos(seed * 1.7f + t * 0.38f) * 10f - 1.5f
+                val pz = engine.camPosZ + cos(seed * 2.9f + t * 0.22f) * 24f
+                drawBillboard(px, py, pz, 0.42f, 1.0f, 0.94f, 0.72f, 0.32f, 1f)
+            }
+        }
+
+        // Dynamic cyan foam ripple halo right around player while swimming in the ocean!
+        if (engine.isSwimming) {
+            val rip = 1.6f + (t * 2.2f % 1.8f)
+            drawBillboard(engine.playerX, BattleworldLayout.WATER_Y + 0.14f, engine.playerZ, rip * 2.2f, 0.62f, 0.92f, 1.0f, 0.45f, 2f)
+        }
+
+        drawHeroPowerEffects()
+        drawActiveParticles()
+        GLES20.glDepthMask(true)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
 }
+

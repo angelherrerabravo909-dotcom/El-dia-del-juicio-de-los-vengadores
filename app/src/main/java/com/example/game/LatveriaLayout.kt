@@ -24,6 +24,17 @@ object LatveriaLayout {
     const val SUE_Z = -0.8f
     const val GARAGE_EXIT_X = -14.2f
     const val GARAGE_EXIT_Z = 10.6f
+    // Act 3 Step 3: Team meeting group inside Baxter Garage
+    const val ACT3_MEET_X = 0f
+    const val ACT3_MEET_Z = 4.2f
+    const val ACT3_BEN_X = -4.2f
+    const val ACT3_BEN_Z = 2.6f
+    const val ACT3_JOHNNY_X = 2.8f
+    const val ACT3_JOHNNY_Z = 2.8f
+    const val ACT3_DOOM_X = -1.6f
+    const val ACT3_DOOM_Z = 1.9f
+    const val ACT3_SUE_X = 0.8f
+    const val ACT3_SUE_Z = 1.7f
 
     // Baxter Penthouse elevator door trigger -> Garage (available in Free Roam too!)
     const val PENTHOUSE_ELEVATOR_X = 0f
@@ -66,6 +77,18 @@ object LatveriaLayout {
     const val STAIR_MIN_Z = -9.0f
     const val STAIR_MAX_Z = -2.2f
     const val STAIR_HALF_W = 4.6f
+
+    // --- DOCTOR DOOM'S SMALL SIDE LABORATORY (connected on east/+X wall of Throne Room!) ---
+    const val LAB_DOOR_X = DOOM_INT_HALF_W // 17.5f
+    const val LAB_DOOR_MIN_Z = -7.2f
+    const val LAB_DOOR_MAX_Z = -1.2f
+    const val LAB_DOOR_Z = -4.2f
+    const val LAB_MAX_X = 30.2f
+    const val LAB_MIN_Z = -9.4f
+    const val LAB_MAX_Z = 1.2f
+    const val LAB_CEIL_H = 8.4f
+    const val LAB_CONSOLE_X = 27.2f
+    const val LAB_CONSOLE_Z = -4.2f
 
     data class VillageHouse(
         val x: Float,
@@ -242,7 +265,14 @@ object LatveriaLayout {
             Earth828Layout.SolidBox( 11.8f,  14.2f, 0f, DOOM_INT_CEIL_H, 1.5f, 4.0f, solidTop = false),
             // Tripod iron fire braziers on left and right sides
             Earth828Layout.SolidBox(-12.6f, -10.8f, 0f, 2.8f, -0.4f, 1.4f, solidTop = false),
-            Earth828Layout.SolidBox( 10.8f,  12.6f, 0f, 2.8f, -0.4f, 1.4f, solidTop = false)
+            Earth828Layout.SolidBox( 10.8f,  12.6f, 0f, 2.8f, -0.4f, 1.4f, solidTop = false),
+            // East wall divider framing the open doorway into Doctor Doom's Laboratory
+            Earth828Layout.SolidBox(LAB_DOOR_X - 0.3f, LAB_DOOR_X + 0.5f, 0f, DOOM_INT_CEIL_H, -DOOM_INT_HALF_D, LAB_DOOR_MIN_Z, solidTop = false),
+            Earth828Layout.SolidBox(LAB_DOOR_X - 0.3f, LAB_DOOR_X + 0.5f, 0f, DOOM_INT_CEIL_H, LAB_DOOR_MAX_Z, DOOM_INT_HALF_D, solidTop = false),
+            // Doom Laboratory side consoles & glowing containment canisters
+            Earth828Layout.SolidBox(27.8f, 30.0f, 0f, 2.4f, -6.8f, -1.6f, solidTop = false),
+            Earth828Layout.SolidBox(20.6f, 25.0f, 0f, 1.5f, LAB_MIN_Z + 0.3f, LAB_MIN_Z + 2.0f, solidTop = true),
+            Earth828Layout.SolidBox(21.2f, 23.0f, 0f, 4.2f, LAB_MAX_Z - 2.0f, LAB_MAX_Z - 0.3f, solidTop = false)
         )
     }
 
@@ -269,8 +299,9 @@ object LatveriaLayout {
     fun getExteriorFloorY(x: Float, z: Float): Float =
         maxOf(getBridgeY(x, z), getRampY(x, z))
 
-    /** Smooth stair + dais height inside Castle Doom Throne Room */
+    /** Smooth stair + dais height inside Castle Doom Throne Room (laboratory side room stays level at 0f!) */
     fun getDoomInteriorFloorY(x: Float, z: Float): Float {
+        if (x >= LAB_DOOR_X - 0.5f) return 0f
         if (z <= DAIS_MAX_Z) return THRONE_Y
         if (z in STAIR_MIN_Z..STAIR_MAX_Z && kotlin.math.abs(x) <= STAIR_HALF_W) {
             val t = ((STAIR_MAX_Z - z) / (STAIR_MAX_Z - STAIR_MIN_Z)).coerceIn(0f, 1f)

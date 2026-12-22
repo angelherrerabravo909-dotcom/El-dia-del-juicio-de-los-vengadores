@@ -28,7 +28,11 @@ class GlbSubMesh(
     val colorG: Float,
     val colorB: Float,
     val alpha: Float,
-    val textureBytes: ByteArray? = null
+    val textureBytes: ByteArray? = null,
+    val partKind: Int = 0, // 0=body/full, 1=head, 2=leftArm, 3=rightArm, 4=leftLeg, 5=rightLeg
+    val pivotX: Float = 0f,
+    val pivotY: Float = 0f,
+    val pivotZ: Float = 0f
 )
 
 class GlbCpuModel(
@@ -47,7 +51,11 @@ class GlbGpuSubMesh(
     val colorG: Float,
     val colorB: Float,
     val alpha: Float,
-    val textureId: Int
+    val textureId: Int,
+    val partKind: Int = 0,
+    val pivotX: Float = 0f,
+    val pivotY: Float = 0f,
+    val pivotZ: Float = 0f
 ) {
     fun release() {
         mesh.release()
@@ -97,7 +105,7 @@ object GlbLoader {
                     texId = 0
                 }
             }
-            gpuSubs.add(GlbGpuSubMesh(glMesh, sm.colorR, sm.colorG, sm.colorB, sm.alpha, texId))
+            gpuSubs.add(GlbGpuSubMesh(glMesh, sm.colorR, sm.colorG, sm.colorB, sm.alpha, texId, sm.partKind, sm.pivotX, sm.pivotY, sm.pivotZ))
         }
         return GlbGpuModel(gpuSubs)
     }
@@ -332,17 +340,41 @@ object GlbLoader {
         val cx = (minX + maxX) * 0.5f
         val cz = (minZ + maxZ) * 0.5f
 
-        // Bake normalization transform directly into vertices for zero runtime matrix overhead!
+        // Bake normalization transform directly into vertices and classify articulated parts safely!
+        val allowPartAnim = rawSubs.size >= 3
         val normalizedSubs = rawSubs.map { sm ->
             val v = sm.vertices
+            var sMinX = Float.MAX_VALUE; var sMaxX = -Float.MAX_VALUE
+            var sMinY = Float.MAX_VALUE; var sMaxY = -Float.MAX_VALUE
+            var sMinZ = Float.MAX_VALUE; var sMaxZ = -Float.MAX_VALUE
             var i = 0
             while (i < v.size) {
-                v[i] = (v[i] - cx) * normScale
-                v[i + 1] = (v[i + 1] - minY) * normScale
-                v[i + 2] = (v[i + 2] - cz) * normScale
+                val nx = (v[i] - cx) * normScale
+                val ny = (v[i + 1] - minY) * normScale
+                val nz = (v[i + 2] - cz) * normScale
+                v[i] = nx; v[i + 1] = ny; v[i + 2] = nz
+                if (nx < sMinX) sMinX = nx; if (nx > sMaxX) sMaxX = nx
+                if (ny < sMinY) sMinY = ny; if (ny > sMaxY) sMaxY = ny
+                if (nz < sMinZ) sMinZ = nz; if (nz > sMaxZ) sMaxZ = nz
                 i += 8
             }
-            sm
+            val partH = sMaxY - sMinY
+            val partCx = (sMinX + sMaxX) * 0.5f
+            val partCy = (sMinY + sMaxY) * 0.5f
+            val partCz = (sMinZ + sMaxZ) * 0.5f
+            val isFullBody = partH > 1.35f
+            var pKind = 0
+            var pvX = partCx; var pvY = partCy; var pvZ = partCz
+            if (allowPartAnim && !isFullBody) {
+                when {
+                    partCy > 1.36f && abs(partCx) < 0.28f -> { pKind = 1; pvY = sMinY } // Head pivots at neck
+                    partCy < 0.90f && sMaxY < 1.05f && partCx < -0.06f -> { pKind = 4; pvY = sMaxY } // Left leg pivots at hip
+                    partCy < 0.90f && sMaxY < 1.05f && partCx > 0.06f -> { pKind = 5; pvY = sMaxY }  // Right leg pivots at hip
+                    partCy in 0.72f..1.48f && partCx < -0.24f -> { pKind = 2; pvX = sMaxX; pvY = sMaxY - 0.1f } // Left arm pivots at shoulder
+                    partCy in 0.72f..1.48f && partCx > 0.24f -> { pKind = 3; pvX = sMinX; pvY = sMaxY - 0.1f }  // Right arm pivots at shoulder
+                }
+            }
+            GlbSubMesh(v, sm.indices, sm.colorR, sm.colorG, sm.colorB, sm.alpha, sm.textureBytes, pKind, pvX, pvY, pvZ)
         }
 
         return GlbCpuModel(

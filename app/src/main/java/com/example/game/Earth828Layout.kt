@@ -41,6 +41,33 @@ object Earth828Layout {
     const val INT_SPAWN_Y = INT_UPPER_Y
     const val INT_SPAWN_Z = INT_HALF_D - 4.8f
 
+    // --- STEVE ROGERS' SUBURBAN HOUSE (left / -X side of Baxter Building, zero road overlap!) ---
+    // Fits cleanly in x=-32..-17, z=-30..-13 between west avenue (x=-48..-34) & Baxter plaza (x=-13..+13)
+    const val STEVE_HOUSE_X = -24.5f
+    const val STEVE_HOUSE_Z = -24.2f
+    const val STEVE_HOUSE_W = 13.0f
+    const val STEVE_HOUSE_D = 9.4f
+    const val STEVE_HOUSE_H = 5.4f
+    const val STEVE_PORCH_D = 3.2f
+    const val STEVE_PORCH_Y = 0.72f
+    const val STEVE_HOUSE_DOOR_X = STEVE_HOUSE_X
+    const val STEVE_HOUSE_DOOR_Z = STEVE_HOUSE_Z + STEVE_HOUSE_D * 0.5f + 0.6f // -18.9f
+    const val STEVE_HOUSE_OUTSIDE_SPAWN_X = STEVE_HOUSE_X
+    const val STEVE_HOUSE_OUTSIDE_SPAWN_Z = STEVE_HOUSE_Z + STEVE_HOUSE_D * 0.5f + 7.2f // -12.3f
+
+    // --- STEVE ROGERS' HOUSE INTERIOR ---
+    const val STEVE_INT_HALF_W = 8.4f
+    const val STEVE_INT_HALF_D = 7.2f
+    const val STEVE_INT_CEIL_H = 5.4f
+    const val STEVE_INT_SPAWN_X = 0f
+    const val STEVE_INT_SPAWN_Z = 4.6f
+    const val STEVE_INT_EXIT_X = 0f
+    const val STEVE_INT_EXIT_Z = 6.3f
+    const val PEGGY_X = -1.25f
+    const val PEGGY_Z = -2.1f
+    const val STEVE_NPC_X = 1.45f
+    const val STEVE_NPC_Z = -2.25f
+
     /** Solid collision AABBs inside the Baxter Interior (walls, sofa ring, fireplace drum, elevator, kitchen bar) */
     data class SolidBox(
         val minX: Float, val maxX: Float,
@@ -54,6 +81,8 @@ object Earth828Layout {
     val crosswalks: List<Pair<Float, Float>>
     val sidewalkPads: List<SidewalkPad>
     val interiorSolids: List<SolidBox>
+    val steveHouseSolids: List<SolidBox>
+    val steveInteriorSolids: List<SolidBox>
     val anchors: List<SwingAnchor>
     val planters: List<StreetProp>
     val lamps: List<StreetProp>
@@ -173,6 +202,42 @@ object Earth828Layout {
             // Potted planters flanking elevator
             SolidBox(-5.6f, -3.6f, 0.72f, 2.3f, -12.6f, -10.4f, solidTop = false),
             SolidBox(3.6f, 5.6f, 0.72f, 2.3f, -12.6f, -10.4f, solidTop = false)
+        )
+
+        // 3b. Steve Rogers' house solid exterior shell (porch & steps stay walkable!)
+        steveHouseSolids = listOf(
+            SolidBox(
+                STEVE_HOUSE_X - STEVE_HOUSE_W * 0.5f,
+                STEVE_HOUSE_X + STEVE_HOUSE_W * 0.5f,
+                0f, STEVE_HOUSE_H + 4.4f,
+                STEVE_HOUSE_Z - STEVE_HOUSE_D * 0.5f,
+                STEVE_HOUSE_Z + STEVE_HOUSE_D * 0.5f,
+                solidTop = true
+            ),
+            // Raised front porch slab
+            SolidBox(
+                STEVE_HOUSE_X - STEVE_HOUSE_W * 0.5f,
+                STEVE_HOUSE_X + STEVE_HOUSE_W * 0.5f,
+                0f, STEVE_PORCH_Y,
+                STEVE_HOUSE_Z + STEVE_HOUSE_D * 0.5f,
+                STEVE_HOUSE_Z + STEVE_HOUSE_D * 0.5f + STEVE_PORCH_D,
+                solidTop = true
+            )
+        )
+
+        // 3c. Steve Rogers' cozy living room interior furniture collisions
+        steveInteriorSolids = listOf(
+            // Cozy living room sofa on west wall
+            SolidBox(-7.4f, -4.8f, 0f, 1.05f, -3.4f, 1.8f, solidTop = true),
+            // Wooden coffee table
+            SolidBox(-3.6f, -1.8f, 0f, 0.65f, -0.5f, 1.2f, solidTop = true),
+            // Fireplace / bookshelf along back north wall
+            SolidBox(-3.2f, 3.2f, 0f, 2.8f, -7.2f, -5.9f, solidTop = false),
+            // Side armchair & table on east wall
+            SolidBox(4.8f, 7.4f, 0f, 1.05f, -2.8f, 0.6f, solidTop = true),
+            // Subtle NPC stand spots
+            SolidBox(PEGGY_X - 0.45f, PEGGY_X + 0.45f, 0f, 2.0f, PEGGY_Z - 0.45f, PEGGY_Z + 0.45f, solidTop = false),
+            SolidBox(STEVE_NPC_X - 0.45f, STEVE_NPC_X + 0.45f, 0f, 2.0f, STEVE_NPC_Z - 0.45f, STEVE_NPC_Z + 0.45f, solidTop = false)
         )
 
         // 4. Web-swing anchors across the bright retro skyline (so Deadpool can zip & swing effortlessly!)

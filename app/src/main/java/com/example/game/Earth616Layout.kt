@@ -26,6 +26,21 @@ object Earth616Layout {
     const val SPAWN_Z = 14f
     const val SPAWN_YAW = 180f
 
+    // Act 4 large starship hovering in the sky south of New Avengers Tower + interior bay
+    const val BIG_SHIP_X = 0f
+    const val BIG_SHIP_Y = 26f
+    const val BIG_SHIP_Z = -6f
+    const val BIG_SHIP_BEACON_X = 0f
+    const val BIG_SHIP_BEACON_Z = -6f
+    const val BIG_SHIP_BOARD_DIST = 16.5f
+    const val SHIP_INT_HALF_W = 20f
+    const val SHIP_INT_HALF_D = 16f
+    const val SHIP_INT_HEIGHT = 11.0f
+    const val SHIP_INT_SPAWN_X = 0f
+    const val SHIP_INT_SPAWN_Z = 10.5f
+    const val SHIP_INT_EXIT_X = 0f
+    const val SHIP_INT_EXIT_Z = 14.8f
+
     // Special Midtown landmark coordinates
     const val EMPIRE_X = 97f
     const val EMPIRE_Z = -102f

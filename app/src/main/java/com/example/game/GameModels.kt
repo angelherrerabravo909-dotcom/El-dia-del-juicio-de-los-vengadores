@@ -23,7 +23,7 @@ enum class WorldId(
     EARTH_828("Tierra-828", "Tierra Fantástica • Torre Baxter", true, "Prueba: Deadpool"),
     EARTH_616("Tierra-616", "Tierra de los Vengadores", true, "Torre New Avengers"),
     EARTH_10005("Tierra-10005", "Tierra X-Men • Mansión X", true, "Mansión X • Centinelas"),
-    BATTLEWORLD("Battleworld", "Mundo de Batalla", false, "Próximamente")
+    BATTLEWORLD("Battleworld", "Mundo de Batalla • 41 Dominios", true, "Aislado del espacio")
 }
 
 /** Specific playable zone inside the active multiverse world */
@@ -39,6 +39,9 @@ enum class GameZone {
     EARTH_10005_MANSION,
     X_MANSION_INTERIOR,
     SENTINEL_ZONE,
+    STEVE_HOUSE_INTERIOR,
+    BIG_SHIP_INTERIOR,
+    BATTLEWORLD_SURFACE,
     SPACE
 }
 
@@ -86,10 +89,15 @@ enum class PlayableCharacter(
     SHANG_CHI("Shang-Chi", "Diez Anillos", 0xFFC21E22, 0xFFF2B624, listOf("Clásico", "Maestro")),
     NAMOR("Namor", "Rey de Talokan", 0xFF1D9FA8, 0xFFE8B42A, listOf("Talokan", "Clásico")),
     BEAST("Bestia", "X-Men • Hank", 0xFF1C529E, 0xFFF2D22E, listOf("Clásico", "Con Gafas"), isBigFig = true),
+    ANT_MAN("Ant-Man", "Scott Lang", 0xFFCA1F25, 0xFF20242C, listOf("Clásico", "Gigante")),
+    BUCKY("Bucky", "Soldado del Invierno", 0xFF222A38, 0xFFB8C4CE, listOf("Táctico", "Brazo Plata")),
+    AVA_STARR("Ava Starr", "Fantasma", 0xFFDCE2E8, 0xFFE6282E, listOf("Sigilo", "Fase")),
+    YELENA("Yelena", "Viuda Negra", 0xFF4F6138, 0xFFF0D46E, listOf("Táctico", "Blanco")),
+    CYCLOPS("Cíclope", "X-Men • Rayo Óptico", 0xFF1C6EE0, 0xFFFFD828, listOf("Clásico 90s", "Óptico Máx.")),
     CUSTOM_GLB("GLB Propio", "Modelo 3D Importado", 0xFF14D4A0, 0xFFFFD84D, listOf("Personalizado"))
 }
 
-/** Selectable powers users can assign to any imported GLB character (3 slots) */
+/** Selectable powers users can assign to any imported GLB character (3 slots) — covers EVERY hero power! */
 enum class CustomPower(
     val displayName: String,
     val shortLabel: String,
@@ -98,16 +106,30 @@ enum class CustomPower(
 ) {
     SUPER_JUMP("Súper Salto", "SALTO+", 0xFF5CE1FF),
     FLIGHT("Volar", "VOLAR", 0xFF1ED6A0, isHold = true),
-    SUPER_PUNCH("Súper Golpe", "APLAST.", 0xFFFF8A33),
-    SIZE_SHIFT("Encoger 1cm / Crecer 3m", "TAMAÑO", 0xFFE84CFF),
+    SPEED_GLIDE("Planear con Alas", "PLANEAR", 0xFF388BFF, isHold = true),
     WEB_SWING("Telaraña / Balanceo", "BALAN", 0xFFE2E8F0, isHold = true),
-    FIRE_BLAST("Fuego", "FUEGO", 0xFFFF6D28),
-    LIGHTNING("Rayo", "RAYO", 0xFF4CC9FF),
-    INVIS_DOME("Invis. / Domo", "DOMO", 0xFF5CE1FF),
-    MAGNETISM("Imán", "IMÁN", 0xFFC06CFF),
-    PSYCHIC("Psíquico", "PSÍQ.", 0xFFFFE066),
-    SHIELD_THROW("Escudo Bumerán", "ESCUDO", 0xFFD92626),
-    VOID_SHADOW("El Vacío", "SOMBRA", 0xFF7D869A)
+    SUPER_PUNCH("Súper Golpe / Aplastar", "APLAST.", 0xFFFF8A33),
+    SIZE_SHIFT("Encoger 1cm / Crecer 3m", "TAMAÑO", 0xFFE84CFF),
+    OPTIC_BLAST("Rayo Óptico • Cíclope", "ÓPTICO", 0xFFFF2424),
+    OPTIC_MEGA("Ráfaga Óptica Máx. • Cíclope", "LÁSER+", 0xFFFF4D2E),
+    FIRE_BLAST("Fuego • Antorcha", "FUEGO", 0xFFFF6D28),
+    FLAME_ON("En Llamas • Antorcha", "LLAMAS", 0xFFFF9028),
+    LIGHTNING("Rayo Azul • Thor/Steve", "RAYO", 0xFF4CC9FF),
+    ODIN_FORCE("Fuerza de Odín • Thor", "ODÍN", 0xFFFFD84D),
+    INVIS_DOME("Invis. / Domo • Sue", "DOMO", 0xFF5CE1FF),
+    MAGNETISM("Imán • Magneto", "IMÁN", 0xFFC06CFF),
+    PSYCHIC("Psíquico • Profesor X", "PSÍQ.", 0xFFFFE066),
+    SHIELD_THROW("Escudo Bumerán • Sam", "ESCUDO", 0xFFD92626),
+    VOID_SHADOW("El Vacío • Sentry", "SOMBRA", 0xFF7D869A),
+    TEN_RINGS("Diez Anillos • Shang-Chi", "10 ANIL.", 0xFFFFC928),
+    TSUNAMI("Tsunami • Namor", "TSUNAMI", 0xFF1BB8E0),
+    WATER_BLAST("Chorro de Agua • Namor", "AGUA", 0xFF38D4FF),
+    DOOM_ENERGY("Energía Verde • Dr. Doom", "DOOM", 0xFF18D458),
+    TRACER_GUNS("Disparo Táctico • Deadpool/Bucky", "DISPARO", 0xFFFFD24D),
+    PHASE_SHIFT("Fase Cuántica • Fantasma", "FASE", 0xFFE6282E),
+    RAPID_COMBO("Combo Relámpago • Yelena", "COMBO", 0xFFF0D46E),
+    CLAW_DASH("Salto Bestial • Wolverine/Bestia", "GARRA", 0xFFE8B916),
+    STRETCH_STRIKE("Golpe Elástico • Reed", "ELÁST.", 0xFF4CA8FF)
 }
 
 data class CustomGlbProfile(
@@ -142,7 +164,8 @@ enum class QualityPreset(val renderScale: Float, val maxParticles: Int, val maxD
 
 enum class BossKind(val displayName: String) {
     WOLVERINE("WOLVERINE"),
-    DEADPOOL("DEADPOOL")
+    DEADPOOL("DEADPOOL"),
+    THING("LA MOLE")
 }
 
 /** Selectable drivable street vehicles with detailed brick-built models & skins */
@@ -209,9 +232,17 @@ data class GameHudState(
     val travelPickerOpen: Boolean = false,
     val isFlyingFantasticar: Boolean = false,
     val missionAct: Int = 1,
+    val storyStep: Int = 0,
     val missionObjective: String? = null,
     val doomIntroActive: Boolean = false,
     val victoryIsDoomAct: Boolean = false,
+    val victoryIsAct3: Boolean = false,
+    val victoryIsAct4: Boolean = false,
+    val act4CutsceneActive: Boolean = false,
+    val act4CutsceneText: String? = null,
+    val dialogueActive: Boolean = false,
+    val dialogueSpeaker: String? = null,
+    val dialogueText: String? = null,
     val transitionAlpha: Float = 0f,
     val doorPrompt: String? = null,
     val promptActionAvailable: Boolean = false,
@@ -272,7 +303,14 @@ data class GameHudState(
     val selectedVehicleSkin: Int = 0,
     val isDrivingVehicle: Boolean = false,
     val canExitVehicle: Boolean = false,
-    val isTsunamiActive: Boolean = false
+    val isTsunamiActive: Boolean = false,
+    val spaceGuideTargetEarth616: Boolean = false,
+    val guideArrowAngleDeg: Float = 0f,
+    val guideArrowDistM: Int = 0,
+    val showGuideArrow: Boolean = false,
+    val isSwimming: Boolean = false,
+    val battleworldDomain: String? = null,
+    val cyclopsBeamActive: Boolean = false
 )
 
 data class VoidShadowPatch(
@@ -466,7 +504,7 @@ class WebProjectile(
     var life: Float = 0f,
     var active: Boolean = false,
     var isEnemy: Boolean = false,
-    var kind: Int = 0 // 0=web, 1=fire, 2=bullet, 3=force, 4=magnetic, 5=doomEnergy, 6=voidShadow, 7=lightningBlue, 8=lightningGold, 9=psychic, 10=tenRing, 11=waterBlast
+    var kind: Int = 0 // 0=web, 1=fire, 2=bullet, 3=force, 4=magnetic, 5=doomEnergy, 6=voidShadow, 7=lightningBlue, 8=lightningGold, 9=psychic, 10=tenRing, 11=waterBlast, 12=opticBeam
 )
 
 class Particle(
