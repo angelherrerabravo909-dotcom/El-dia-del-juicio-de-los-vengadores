@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
 
         audio = GameAudio()
         engine = GameEngine(audio)
+        engine.initializePersistence(applicationContext)
 
         setContent {
             IncursionTheme {

@@ -6,6 +6,7 @@ import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.util.Log
 import java.io.File
+import java.util.concurrent.Executors
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
@@ -221,9 +222,18 @@ class GameRenderer(
     private var texBwSnowGround = 0
     private var texBwVolcanicGround = 0
     private var texBwDeadlandsGround = 0
-    // Lazily loaded custom GLB character on GL thread
-    private var loadedGlbModel: GlbGpuModel? = null
-    private var loadedGlbPath: String? = null
+    // Bounded LRU cache of custom GLB models + async background loader (zero GL-thread stutter)
+    private val glbCache = LinkedHashMap<String, GlbGpuModel>(4, 0.75f, true)
+    private val glbAnimator = GlbAnimator()
+    private val glbBgExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "GlbLoaderIO").apply { isDaemon = true }
+    }
+    @Volatile private var loadingGlbPath: String? = null
+    @Volatile private var readyGlbCpu: Pair<String, GlbCpuModel>? = null
+    @Volatile private var failedGlbPath: String? = null
+    private var glbFrameCounter = 0L
+    private var lastRenderedGlbPath: String? = null
+    private var lastRenderedRigMode: String? = null
 
     // Pre-allocated matrices (zero GC pressure!)
     private val projMat = FloatArray(16)
@@ -234,6 +244,7 @@ class GameRenderer(
     private val playerMat = FloatArray(16)
     private val torsoMat = FloatArray(16)
     private val tempMat = FloatArray(16)
+    private val glbDrawMat = FloatArray(16)
 
     private var viewWidth = 1280
     private var viewHeight = 720
@@ -421,9 +432,14 @@ class GameRenderer(
             texBwSnowGround = BattleworldTextures.createBiomeSnowTexture()
             texBwVolcanicGround = BattleworldTextures.createBiomeVolcanicTexture()
             texBwDeadlandsGround = BattleworldTextures.createBiomeDeadlandsTexture()
-            // Clear any old GPU GLB handle if context was recreated
-            loadedGlbModel = null
-            loadedGlbPath = null
+            // Clear stale GPU GLB handles after EGL context recreation
+            glbCache.clear()
+            loadingGlbPath = null
+            readyGlbCpu = null
+            failedGlbPath = null
+            lastRenderedGlbPath = null
+            lastRenderedRigMode = null
+            glbAnimator.resetThrottle()
 
             lastNs = System.nanoTime()
             surfaceReady = true
@@ -470,23 +486,67 @@ class GameRenderer(
 
             engine.update(dt)
 
-            // Lazy GPU upload of imported custom GLB skin strictly on the GL thread
-            val wantGlb = engine.pendingGlbLoadPath
+            glbFrameCounter++
+            // 1. Evict any deleted custom GLB models cleanly on the GL thread
+            var evictPath = engine.pollGlbEvictPath()
+            while (evictPath != null) {
+                glbCache.remove(evictPath)?.release()
+                if (readyGlbCpu?.first == evictPath) readyGlbCpu = null
+                if (loadingGlbPath == evictPath) loadingGlbPath = null
+                if (failedGlbPath == evictPath) failedGlbPath = null
+                if (lastRenderedGlbPath == evictPath) lastRenderedGlbPath = null
+                evictPath = engine.pollGlbEvictPath()
+            }
+
+            // 2. Upload asynchronously parsed GLB CPU payload to GPU on the GL thread
+            val ready = readyGlbCpu
+            if (ready != null) {
+                readyGlbCpu = null
+                val (rPath, rCpu) = ready
+                if (File(rPath).exists()) {
+                    val prev = glbCache.remove(rPath)
+                    prev?.release()
+                    val uploaded = GlbLoader.uploadToGpu(rCpu, rPath)
+                    uploaded.lastUsedFrame = glbFrameCounter
+                    glbCache[rPath] = uploaded
+                    while (glbCache.size > 3) {
+                        val oldestKey = glbCache.keys.firstOrNull() ?: break
+                        if (oldestKey == engine.activeGlbFilePath) break
+                        glbCache.remove(oldestKey)?.release()
+                    }
+                    glbAnimator.resetThrottle()
+                    lastRenderedGlbPath = null
+                }
+                if (engine.pendingGlbLoadPath == rPath) {
+                    engine.pendingGlbLoadPath = null
+                }
+            }
+
+            // 3. Dispatch non-blocking background CPU parse when a GLB is requested or restored
+            val pendingGlb = engine.pendingGlbLoadPath
+            if (pendingGlb != null) failedGlbPath = null
+            val wantGlb = pendingGlb ?: if (engine.selectedCharacter == PlayableCharacter.CUSTOM_GLB) {
+                engine.activeGlbFilePath
+            } else null
             if (wantGlb != null) {
-                if (wantGlb != loadedGlbPath) {
-                    loadedGlbModel?.release()
-                    loadedGlbModel = null
-                    loadedGlbPath = null
-                    val f = File(wantGlb)
-                    if (f.exists()) {
-                        val cpu = GlbLoader.loadFromFile(f, f.nameWithoutExtension)
+                val cached = glbCache[wantGlb]
+                if (cached != null) {
+                    cached.lastUsedFrame = glbFrameCounter
+                    if (engine.pendingGlbLoadPath == wantGlb) engine.pendingGlbLoadPath = null
+                } else if (loadingGlbPath != wantGlb && failedGlbPath != wantGlb) {
+                    loadingGlbPath = wantGlb
+                    val pathCopy = wantGlb
+                    glbBgExecutor.execute {
+                        val f = File(pathCopy)
+                        val cpu = if (f.exists()) GlbLoader.loadFromFile(f, f.nameWithoutExtension) else null
                         if (cpu != null) {
-                            loadedGlbModel = GlbLoader.uploadToGpu(cpu)
-                            loadedGlbPath = wantGlb
+                            readyGlbCpu = pathCopy to cpu
+                        } else {
+                            failedGlbPath = pathCopy
                         }
+                        if (loadingGlbPath == pathCopy) loadingGlbPath = null
                     }
                 }
-                engine.pendingGlbLoadPath = null
             }
 
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
@@ -6698,76 +6758,38 @@ class GameRenderer(
     }
 
     // -------------------------------------------------------------------------
-    // CUSTOM IMPORTED GLB HERO RENDERER (full lively character animation + multi-part limbs + optic beam!)
+    // CUSTOM IMPORTED GLB HERO RENDERER (15-bone full-body animation + auto-rig + rigid fallback!)
     // -------------------------------------------------------------------------
     private fun drawCustomGlbHero(pose: PlayerRenderPose) {
-        val model = loadedGlbModel
-        val s = engine.customScaleCurrent.coerceIn(0.05f, 3.0f)
-        val sqY = pose.squashY.coerceIn(0.74f, 1.26f)
+        val activePath = engine.activeGlbFilePath
+        val model = if (activePath != null) glbCache[activePath] else null
+        val s = (engine.customScaleCurrent * engine.customGlbBaseScale).coerceIn(0.05f, 4.5f)
+        val sqY = pose.squashY.coerceIn(0.76f, 1.24f)
         val sqXZ = 1f / sqrt(sqY)
         val flash = if (pose.hitFlash > 0.05f) 0.5f else 0f
         val t = engine.timeSeconds
 
-        // Derive live locomotion state so custom GLBs feel as alive as built-in heroes
+        // Derive live locomotion/combat state for full-body skeletal retargeting
         val horizSpeed = kotlin.math.hypot(engine.velX, engine.velZ)
         val moveAmt = (horizSpeed / 14f).coerceIn(0f, 1.25f)
-        val isMoving = moveAmt > 0.08f
         val isAirborne = (pose.y - pose.shadowY) > 0.42f && !engine.isSwimming
         val isFlightPose = isAirborne && !pose.isSwinging && (
             engine.isFlameOn || engine.isOdinPower ||
                 engine.customPowers.contains(CustomPower.FLIGHT) ||
                 engine.customPowers.contains(CustomPower.SPEED_GLIDE)
             )
-
-        // Full-body expressive motion (works safely on BOTH single-mesh and multi-part GLBs!)
-        val idleBreath = sin(t * 2.6f) * 0.025f
-        val runBob = if (isMoving && !isAirborne && !engine.isSwimming) {
-            kotlin.math.abs(sin(pose.runCycle)) * 0.16f * moveAmt
-        } else 0f
-        val swimBob = if (engine.isSwimming) sin(t * 4.2f) * 0.09f else 0f
-        val flyBob = if (isFlightPose) sin(t * 3.1f) * 0.12f else 0f
         val punchActive = pose.punchTimer > 0f
-        val punchProg = if (punchActive) sin((pose.punchTimer / 0.28f).coerceIn(0f, 1f) * Math.PI.toFloat()) else 0f
-        val punchSide = if (pose.punchComboStep % 2 == 0) 1f else -1f
-
-        val extraPitch = when {
-            engine.isSwimming -> 70f * moveAmt.coerceAtLeast(0.42f) + sin(t * 6.5f) * 5f
-            isFlightPose -> (12f + moveAmt * 38f).coerceIn(10f, 54f)
-            pose.isSwinging -> 22f * moveAmt.coerceIn(0.4f, 1.2f)
-            isMoving && !isAirborne -> 11f * moveAmt
-            punchActive -> 16f * punchProg
-            else -> 0f
-        }
-        val extraRoll = when {
-            engine.isSwimming -> sin(t * 6.5f) * 16f * moveAmt.coerceAtLeast(0.35f)
-            isMoving && !isAirborne -> sin(pose.runCycle) * 5.2f * moveAmt
-            isFlightPose -> sin(t * 2.1f) * 4.5f
-            else -> sin(t * 1.4f) * 1.2f
-        }
-        val extraYawTwist = when {
-            punchActive -> 28f * punchSide * punchProg
-            isMoving && !isAirborne && !engine.isSwimming -> sin(pose.runCycle) * 8.5f * moveAmt
-            else -> 0f
-        }
-        val breathScaleY = 1f + idleBreath * 0.65f + (if (isAirborne && !isFlightPose && !pose.isSwinging) 0.06f else 0f)
-        val breathScaleXZ = 1f / sqrt(breathScaleY.coerceAtLeast(0.85f))
-        val swimLiftY = if (engine.isSwimming) 0.55f * s else 0f
-        val punchLungeZ = if (punchActive) 0.26f * punchProg * s else 0f
+        val swimLiftY = if (engine.isSwimming) 0.52f * s else 0f
 
         Matrix.setIdentityM(playerMat, 0)
         Matrix.translateM(
             playerMat, 0,
             pose.x,
-            pose.y + (pose.headBobY * 0.35f + runBob + swimBob + flyBob) * s + swimLiftY,
+            pose.y + pose.headBobY * 0.25f * s + swimLiftY,
             pose.z
         )
-        Matrix.rotateM(playerMat, 0, pose.yawDeg + extraYawTwist, 0f, 1f, 0f)
-        if (punchLungeZ > 0f) Matrix.translateM(playerMat, 0, 0f, 0f, punchLungeZ)
-        Matrix.translateM(playerMat, 0, 0f, 0.72f * s, 0f)
-        Matrix.rotateM(playerMat, 0, pose.bodyPitchDeg + extraPitch, 1f, 0f, 0f)
-        Matrix.rotateM(playerMat, 0, pose.bodyRollDeg + extraRoll, 0f, 0f, 1f)
-        Matrix.translateM(playerMat, 0, 0f, -0.72f * s, 0f)
-        Matrix.scaleM(playerMat, 0, s * sqXZ * breathScaleXZ, s * sqY * breathScaleY, s * sqXZ * breathScaleXZ)
+        Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
+        Matrix.scaleM(playerMat, 0, s * sqXZ, s * sqY, s * sqXZ)
 
         GLES20.glUniform1f(wSpecStr, 0.44f)
         GLES20.glUniform1f(wSpecPow, 28f)
@@ -6775,6 +6797,55 @@ class GameRenderer(
         GLES20.glUniform2f(wUvScale, 1f, 1f)
 
         if (model != null && model.subMeshes.isNotEmpty()) {
+            model.lastUsedFrame = glbFrameCounter
+            val rigMode = engine.customGlbRigMode
+            val useSkinned = model.hasSkinnedMeshes && rigMode != "PARTS"
+            val modelChanged = lastRenderedGlbPath != activePath || lastRenderedRigMode != rigMode
+            if (modelChanged) {
+                glbAnimator.resetThrottle()
+                lastRenderedGlbPath = activePath
+                lastRenderedRigMode = rigMode
+            }
+
+            // Throttle CPU skinning refreshes cleanly (~45Hz) while drawing cached VBO at full FPS
+            if (modelChanged || glbAnimator.shouldUpdate(
+                    timeSeconds = t,
+                    moveAmt = moveAmt,
+                    isAirborne = isAirborne,
+                    isSwimming = engine.isSwimming,
+                    isAttacking = punchActive,
+                    isSwinging = pose.isSwinging
+                )
+            ) {
+                glbAnimator.solvePose(
+                    rig = model.rig,
+                    timeSeconds = t,
+                    runCycle = pose.runCycle,
+                    moveAmt = moveAmt,
+                    isAirborne = isAirborne,
+                    velY = engine.velY,
+                    isFlight = isFlightPose,
+                    isSwimming = engine.isSwimming,
+                    isSwinging = pose.isSwinging,
+                    punchTimer = pose.punchTimer,
+                    punchStep = pose.punchComboStep,
+                    headYawDeg = pose.headYawDeg,
+                    headPitchDeg = pose.headPitchDeg
+                )
+                if (useSkinned) {
+                    for (sm in model.subMeshes) {
+                        val rv = sm.restVerts
+                        val wt = sm.weights
+                        val wv = sm.workVerts
+                        val wb = sm.workBuffer
+                        if (rv != null && wt != null && wv != null && wb != null) {
+                            glbAnimator.skinSubMesh(rv, wt, wv, wb)
+                            sm.mesh.updateVertices(wb, rv.size)
+                        }
+                    }
+                }
+            }
+
             GLES20.glDisable(GLES20.GL_CULL_FACE) // custom GLBs often have mixed winding
             for (sm in model.subMeshes) {
                 if (sm.textureId != 0) {
@@ -6787,47 +6858,18 @@ class GameRenderer(
                     GLES20.glUniform3f(wColor, sm.colorR, sm.colorG, sm.colorB)
                 }
 
-                // Safe articulated limb/head animation only when GlbLoader classified >=3 distinct parts!
-                val drawMat = if (sm.partKind != 0) {
-                    Matrix.translateM(torsoMat, 0, playerMat, 0, sm.pivotX, sm.pivotY, sm.pivotZ)
-                    when (sm.partKind) {
-                        1 -> { // Head: look/yaw + gentle idle nod
-                            Matrix.rotateM(torsoMat, 0, pose.headYawDeg * 0.7f, 0f, 1f, 0f)
-                            Matrix.rotateM(torsoMat, 0, pose.headPitchDeg * 0.6f + sin(t * 2.2f) * 2.5f, 1f, 0f, 0f)
-                        }
-                        2 -> { // Left arm
-                            val pRot = when {
-                                engine.isSwimming -> (t * 340f) % 360f
-                                punchActive && punchSide < 0 -> -95f * punchProg
-                                isFlightPose -> -155f
-                                else -> pose.leftArmPitch * 0.85f + sin(t * 2.4f) * 4f
-                            }
-                            Matrix.rotateM(torsoMat, 0, pRot, 1f, 0f, 0f)
-                            Matrix.rotateM(torsoMat, 0, -pose.leftArmRoll * 0.5f - (if (isFlightPose) 14f else 0f), 0f, 0f, 1f)
-                        }
-                        3 -> { // Right arm
-                            val pRot = when {
-                                engine.isSwimming -> (t * 340f + 180f) % 360f
-                                punchActive && punchSide >= 0 -> -95f * punchProg
-                                isFlightPose -> -155f
-                                else -> pose.rightArmPitch * 0.85f - sin(t * 2.4f) * 4f
-                            }
-                            Matrix.rotateM(torsoMat, 0, pRot, 1f, 0f, 0f)
-                            Matrix.rotateM(torsoMat, 0, -pose.rightArmRoll * 0.5f + (if (isFlightPose) 14f else 0f), 0f, 0f, 1f)
-                        }
-                        4 -> { // Left leg
-                            val lRot = if (engine.isSwimming) sin(t * 11f) * 24f else pose.leftLegPitch * 0.88f
-                            Matrix.rotateM(torsoMat, 0, lRot, 1f, 0f, 0f)
-                        }
-                        5 -> { // Right leg
-                            val rRot = if (engine.isSwimming) -sin(t * 11f) * 24f else pose.rightLegPitch * 0.88f
-                            Matrix.rotateM(torsoMat, 0, rRot, 1f, 0f, 0f)
-                        }
-                    }
-                    Matrix.translateM(modelMat, 0, torsoMat, 0, -sm.pivotX, -sm.pivotY, -sm.pivotZ)
-                    modelMat
-                } else {
+                val drawMat = if (useSkinned && sm.isSkinned) {
+                    // Already deformed in full 15-bone hierarchy in local space
                     playerMat
+                } else {
+                    // Hierarchical bone/part fallback for rigid multi-part or high-poly GLBs
+                    val roleIdx = if (sm.partRole in 0 until GlbBoneRole.COUNT) {
+                        sm.partRole
+                    } else {
+                        GlbBoneRole.ROOT_HIPS.ordinal
+                    }
+                    Matrix.multiplyMM(glbDrawMat, 0, playerMat, 0, glbAnimator.skinMat, roleIdx * 16)
+                    glbDrawMat
                 }
 
                 Matrix.multiplyMM(mvpMat, 0, vpMat, 0, drawMat, 0)

@@ -44,11 +44,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +93,7 @@ import com.example.ui.theme.SoftBorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
  * In-game Character Selector overlay matching the user's exact layout:
@@ -104,7 +109,11 @@ fun CharacterSelectorOverlay(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var glbProfiles by remember { mutableStateOf(hud.customGlbProfiles) }
+    var glbProfiles by remember {
+        mutableStateOf(
+            if (hud.customGlbProfiles.isNotEmpty()) hud.customGlbProfiles else GlbStorage.peekCachedProfiles()
+        )
+    }
     var previewGlbId by remember(hud.activeGlbId, hud.selectedCharacter) {
         mutableStateOf(if (hud.selectedCharacter == PlayableCharacter.CUSTOM_GLB) hud.activeGlbId else null)
     }
@@ -116,8 +125,10 @@ fun CharacterSelectorOverlay(
 
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) { GlbStorage.loadProfiles(context) }
-        glbProfiles = loaded
-        engine.setCustomGlbProfiles(loaded)
+        if (loaded != glbProfiles) {
+            glbProfiles = loaded
+            engine.setCustomGlbProfiles(loaded)
+        }
     }
 
     val glbPicker = rememberLauncherForActivityResult(
@@ -467,12 +478,17 @@ fun CharacterSelectorOverlay(
                                     }
                                     IconButton(
                                         onClick = {
-                                            val updated = GlbStorage.deleteProfile(context, selectedGlbProfile.id)
-                                            glbProfiles = updated
-                                            engine.setCustomGlbProfiles(updated)
-                                            previewGlbId = null
-                                            previewChar = PlayableCharacter.SPIDER_MAN
-                                            importStatus = "Modelo eliminado"
+                                            val deleteId = selectedGlbProfile.id
+                                            scope.launch {
+                                                val updated = withContext(Dispatchers.IO) {
+                                                    engine.deleteCustomGlb(context, deleteId)
+                                                }
+                                                glbProfiles = updated
+                                                previewGlbId = null
+                                                previewChar = PlayableCharacter.SPIDER_MAN
+                                                previewSkin = 0
+                                                importStatus = "Modelo eliminado y guardado actualizado"
+                                            }
                                         },
                                         modifier = Modifier.testTag("glb_delete_button")
                                     ) {
@@ -480,7 +496,7 @@ fun CharacterSelectorOverlay(
                                     }
                                 }
 
-                                // 3-Power selector chips
+                                // 3-Power selector chips + persistent full-body rig & scale config
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -489,6 +505,120 @@ fun CharacterSelectorOverlay(
                                         .padding(vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    // Compact auto-saved full-body rig badge + scale slider + rig mode selector
+                                    var sliderScale by remember(selectedGlbProfile.id, selectedGlbProfile.baseScale) {
+                                        mutableFloatStateOf(selectedGlbProfile.baseScale.coerceIn(0.55f, 1.65f))
+                                    }
+                                    val rigBadge = when {
+                                        selectedGlbProfile.rigMode == "PARTS" -> "PARTES / PIVOTES"
+                                        selectedGlbProfile.mappedBones in 6..14 -> "ESQUELETO • ${selectedGlbProfile.mappedBones}h"
+                                        else -> "AUTO-RIG • 15h"
+                                    }
+                                    Surface(
+                                        color = Color(0x66121E32),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "RIG: $rigBadge",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 9.5.sp
+                                                    ),
+                                                    color = IncursionEmerald
+                                                )
+                                                Text(
+                                                    text = "Escala ${(sliderScale * 100f).roundToInt()}%",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontSize = 9.5.sp
+                                                    ),
+                                                    color = SilverWeb
+                                                )
+                                            }
+                                            Slider(
+                                                value = sliderScale,
+                                                onValueChange = { sliderScale = it },
+                                                onValueChangeFinished = {
+                                                    val committed = sliderScale.coerceIn(0.55f, 1.65f)
+                                                    val targetId = selectedGlbProfile.id
+                                                    scope.launch {
+                                                        val updated = withContext(Dispatchers.IO) {
+                                                            GlbStorage.updateProfileConfig(context, targetId, baseScale = committed)
+                                                        }
+                                                        glbProfiles = updated
+                                                        engine.updateCustomGlbConfigLocal(targetId, baseScale = committed, rigMode = null, list = updated)
+                                                    }
+                                                },
+                                                valueRange = 0.55f..1.65f,
+                                                colors = SliderDefaults.colors(
+                                                    thumbColor = IncursionEmerald,
+                                                    activeTrackColor = IncursionEmerald,
+                                                    inactiveTrackColor = SoftBorder
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("glb_scale_slider")
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                listOf("AUTO" to "Cuerpo completo", "PARTS" to "Partes").forEach { (code, label) ->
+                                                    val isSelectedMode = selectedGlbProfile.rigMode == code ||
+                                                        (code == "AUTO" && selectedGlbProfile.rigMode != "PARTS")
+                                                    Surface(
+                                                        color = if (isSelectedMode) IncursionEmerald.copy(alpha = 0.25f) else Color(0x55182236),
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .minimumInteractiveComponentSize()
+                                                            .border(
+                                                                1.dp,
+                                                                if (isSelectedMode) IncursionEmerald else SoftBorder,
+                                                                RoundedCornerShape(8.dp)
+                                                            )
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable {
+                                                                val targetId = selectedGlbProfile.id
+                                                                scope.launch {
+                                                                    val updated = withContext(Dispatchers.IO) {
+                                                                        GlbStorage.updateProfileConfig(context, targetId, rigMode = code)
+                                                                    }
+                                                                    glbProfiles = updated
+                                                                    engine.updateCustomGlbConfigLocal(targetId, baseScale = null, rigMode = code, list = updated)
+                                                                }
+                                                            }
+                                                            .testTag("glb_rig_mode_${code.lowercase()}")
+                                                    ) {
+                                                        Text(
+                                                            text = (if (isSelectedMode) "✓ " else "") + label,
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                fontSize = 9.5.sp,
+                                                                fontWeight = if (isSelectedMode) FontWeight.Bold else FontWeight.Medium
+                                                            ),
+                                                            color = if (isSelectedMode) SilverWeb else MutedAsh,
+                                                            textAlign = TextAlign.Center,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     Text(
                                         text = "PODERES SELECCIONADOS (${selectedGlbProfile.powers.size}/3)",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
@@ -518,9 +648,14 @@ fun CharacterSelectorOverlay(
                                                     .border(1.dp, IncursionEmerald.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                                                     .clip(RoundedCornerShape(8.dp))
                                                     .clickable {
-                                                        val updated = GlbStorage.updatePowers(context, selectedGlbProfile.id, kitPowers)
-                                                        glbProfiles = updated
-                                                        engine.updateCustomGlbPowersLocal(selectedGlbProfile.id, kitPowers, updated)
+                                                        val targetId = selectedGlbProfile.id
+                                                        scope.launch {
+                                                            val updated = withContext(Dispatchers.IO) {
+                                                                GlbStorage.updatePowers(context, targetId, kitPowers)
+                                                            }
+                                                            glbProfiles = updated
+                                                            engine.updateCustomGlbPowersLocal(targetId, kitPowers, updated)
+                                                        }
                                                     }
                                                     .testTag("preset_${kitName.lowercase()}")
                                             ) {
@@ -564,9 +699,14 @@ fun CharacterSelectorOverlay(
                                                             if (cur.size >= 3) cur.removeAt(0)
                                                             cur.add(power)
                                                         }
-                                                        val updated = GlbStorage.updatePowers(context, selectedGlbProfile.id, cur)
-                                                        glbProfiles = updated
-                                                        engine.updateCustomGlbPowersLocal(selectedGlbProfile.id, cur, updated)
+                                                        val targetId = selectedGlbProfile.id
+                                                        scope.launch {
+                                                            val updated = withContext(Dispatchers.IO) {
+                                                                GlbStorage.updatePowers(context, targetId, cur)
+                                                            }
+                                                            glbProfiles = updated
+                                                            engine.updateCustomGlbPowersLocal(targetId, cur, updated)
+                                                        }
                                                     }
                                                     .testTag("power_chip_${power.name.lowercase()}")
                                             ) {

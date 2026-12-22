@@ -138,7 +138,16 @@ data class CustomGlbProfile(
     val filePath: String,
     val powers: List<CustomPower>,
     val accentHex: Long = 0xFF14D4A0,
-    val vertexCount: Int = 0
+    val vertexCount: Int = 0,
+    val baseScale: Float = 1.0f,
+    val rigMode: String = "AUTO", // "AUTO" (skinned/auto-rig) or "PARTS" (rigid bone/part fallback)
+    val mappedBones: Int = 0
+)
+
+data class SavedCharacterSelection(
+    val characterName: String,
+    val skinIndex: Int,
+    val activeGlbId: String?
 )
 
 /** Named cutscene slots so future uploaded intros can be plugged right into exact fight moments */

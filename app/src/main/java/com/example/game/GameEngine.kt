@@ -1,8 +1,10 @@
 package com.example.game
 
+import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -73,10 +75,16 @@ class GameEngine(private val audio: GameAudio) {
     @Volatile var customGlbProfiles: List<CustomGlbProfile> = emptyList()
         private set
     @Volatile var activeGlbId: String? = null
+    @Volatile var activeGlbFilePath: String? = null
     @Volatile var pendingGlbLoadPath: String? = null
     @Volatile var customPowers: List<CustomPower> = listOf(CustomPower.SUPER_JUMP, CustomPower.FLIGHT, CustomPower.SUPER_PUNCH)
     @Volatile var customSizeMode: Int = 0 // -1=tiny (~1cm), 0=normal, +1=giant (+3m)
     @Volatile var customScaleCurrent: Float = 1.0f
+    @Volatile var customGlbBaseScale: Float = 1.0f
+    @Volatile var customGlbRigMode: String = "AUTO"
+    private val pendingGlbEvictPaths = ConcurrentLinkedQueue<String>()
+    @Volatile private var appContext: Context? = null
+    @Volatile private var userChangedCharacterManually: Boolean = false
     private var transitionState = 0 // 0=none, 1=fadeOut, 2=hold, 3=fadeIn
     private var transitionHoldTimer = 0f
     private var transitionTargetZone: GameZone = GameZone.EARTH_1127_CITY
@@ -714,6 +722,7 @@ class GameEngine(private val audio: GameAudio) {
     }
 
     fun selectCharacter(character: PlayableCharacter, skinIndex: Int) {
+        userChangedCharacterManually = true
         releaseGrabbedCar()
         isFlameOn = false
         isInvisible = false
@@ -733,16 +742,72 @@ class GameEngine(private val audio: GameAudio) {
         if (character != PlayableCharacter.CUSTOM_GLB && character != PlayableCharacter.ANT_MAN) {
             customSizeMode = 0
             customScaleCurrent = 1.0f
+            customGlbBaseScale = 1.0f
         } else if (character == PlayableCharacter.ANT_MAN) {
             customSizeMode = if (selectedSkinIndex == 1) 1 else 0
             customScaleCurrent = if (selectedSkinIndex == 1) 2.2f else 1.0f
+            customGlbBaseScale = 1.0f
+        }
+        if (character != PlayableCharacter.CUSTOM_GLB) {
+            activeGlbId = null
+            activeGlbFilePath = null
+            pendingGlbLoadPath = null
+            appContext?.let { ctx ->
+                GlbStorage.saveLastSelection(ctx, character, selectedSkinIndex, null)
+            }
         }
         characterSelectorOpen = false
         showBanner("${character.displayName.uppercase()} • ${character.skinLabels[selectedSkinIndex].uppercase()}", 2.2f)
         emitHud()
     }
 
-    // --- CUSTOM GLB HERO PROFILES & CONFIGURABLE POWERS ---
+    // --- CUSTOM GLB HERO PROFILES, PERSISTENCE & CONFIGURABLE POWERS ---
+    /** Restore saved .glb skins and last selected hero/skin asynchronously off the main thread. */
+    fun initializePersistence(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        Thread({
+            val profiles = GlbStorage.loadProfiles(ctx)
+            val saved = GlbStorage.loadLastSelection(ctx)
+            customGlbProfiles = profiles
+            if (!userChangedCharacterManually && saved != null) {
+                val restoredChar = runCatching { PlayableCharacter.valueOf(saved.characterName) }.getOrNull()
+                if (restoredChar == PlayableCharacter.CUSTOM_GLB && saved.activeGlbId != null) {
+                    val activeProfile = profiles.firstOrNull { it.id == saved.activeGlbId }
+                    if (activeProfile != null) {
+                        activeGlbId = activeProfile.id
+                        activeGlbFilePath = activeProfile.filePath
+                        pendingGlbLoadPath = activeProfile.filePath
+                        customPowers = activeProfile.powers.take(3)
+                        customGlbBaseScale = activeProfile.baseScale
+                        customGlbRigMode = activeProfile.rigMode
+                        customSizeMode = 0
+                        customScaleCurrent = 1.0f
+                        selectedCharacter = PlayableCharacter.CUSTOM_GLB
+                        selectedSkinIndex = 0
+                    } else {
+                        selectedCharacter = PlayableCharacter.SPIDER_MAN
+                        selectedSkinIndex = 0
+                        GlbStorage.saveLastSelection(ctx, PlayableCharacter.SPIDER_MAN, 0, null)
+                    }
+                } else if (restoredChar != null && restoredChar != PlayableCharacter.CUSTOM_GLB) {
+                    val clampedSkin = saved.skinIndex.coerceIn(0, (restoredChar.skinLabels.size - 1).coerceAtLeast(0))
+                    selectedCharacter = restoredChar
+                    selectedSkinIndex = clampedSkin
+                    isVoidForm = (restoredChar == PlayableCharacter.SENTRY && clampedSkin == 1)
+                    isOdinPower = (restoredChar == PlayableCharacter.THOR && clampedSkin == 1)
+                    if (restoredChar == PlayableCharacter.ANT_MAN) {
+                        customSizeMode = if (clampedSkin == 1) 1 else 0
+                        customScaleCurrent = if (clampedSkin == 1) 2.2f else 1.0f
+                    }
+                }
+            }
+            emitHud()
+        }, "GlbPersistenceInit").apply { isDaemon = true }.start()
+    }
+
+    fun pollGlbEvictPath(): String? = pendingGlbEvictPaths.poll()
+
     fun setCustomGlbProfiles(list: List<CustomGlbProfile>) {
         customGlbProfiles = list
         if (activeGlbId != null && list.none { it.id == activeGlbId }) {
@@ -752,10 +817,14 @@ class GameEngine(private val audio: GameAudio) {
     }
 
     fun selectCustomGlb(profile: CustomGlbProfile, updatedList: List<CustomGlbProfile>? = null) {
+        userChangedCharacterManually = true
         if (updatedList != null) customGlbProfiles = updatedList
         activeGlbId = profile.id
+        activeGlbFilePath = profile.filePath
         pendingGlbLoadPath = profile.filePath
         customPowers = profile.powers.take(3)
+        customGlbBaseScale = profile.baseScale.coerceIn(0.5f, 1.8f)
+        customGlbRigMode = profile.rigMode
         customSizeMode = 0
         customScaleCurrent = 1.0f
         releaseGrabbedCar()
@@ -771,6 +840,9 @@ class GameEngine(private val audio: GameAudio) {
         selectedCharacter = PlayableCharacter.CUSTOM_GLB
         selectedSkinIndex = 0
         characterSelectorOpen = false
+        appContext?.let { ctx ->
+            GlbStorage.saveLastSelection(ctx, PlayableCharacter.CUSTOM_GLB, 0, profile.id)
+        }
         showBanner("${profile.name.uppercase()} • GLB LISTO", 2.6f)
         emitHud()
     }
@@ -781,6 +853,46 @@ class GameEngine(private val audio: GameAudio) {
             customPowers = powers.take(3)
         }
         emitHud()
+    }
+
+    fun updateCustomGlbConfigLocal(profileId: String, baseScale: Float?, rigMode: String?, list: List<CustomGlbProfile>) {
+        customGlbProfiles = list
+        if (activeGlbId == profileId) {
+            if (baseScale != null) customGlbBaseScale = baseScale.coerceIn(0.5f, 1.8f)
+            if (rigMode != null) customGlbRigMode = rigMode
+        }
+        emitHud()
+    }
+
+    /** Deletes a saved GLB profile, schedules GPU cache eviction, and falls back to Spider-Man if active. */
+    fun deleteCustomGlb(context: Context, id: String): List<CustomGlbProfile> {
+        val (kept, deletedPath) = GlbStorage.deleteProfile(context, id)
+        if (!deletedPath.isNullOrEmpty()) {
+            pendingGlbEvictPaths.add(deletedPath)
+        }
+        customGlbProfiles = kept
+        val wasActive = selectedCharacter == PlayableCharacter.CUSTOM_GLB && activeGlbId == id
+        if (wasActive) {
+            activeGlbId = null
+            activeGlbFilePath = null
+            pendingGlbLoadPath = null
+            selectedCharacter = PlayableCharacter.SPIDER_MAN
+            selectedSkinIndex = 0
+            isVoidForm = false
+            isOdinPower = false
+            cyclopsBeamTimer = 0f
+            customSizeMode = 0
+            customScaleCurrent = 1.0f
+            customGlbBaseScale = 1.0f
+            GlbStorage.saveLastSelection(context.applicationContext, PlayableCharacter.SPIDER_MAN, 0, null)
+            showBanner("SKIN ELIMINADA • SPIDER-MAN ACTIVO", 2.2f)
+        } else if (activeGlbId == id) {
+            activeGlbId = null
+            activeGlbFilePath = null
+            pendingGlbLoadPath = null
+        }
+        emitHud()
+        return kept
     }
 
     fun cycleCustomSizeMode() {

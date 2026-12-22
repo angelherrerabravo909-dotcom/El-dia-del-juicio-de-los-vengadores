@@ -11,7 +11,8 @@ import kotlin.math.sin
 
 class GlMesh(
     vertices: FloatArray,
-    indices: ShortArray
+    indices: ShortArray,
+    dynamic: Boolean = false
 ) {
     val vertexCount: Int = vertices.size / 8
     val indexCount: Int = indices.size
@@ -31,12 +32,21 @@ class GlMesh(
         GLES20.glGenBuffers(2, buffers, 0)
         vboId = buffers[0]
         iboId = buffers[1]
+        val usage = if (dynamic) GLES20.GL_DYNAMIC_DRAW else GLES20.GL_STATIC_DRAW
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
-        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, vertices.size * 4, vBuf, GLES20.GL_STATIC_DRAW)
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, vertices.size * 4, vBuf, usage)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, iboId)
         GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, indices.size * 2, iBuf, GLES20.GL_STATIC_DRAW)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+    }
+
+    /** Fast zero-allocation GPU vertex buffer update for skinned/animated GLB submeshes. */
+    fun updateVertices(vBuf: FloatBuffer, floatCount: Int) {
+        vBuf.position(0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+        GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, floatCount * 4, vBuf)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
     }
 
     fun drawLit(aPos: Int, aNorm: Int, aUv: Int) {

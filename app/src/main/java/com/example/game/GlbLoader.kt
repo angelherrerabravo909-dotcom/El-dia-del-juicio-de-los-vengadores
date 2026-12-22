@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.opengl.GLES20
+import android.opengl.Matrix
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -11,6 +12,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
@@ -18,21 +20,26 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Pure-Kotlin binary glTF 2.0 (.glb) loader & persistent profile store.
- * Zero external dependencies and zero storage permissions (uses SAF OpenDocument URIs).
+ * Pure-Kotlin binary glTF 2.0 (.glb) loader with:
+ * - Full-body skeletal skinning & automatic bone retargeting (Mixamo, Unity, Rigify, VRoid, Spanish, spatial fallback)
+ * - Automatic procedural 2-bone full-body rigging for unrigged single-mesh avatars
+ * - Texture deduplication & safe 1024px downscaling to keep VRAM lean
+ * - Persistent zero-permission SAF storage + auto-saved selection, scale & rig settings
  */
 class GlbSubMesh(
-    val vertices: FloatArray, // interleaved [px,py,pz, nx,ny,nz, u,v]
+    val vertices: FloatArray, // interleaved rest pose [px,py,pz, nx,ny,nz, u,v]
     val indices: ShortArray,
     val colorR: Float,
     val colorG: Float,
     val colorB: Float,
     val alpha: Float,
     val textureBytes: ByteArray? = null,
-    val partKind: Int = 0, // 0=body/full, 1=head, 2=leftArm, 3=rightArm, 4=leftLeg, 5=rightLeg
+    val textureKey: Int = -1,
+    val partRole: Int = -1, // -1 = full/torso/skinned, >=0 = GlbBoneRole.ordinal for rigid fallback
     val pivotX: Float = 0f,
     val pivotY: Float = 0f,
-    val pivotZ: Float = 0f
+    val pivotZ: Float = 0f,
+    val weights: QuadWeightData? = null
 )
 
 class GlbCpuModel(
@@ -42,7 +49,9 @@ class GlbCpuModel(
     val centerOffsetX: Float,
     val minYOffset: Float,
     val centerOffsetZ: Float,
-    val scaleFactor: Float
+    val scaleFactor: Float,
+    val rig: GlbHumanoidRig,
+    val allowDynamicSkinning: Boolean
 )
 
 class GlbGpuSubMesh(
@@ -52,24 +61,36 @@ class GlbGpuSubMesh(
     val colorB: Float,
     val alpha: Float,
     val textureId: Int,
-    val partKind: Int = 0,
+    val partRole: Int = -1,
     val pivotX: Float = 0f,
     val pivotY: Float = 0f,
-    val pivotZ: Float = 0f
+    val pivotZ: Float = 0f,
+    val restVerts: FloatArray? = null,
+    val weights: QuadWeightData? = null,
+    val workVerts: FloatArray? = null,
+    val workBuffer: FloatBuffer? = null
 ) {
-    fun release() {
+    val isSkinned: Boolean get() = restVerts != null && weights != null && workVerts != null && workBuffer != null
+    fun releaseMesh() {
         mesh.release()
-        if (textureId != 0) {
-            GLES20.glDeleteTextures(1, intArrayOf(textureId), 0)
-        }
     }
 }
 
 class GlbGpuModel(
-    val subMeshes: List<GlbGpuSubMesh>
+    val filePath: String,
+    val subMeshes: List<GlbGpuSubMesh>,
+    private val ownedTextureIds: IntArray,
+    val rig: GlbHumanoidRig,
+    val totalVertices: Int
 ) {
+    val hasSkinnedMeshes: Boolean = subMeshes.any { it.isSkinned }
+    var lastUsedFrame: Long = 0L
+
     fun release() {
-        for (sm in subMeshes) sm.release()
+        for (sm in subMeshes) sm.releaseMesh()
+        if (ownedTextureIds.isNotEmpty()) {
+            GLES20.glDeleteTextures(ownedTextureIds.size, ownedTextureIds, 0)
+        }
     }
 }
 
@@ -79,6 +100,8 @@ object GlbLoader {
     private const val CHUNK_JSON = 0x4E4F534A // "JSON"
     private const val CHUNK_BIN = 0x004E4942  // "BIN\0"
     private const val MAX_VERTS_PER_SUBMESH = 60000
+    private const val MAX_SKINNED_TOTAL_VERTS = 26000
+    private const val MAX_TEXTURE_DIM = 1024
 
     fun loadFromFile(file: File, displayName: String = file.nameWithoutExtension): GlbCpuModel? {
         return try {
@@ -90,24 +113,64 @@ object GlbLoader {
         }
     }
 
-    fun uploadToGpu(cpu: GlbCpuModel): GlbGpuModel {
+    /** Upload parsed CPU model to GPU with deduplicated, safely downscaled textures. Must run on GL thread! */
+    fun uploadToGpu(cpu: GlbCpuModel, filePath: String): GlbGpuModel {
+        val texMap = HashMap<Int, Int>()
+        val ownedTex = ArrayList<Int>()
         val gpuSubs = ArrayList<GlbGpuSubMesh>(cpu.subMeshes.size)
+
         for (sm in cpu.subMeshes) {
-            val glMesh = GlMesh(sm.vertices, sm.indices)
+            val skinnable = cpu.allowDynamicSkinning && sm.weights != null
+            val glMesh = GlMesh(sm.vertices, sm.indices, dynamic = skinnable)
             var texId = 0
             if (sm.textureBytes != null && sm.textureBytes.isNotEmpty()) {
-                try {
-                    val bmp = BitmapFactory.decodeByteArray(sm.textureBytes, 0, sm.textureBytes.size)
-                    if (bmp != null) {
-                        texId = ProceduralTextures.loadTexture(bmp, repeat = true)
+                val key = if (sm.textureKey >= 0) sm.textureKey else sm.textureBytes.contentHashCode()
+                val cached = texMap[key]
+                if (cached != null) {
+                    texId = cached
+                } else {
+                    texId = decodeAndUploadTexture(sm.textureBytes)
+                    if (texId != 0) {
+                        texMap[key] = texId
+                        ownedTex.add(texId)
                     }
-                } catch (_: Throwable) {
-                    texId = 0
                 }
             }
-            gpuSubs.add(GlbGpuSubMesh(glMesh, sm.colorR, sm.colorG, sm.colorB, sm.alpha, texId, sm.partKind, sm.pivotX, sm.pivotY, sm.pivotZ))
+            gpuSubs.add(
+                GlbGpuSubMesh(
+                    mesh = glMesh,
+                    colorR = sm.colorR,
+                    colorG = sm.colorG,
+                    colorB = sm.colorB,
+                    alpha = sm.alpha,
+                    textureId = texId,
+                    partRole = sm.partRole,
+                    pivotX = sm.pivotX,
+                    pivotY = sm.pivotY,
+                    pivotZ = sm.pivotZ,
+                    restVerts = if (skinnable) sm.vertices else null,
+                    weights = if (skinnable) sm.weights else null,
+                    workVerts = if (skinnable) FloatArray(sm.vertices.size) else null,
+                    workBuffer = if (skinnable) GlbAnimator.allocFloatBuffer(sm.vertices.size) else null
+                )
+            )
         }
-        return GlbGpuModel(gpuSubs)
+        return GlbGpuModel(filePath, gpuSubs, ownedTex.toIntArray(), cpu.rig, cpu.totalVertices)
+    }
+
+    private fun decodeAndUploadTexture(bytes: ByteArray): Int {
+        return try {
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+            var sample = 1
+            val maxSide = max(boundsOpts.outWidth, boundsOpts.outHeight)
+            while (maxSide / sample > MAX_TEXTURE_DIM) sample *= 2
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return 0
+            ProceduralTextures.loadTexture(bmp, repeat = true)
+        } catch (_: Throwable) {
+            0
+        }
     }
 
     fun parseGlb(data: ByteArray, displayName: String): GlbCpuModel? {
@@ -139,10 +202,7 @@ object GlbLoader {
             }
             offset = chunkDataStart + chunkLen
         }
-        if (jsonText == null || binLen <= 0) {
-            Log.e(TAG, "Missing JSON or BIN chunk in GLB")
-            return null
-        }
+        if (jsonText == null || binLen <= 0) return null
 
         val root = JSONObject(jsonText)
         val accessors = root.optJSONArray("accessors") ?: return null
@@ -152,11 +212,16 @@ object GlbLoader {
         val textures = root.optJSONArray("textures")
         val images = root.optJSONArray("images")
         val nodes = root.optJSONArray("nodes")
+        val skins = root.optJSONArray("skins")
 
-        // Pre-compute world matrices for mesh nodes (supports flat or nested glTF hierarchies)
-        val nodeTransforms = mutableMapOf<Int, FloatArray>()
+        // Pre-compute world matrices for ALL nodes (mesh transforms + skeleton joint rest pivots!)
+        val nodeWorldMat = HashMap<Int, FloatArray>()
+        val meshToWorldMat = HashMap<Int, FloatArray>()
+        val meshToNodeName = HashMap<Int, String>()
+        val meshToSkinIdx = HashMap<Int, Int>()
+
         if (nodes != null) {
-            val childSet = mutableSetOf<Int>()
+            val childSet = HashSet<Int>()
             for (i in 0 until nodes.length()) {
                 val children = nodes.getJSONObject(i).optJSONArray("children") ?: continue
                 for (k in 0 until children.length()) childSet.add(children.getInt(k))
@@ -165,11 +230,14 @@ object GlbLoader {
                 val node = nodes.getJSONObject(nodeIdx)
                 val local = readNodeMatrix(node)
                 val world = FloatArray(16)
-                android.opengl.Matrix.multiplyMM(world, 0, parentMat, 0, local, 0)
+                Matrix.multiplyMM(world, 0, parentMat, 0, local, 0)
+                nodeWorldMat[nodeIdx] = world
                 if (node.has("mesh")) {
                     val mIdx = node.getInt("mesh")
-                    if (!nodeTransforms.containsKey(mIdx)) {
-                        nodeTransforms[mIdx] = world
+                    if (!meshToWorldMat.containsKey(mIdx)) {
+                        meshToWorldMat[mIdx] = world
+                        meshToNodeName[mIdx] = node.optString("name", "")
+                        if (node.has("skin")) meshToSkinIdx[mIdx] = node.getInt("skin")
                     }
                 }
                 val children = node.optJSONArray("children") ?: return
@@ -177,46 +245,66 @@ object GlbLoader {
                     visit(children.getInt(k), world)
                 }
             }
-            val identity = FloatArray(16)
-            android.opengl.Matrix.setIdentityM(identity, 0)
+            val identity = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
             for (i in 0 until nodes.length()) {
                 if (i !in childSet) visit(i, identity)
             }
         }
 
-        val rawSubs = mutableListOf<GlbSubMesh>()
+        // First pass: extract raw geometry, textures, node names, and real glTF bone attributes (if any)
+        class TempSub(
+            val verts: FloatArray,
+            val inds: ShortArray,
+            val cr: Float, val cg: Float, val cb: Float, val ca: Float,
+            val texBytes: ByteArray?,
+            val texKey: Int,
+            val nodeName: String,
+            val skinIdx: Int,
+            val jointIds: IntArray?,     // length = vertCount * 4
+            val jointWeights: FloatArray? // length = vertCount * 4
+        )
+
+        val tempSubs = ArrayList<TempSub>()
         var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
         var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
         var minZ = Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
         var totalVerts = 0
+        var hasAnySkinWeights = false
 
-        val identity = FloatArray(16).also { android.opengl.Matrix.setIdentityM(it, 0) }
+        val identity = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
         val tmpPos = FloatArray(4)
         val tmpOut = FloatArray(4)
+        val imageBytesCache = HashMap<Int, ByteArray>()
 
         for (mIdx in 0 until meshes.length()) {
             val meshObj = meshes.getJSONObject(mIdx)
+            val meshName = meshObj.optString("name", "")
+            val fullName = (meshToNodeName[mIdx] ?: "").ifBlank { meshName }
             val prims = meshObj.optJSONArray("primitives") ?: continue
-            val mat4 = nodeTransforms[mIdx] ?: identity
+            val mat4 = meshToWorldMat[mIdx] ?: identity
+            val skinIdx = meshToSkinIdx[mIdx] ?: -1
 
             for (pIdx in 0 until prims.length()) {
                 val prim = prims.getJSONObject(pIdx)
-                val mode = prim.optInt("mode", 4)
-                if (mode != 4) continue // only TRIANGLES
+                if (prim.optInt("mode", 4) != 4) continue
                 val attrs = prim.optJSONObject("attributes") ?: continue
                 if (!attrs.has("POSITION")) continue
 
-                val posAccIdx = attrs.getInt("POSITION")
-                val positions = readFloatAccessor(data, binStart, accessors, bufferViews, posAccIdx, 3) ?: continue
+                val positions = readFloatAccessor(data, binStart, accessors, bufferViews, attrs.getInt("POSITION"), 3) ?: continue
                 val vertCount = positions.size / 3
                 if (vertCount < 3) continue
 
-                val normals = if (attrs.has("NORMAL")) {
-                    readFloatAccessor(data, binStart, accessors, bufferViews, attrs.getInt("NORMAL"), 3)
+                val normals = if (attrs.has("NORMAL")) readFloatAccessor(data, binStart, accessors, bufferViews, attrs.getInt("NORMAL"), 3) else null
+                val uvs = if (attrs.has("TEXCOORD_0")) readFloatAccessor(data, binStart, accessors, bufferViews, attrs.getInt("TEXCOORD_0"), 2) else null
+
+                // Read real skeletal bone influences when present!
+                val rawJoints = if (skinIdx >= 0 && attrs.has("JOINTS_0")) {
+                    readJointAccessor(data, binStart, accessors, bufferViews, attrs.getInt("JOINTS_0"))
                 } else null
-                val uvs = if (attrs.has("TEXCOORD_0")) {
-                    readFloatAccessor(data, binStart, accessors, bufferViews, attrs.getInt("TEXCOORD_0"), 2)
+                val rawWeights = if (skinIdx >= 0 && attrs.has("WEIGHTS_0")) {
+                    readWeightAccessor(data, binStart, accessors, bufferViews, attrs.getInt("WEIGHTS_0"))
                 } else null
+                if (rawJoints != null && rawWeights != null) hasAnySkinWeights = true
 
                 val rawIndices = if (prim.has("indices")) {
                     readIndexAccessor(data, binStart, accessors, bufferViews, prim.getInt("indices"))
@@ -224,9 +312,9 @@ object GlbLoader {
                     IntArray(vertCount) { it }
                 } ?: continue
 
-                // Read material PBR baseColorFactor & embedded image bytes
                 var cr = 0.88f; var cg = 0.88f; var cb = 0.90f; var ca = 1.0f
                 var texBytes: ByteArray? = null
+                var texKey = -1
                 if (prim.has("material") && materials != null) {
                     val matObj = materials.optJSONObject(prim.getInt("material"))
                     val pbr = matObj?.optJSONObject("pbrMetallicRoughness")
@@ -242,32 +330,51 @@ object GlbLoader {
                         val texObj = textures.optJSONObject(baseTex.getInt("index"))
                         val imgIdx = texObj?.optInt("source", -1) ?: -1
                         if (imgIdx >= 0 && imgIdx < images.length()) {
-                            val imgObj = images.getJSONObject(imgIdx)
-                            if (imgObj.has("bufferView")) {
-                                val bv = bufferViews.getJSONObject(imgObj.getInt("bufferView"))
-                                val bvOff = binStart + bv.optInt("byteOffset", 0)
-                                val bvLen = bv.getInt("byteLength")
-                                if (bvOff >= 0 && bvOff + bvLen <= data.size) {
-                                    texBytes = data.copyOfRange(bvOff, bvOff + bvLen)
+                            texKey = imgIdx
+                            texBytes = imageBytesCache[imgIdx]
+                            if (texBytes == null) {
+                                val imgObj = images.getJSONObject(imgIdx)
+                                if (imgObj.has("bufferView")) {
+                                    val bv = bufferViews.getJSONObject(imgObj.getInt("bufferView"))
+                                    val bvOff = binStart + bv.optInt("byteOffset", 0)
+                                    val bvLen = bv.getInt("byteLength")
+                                    if (bvOff >= 0 && bvOff + bvLen <= data.size) {
+                                        val copied = data.copyOfRange(bvOff, bvOff + bvLen)
+                                        imageBytesCache[imgIdx] = copied
+                                        texBytes = copied
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // Flatten triangles cleanly (also handles >65k vertex meshes safely by chunking!)
                 val triCount = rawIndices.size / 3
                 val outVerts = ArrayList<Float>()
                 val outInds = ArrayList<Short>()
+                val outJ = if (rawJoints != null && rawWeights != null) ArrayList<Int>() else null
+                val outW = if (rawJoints != null && rawWeights != null) ArrayList<Float>() else null
                 val remap = HashMap<Int, Short>()
 
                 fun flushChunk() {
                     if (outInds.isNotEmpty()) {
-                        rawSubs.add(GlbSubMesh(outVerts.toFloatArray(), outInds.toShortArray(), cr, cg, cb, ca, texBytes))
+                        tempSubs.add(
+                            TempSub(
+                                outVerts.toFloatArray(),
+                                outInds.toShortArray(),
+                                cr, cg, cb, ca,
+                                texBytes, texKey,
+                                fullName, skinIdx,
+                                outJ?.toIntArray(),
+                                outW?.toFloatArray()
+                            )
+                        )
                         totalVerts += outVerts.size / 8
                     }
                     outVerts.clear()
                     outInds.clear()
+                    outJ?.clear()
+                    outW?.clear()
                     remap.clear()
                 }
 
@@ -278,7 +385,6 @@ object GlbLoader {
                     if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertCount || i1 >= vertCount || i2 >= vertCount) continue
                     if (remap.size > MAX_VERTS_PER_SUBMESH - 3) flushChunk()
 
-                    val tri = intArrayOf(i0, i1, i2)
                     var fnx = 0f; var fny = 1f; var fnz = 0f
                     if (normals == null) {
                         val ax = positions[i1 * 3] - positions[i0 * 3]
@@ -287,13 +393,12 @@ object GlbLoader {
                         val bx = positions[i2 * 3] - positions[i0 * 3]
                         val by = positions[i2 * 3 + 1] - positions[i0 * 3 + 1]
                         val bz = positions[i2 * 3 + 2] - positions[i0 * 3 + 2]
-                        fnx = ay * bz - az * by
-                        fny = az * bx - ax * bz
-                        fnz = ax * by - ay * bx
+                        fnx = ay * bz - az * by; fny = az * bx - ax * bz; fnz = ax * by - ay * bx
                         val len = sqrt(fnx * fnx + fny * fny + fnz * fnz).coerceAtLeast(0.0001f)
                         fnx /= len; fny /= len; fnz /= len
                     }
 
+                    val tri = intArrayOf(i0, i1, i2)
                     for (srcIdx in tri) {
                         val existing = remap[srcIdx]
                         if (existing != null) {
@@ -303,7 +408,7 @@ object GlbLoader {
                             tmpPos[1] = positions[srcIdx * 3 + 1]
                             tmpPos[2] = positions[srcIdx * 3 + 2]
                             tmpPos[3] = 1f
-                            android.opengl.Matrix.multiplyMV(tmpOut, 0, mat4, 0, tmpPos, 0)
+                            Matrix.multiplyMV(tmpOut, 0, mat4, 0, tmpPos, 0)
                             val px = tmpOut[0]; val py = tmpOut[1]; val pz = tmpOut[2]
                             if (px < minX) minX = px; if (px > maxX) maxX = px
                             if (py < minY) minY = py; if (py > maxY) maxY = py
@@ -324,6 +429,13 @@ object GlbLoader {
                             outVerts.add(px); outVerts.add(py); outVerts.add(pz)
                             outVerts.add(rnx / rLen); outVerts.add(rny / rLen); outVerts.add(rnz / rLen)
                             outVerts.add(u); outVerts.add(v)
+                            if (outJ != null && outW != null && rawJoints != null && rawWeights != null) {
+                                val jb = srcIdx * 4
+                                for (k in 0 until 4) {
+                                    outJ.add(if (jb + k < rawJoints.size) rawJoints[jb + k] else 0)
+                                    outW.add(if (jb + k < rawWeights.size) rawWeights[jb + k] else 0f)
+                                }
+                            }
                             remap[srcIdx] = newIdx
                             outInds.add(newIdx)
                         }
@@ -333,59 +445,202 @@ object GlbLoader {
             }
         }
 
-        if (rawSubs.isEmpty()) return null
+        if (tempSubs.isEmpty()) return null
         val spanY = (maxY - minY).coerceAtLeast(0.001f)
         val spanXZ = max(maxX - minX, maxZ - minZ).coerceAtLeast(0.001f)
         val normScale = min(1.95f / spanY, 2.2f / spanXZ).coerceIn(0.002f, 250f)
         val cx = (minX + maxX) * 0.5f
         val cz = (minZ + maxZ) * 0.5f
+        val normH = spanY * normScale
+        val normHalfW = (maxX - minX) * 0.5f * normScale
 
-        // Bake normalization transform directly into vertices and classify articulated parts safely!
-        val allowPartAnim = rawSubs.size >= 3
-        val normalizedSubs = rawSubs.map { sm ->
-            val v = sm.vertices
+        // Normalize all vertex positions into clean hero space [y in 0..normH]
+        for (ts in tempSubs) {
+            val v = ts.verts
+            var i = 0
+            while (i < v.size) {
+                v[i] = (v[i] - cx) * normScale
+                v[i + 1] = (v[i + 1] - minY) * normScale
+                v[i + 2] = (v[i + 2] - cz) * normScale
+                i += 8
+            }
+        }
+
+        // Build full-body rig: real glTF skins auto-retargeted -> OR multi-part pivots -> OR procedural auto-rig!
+        val skinRoleMaps = HashMap<Int, IntArray>()
+        var primaryRig: GlbHumanoidRig? = null
+        if (hasAnySkinWeights && skins != null && nodes != null) {
+            for (sIdx in 0 until skins.length()) {
+                val skinObj = skins.optJSONObject(sIdx) ?: continue
+                val jointsArr = skinObj.optJSONArray("joints") ?: continue
+                if (jointsArr.length() == 0) continue
+                val jNames = Array<String?>(jointsArr.length()) { null }
+                val jx = FloatArray(jointsArr.length())
+                val jy = FloatArray(jointsArr.length())
+                val jz = FloatArray(jointsArr.length())
+                for (ji in 0 until jointsArr.length()) {
+                    val nIdx = jointsArr.getInt(ji)
+                    jNames[ji] = nodes.optJSONObject(nIdx)?.optString("name", null)
+                    val wm = nodeWorldMat[nIdx] ?: identity
+                    jx[ji] = (wm[12] - cx) * normScale
+                    jy[ji] = (wm[13] - minY) * normScale
+                    jz[ji] = (wm[14] - cz) * normScale
+                }
+                val (roleMap, builtRig) = GlbBoneMapper.buildRigFromJoints(jNames, jx, jy, jz, normH, normHalfW)
+                skinRoleMaps[sIdx] = roleMap
+                if (primaryRig == null || builtRig.mappedBoneCount > primaryRig.mappedBoneCount) {
+                    primaryRig = builtRig
+                }
+            }
+        }
+
+        // Fallback rig if the model has NO skin joints
+        val hasRealSkin = primaryRig != null && skinRoleMaps.isNotEmpty()
+        val combinedVertsSample = if (!hasRealSkin) {
+            val all = FloatArray(tempSubs.sumOf { it.verts.size })
+            var pos = 0
+            for (ts in tempSubs) {
+                System.arraycopy(ts.verts, 0, all, pos, ts.verts.size)
+                pos += ts.verts.size
+            }
+            all
+        } else null
+        val rig = primaryRig ?: GlbAutoRigger.buildAutoRig(combinedVertsSample ?: tempSubs.first().verts)
+        val allowDynamicSkinning = totalVerts <= MAX_SKINNED_TOTAL_VERTS
+        val allowPartFallback = tempSubs.size >= 3
+
+        val finalSubs = ArrayList<GlbSubMesh>(tempSubs.size)
+        for (ts in tempSubs) {
+            val v = ts.verts
             var sMinX = Float.MAX_VALUE; var sMaxX = -Float.MAX_VALUE
             var sMinY = Float.MAX_VALUE; var sMaxY = -Float.MAX_VALUE
             var sMinZ = Float.MAX_VALUE; var sMaxZ = -Float.MAX_VALUE
             var i = 0
             while (i < v.size) {
-                val nx = (v[i] - cx) * normScale
-                val ny = (v[i + 1] - minY) * normScale
-                val nz = (v[i + 2] - cz) * normScale
-                v[i] = nx; v[i + 1] = ny; v[i + 2] = nz
-                if (nx < sMinX) sMinX = nx; if (nx > sMaxX) sMaxX = nx
-                if (ny < sMinY) sMinY = ny; if (ny > sMaxY) sMaxY = ny
-                if (nz < sMinZ) sMinZ = nz; if (nz > sMaxZ) sMaxZ = nz
+                val x = v[i]; val y = v[i + 1]; val z = v[i + 2]
+                if (x < sMinX) sMinX = x; if (x > sMaxX) sMaxX = x
+                if (y < sMinY) sMinY = y; if (y > sMaxY) sMaxY = y
+                if (z < sMinZ) sMinZ = z; if (z > sMaxZ) sMaxZ = z
                 i += 8
             }
+            val pCx = (sMinX + sMaxX) * 0.5f
+            val pCy = (sMinY + sMaxY) * 0.5f
+            val pCz = (sMinZ + sMaxZ) * 0.5f
             val partH = sMaxY - sMinY
-            val partCx = (sMinX + sMaxX) * 0.5f
-            val partCy = (sMinY + sMaxY) * 0.5f
-            val partCz = (sMinZ + sMaxZ) * 0.5f
-            val isFullBody = partH > 1.35f
-            var pKind = 0
-            var pvX = partCx; var pvY = partCy; var pvZ = partCz
-            if (allowPartAnim && !isFullBody) {
-                when {
-                    partCy > 1.36f && abs(partCx) < 0.28f -> { pKind = 1; pvY = sMinY } // Head pivots at neck
-                    partCy < 0.90f && sMaxY < 1.05f && partCx < -0.06f -> { pKind = 4; pvY = sMaxY } // Left leg pivots at hip
-                    partCy < 0.90f && sMaxY < 1.05f && partCx > 0.06f -> { pKind = 5; pvY = sMaxY }  // Right leg pivots at hip
-                    partCy in 0.72f..1.48f && partCx < -0.24f -> { pKind = 2; pvX = sMaxX; pvY = sMaxY - 0.1f } // Left arm pivots at shoulder
-                    partCy in 0.72f..1.48f && partCx > 0.24f -> { pKind = 3; pvX = sMinX; pvY = sMaxY - 0.1f }  // Right arm pivots at shoulder
+
+            // Assign rigid part role (used in PARTS mode or high-poly fallback)
+            var roleOrd = -1
+            var pvX = pCx; var pvY = pCy; var pvZ = pCz
+            if (allowPartFallback && partH <= normH * 0.72f) {
+                val byName = GlbBoneMapper.mapNameToRole(ts.nodeName)
+                val chosen = byName ?: if (partH <= 1.25f) {
+                    GlbBoneMapper.mapPositionToRole(pCx, pCy, pCz, normH, normHalfW)
+                } else null
+                if (chosen != null) {
+                    roleOrd = chosen.ordinal
+                    pvX = rig.pivotX[roleOrd]
+                    pvY = rig.pivotY[roleOrd]
+                    pvZ = rig.pivotZ[roleOrd]
                 }
             }
-            GlbSubMesh(v, sm.indices, sm.colorR, sm.colorG, sm.colorB, sm.alpha, sm.textureBytes, pKind, pvX, pvY, pvZ)
+
+            // Build 2-bone skin weights per vertex (retargeted real glTF skin -> OR procedural full-body auto-rig!)
+            val qWeights: QuadWeightData? = if (allowDynamicSkinning) {
+                val roleMap = if (ts.skinIdx >= 0) skinRoleMaps[ts.skinIdx] else null
+                if (hasRealSkin && roleMap != null && ts.jointIds != null && ts.jointWeights != null) {
+                    retargetVertexWeights(v.size / 8, ts.jointIds, ts.jointWeights, roleMap)
+                } else {
+                    GlbAutoRigger.assignWeights(v, rig)
+                }
+            } else null
+
+            finalSubs.add(
+                GlbSubMesh(
+                    vertices = v,
+                    indices = ts.inds,
+                    colorR = ts.cr,
+                    colorG = ts.cg,
+                    colorB = ts.cb,
+                    alpha = ts.ca,
+                    textureBytes = ts.texBytes,
+                    textureKey = ts.texKey,
+                    partRole = roleOrd,
+                    pivotX = pvX,
+                    pivotY = pvY,
+                    pivotZ = pvZ,
+                    weights = qWeights
+                )
+            )
+        }
+
+        val finalRig = if (!allowDynamicSkinning && allowPartFallback) {
+            GlbHumanoidRig(GlbRigMode.PARTS, rig.mappedBoneCount, rig.pivotX, rig.pivotY, rig.pivotZ, rig.rolePresent)
+        } else {
+            rig
         }
 
         return GlbCpuModel(
             name = displayName,
-            subMeshes = normalizedSubs,
+            subMeshes = finalSubs,
             totalVertices = totalVerts,
             centerOffsetX = cx,
             minYOffset = minY,
             centerOffsetZ = cz,
-            scaleFactor = normScale
+            scaleFactor = normScale,
+            rig = finalRig,
+            allowDynamicSkinning = allowDynamicSkinning
         )
+    }
+
+    /** Retarget arbitrary glTF joint indices (4 influences/vert) into our top 2 normalized humanoid bone roles. */
+    private fun retargetVertexWeights(
+        vCount: Int,
+        jointIds: IntArray,
+        jointWeights: FloatArray,
+        roleMap: IntArray
+    ): QuadWeightData {
+        val b0 = ByteArray(vCount)
+        val b1 = ByteArray(vCount)
+        val w0 = FloatArray(vCount)
+        val w1 = FloatArray(vCount)
+        val roleAcc = FloatArray(GlbBoneRole.COUNT)
+
+        for (vi in 0 until vCount) {
+            for (r in 0 until GlbBoneRole.COUNT) roleAcc[r] = 0f
+            val base = vi * 4
+            for (k in 0 until 4) {
+                val wt = if (base + k < jointWeights.size) jointWeights[base + k] else 0f
+                if (wt <= 0.0001f) continue
+                val ji = if (base + k < jointIds.size) jointIds[base + k] else 0
+                val role = if (ji in roleMap.indices) roleMap[ji] else GlbBoneRole.ROOT_HIPS.ordinal
+                roleAcc[role] += wt
+            }
+            var bestR0 = GlbBoneRole.ROOT_HIPS.ordinal; var bestW0 = -1f
+            var bestR1 = GlbBoneRole.ROOT_HIPS.ordinal; var bestW1 = 0f
+            for (r in 0 until GlbBoneRole.COUNT) {
+                val wt = roleAcc[r]
+                if (wt > bestW0) {
+                    bestW1 = bestW0; bestR1 = bestR0
+                    bestW0 = wt; bestR0 = r
+                } else if (wt > bestW1) {
+                    bestW1 = wt; bestR1 = r
+                }
+            }
+            val safeW0 = bestW0.coerceAtLeast(0f)
+            val safeW1 = bestW1.coerceAtLeast(0f)
+            val sum = safeW0 + safeW1
+            if (sum <= 0.0001f) {
+                b0[vi] = GlbBoneRole.ROOT_HIPS.ordinal.toByte()
+                b1[vi] = GlbBoneRole.ROOT_HIPS.ordinal.toByte()
+                w0[vi] = 1f; w1[vi] = 0f
+            } else {
+                b0[vi] = bestR0.toByte()
+                b1[vi] = bestR1.toByte()
+                w0[vi] = safeW0 / sum
+                w1[vi] = safeW1 / sum
+            }
+        }
+        return QuadWeightData(b0, b1, w0, w1)
     }
 
     private fun readNodeMatrix(node: JSONObject): FloatArray {
@@ -395,19 +650,16 @@ object GlbLoader {
             for (i in 0 until 16) m[i] = arr.getDouble(i).toFloat()
             return m
         }
-        android.opengl.Matrix.setIdentityM(m, 0)
+        Matrix.setIdentityM(m, 0)
         val t = node.optJSONArray("translation")
         if (t != null && t.length() == 3) {
-            android.opengl.Matrix.translateM(m, 0, t.getDouble(0).toFloat(), t.getDouble(1).toFloat(), t.getDouble(2).toFloat())
+            Matrix.translateM(m, 0, t.getDouble(0).toFloat(), t.getDouble(1).toFloat(), t.getDouble(2).toFloat())
         }
         val r = node.optJSONArray("rotation")
         if (r != null && r.length() == 4) {
-            val qx = r.getDouble(0).toFloat()
-            val qy = r.getDouble(1).toFloat()
-            val qz = r.getDouble(2).toFloat()
-            val qw = r.getDouble(3).toFloat()
-            val qm = FloatArray(16)
-            android.opengl.Matrix.setIdentityM(qm, 0)
+            val qx = r.getDouble(0).toFloat(); val qy = r.getDouble(1).toFloat()
+            val qz = r.getDouble(2).toFloat(); val qw = r.getDouble(3).toFloat()
+            val qm = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
             val xx = qx * qx; val yy = qy * qy; val zz = qz * qz
             val xy = qx * qy; val xz = qx * qz; val yz = qy * qz
             val wx = qw * qx; val wy = qw * qy; val wz = qw * qz
@@ -415,31 +667,23 @@ object GlbLoader {
             qm[4] = 2f * (xy - wz); qm[5] = 1f - 2f * (xx + zz); qm[6] = 2f * (yz + wx)
             qm[8] = 2f * (xz + wy); qm[9] = 2f * (yz - wx); qm[10] = 1f - 2f * (xx + yy)
             val tmp = FloatArray(16)
-            android.opengl.Matrix.multiplyMM(tmp, 0, m, 0, qm, 0)
+            Matrix.multiplyMM(tmp, 0, m, 0, qm, 0)
             System.arraycopy(tmp, 0, m, 0, 16)
         }
         val s = node.optJSONArray("scale")
         if (s != null && s.length() == 3) {
-            android.opengl.Matrix.scaleM(m, 0, s.getDouble(0).toFloat(), s.getDouble(1).toFloat(), s.getDouble(2).toFloat())
+            Matrix.scaleM(m, 0, s.getDouble(0).toFloat(), s.getDouble(1).toFloat(), s.getDouble(2).toFloat())
         }
         return m
     }
 
-    private fun readFloatAccessor(
-        data: ByteArray,
-        binStart: Int,
-        accessors: JSONArray,
-        bufferViews: JSONArray,
-        accIdx: Int,
-        comps: Int
-    ): FloatArray? {
+    private fun readFloatAccessor(data: ByteArray, binStart: Int, accessors: JSONArray, bufferViews: JSONArray, accIdx: Int, comps: Int): FloatArray? {
         val acc = accessors.optJSONObject(accIdx) ?: return null
         val bvIdx = acc.optInt("bufferView", -1)
         if (bvIdx < 0) return null
         val bv = bufferViews.optJSONObject(bvIdx) ?: return null
+        if (acc.getInt("componentType") != 5126) return null
         val count = acc.getInt("count")
-        val compType = acc.getInt("componentType")
-        if (compType != 5126) return null // FLOAT
         val stride = bv.optInt("byteStride", comps * 4).coerceAtLeast(comps * 4)
         val base = binStart + bv.optInt("byteOffset", 0) + acc.optInt("byteOffset", 0)
         val bb = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
@@ -447,20 +691,64 @@ object GlbLoader {
         for (i in 0 until count) {
             val p = base + i * stride
             if (p + comps * 4 > data.size) break
-            for (c in 0 until comps) {
-                out[i * comps + c] = bb.getFloat(p + c * 4)
+            for (c in 0 until comps) out[i * comps + c] = bb.getFloat(p + c * 4)
+        }
+        return out
+    }
+
+    private fun readJointAccessor(data: ByteArray, binStart: Int, accessors: JSONArray, bufferViews: JSONArray, accIdx: Int): IntArray? {
+        val acc = accessors.optJSONObject(accIdx) ?: return null
+        val bvIdx = acc.optInt("bufferView", -1)
+        if (bvIdx < 0) return null
+        val bv = bufferViews.optJSONObject(bvIdx) ?: return null
+        val count = acc.getInt("count")
+        val compType = acc.getInt("componentType")
+        val compBytes = when (compType) { 5121 -> 1; 5123 -> 2; else -> return null }
+        val stride = bv.optInt("byteStride", 4 * compBytes).coerceAtLeast(4 * compBytes)
+        val base = binStart + bv.optInt("byteOffset", 0) + acc.optInt("byteOffset", 0)
+        val bb = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        val out = IntArray(count * 4)
+        for (i in 0 until count) {
+            val p = base + i * stride
+            if (p + 4 * compBytes > data.size) break
+            for (c in 0 until 4) {
+                out[i * 4 + c] = if (compType == 5121) {
+                    data[p + c].toInt() and 0xFF
+                } else {
+                    bb.getShort(p + c * 2).toInt() and 0xFFFF
+                }
             }
         }
         return out
     }
 
-    private fun readIndexAccessor(
-        data: ByteArray,
-        binStart: Int,
-        accessors: JSONArray,
-        bufferViews: JSONArray,
-        accIdx: Int
-    ): IntArray? {
+    private fun readWeightAccessor(data: ByteArray, binStart: Int, accessors: JSONArray, bufferViews: JSONArray, accIdx: Int): FloatArray? {
+        val acc = accessors.optJSONObject(accIdx) ?: return null
+        val bvIdx = acc.optInt("bufferView", -1)
+        if (bvIdx < 0) return null
+        val bv = bufferViews.optJSONObject(bvIdx) ?: return null
+        val count = acc.getInt("count")
+        val compType = acc.getInt("componentType")
+        val compBytes = when (compType) { 5126 -> 4; 5121 -> 1; 5123 -> 2; else -> return null }
+        val stride = bv.optInt("byteStride", 4 * compBytes).coerceAtLeast(4 * compBytes)
+        val base = binStart + bv.optInt("byteOffset", 0) + acc.optInt("byteOffset", 0)
+        val bb = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        val out = FloatArray(count * 4)
+        for (i in 0 until count) {
+            val p = base + i * stride
+            if (p + 4 * compBytes > data.size) break
+            for (c in 0 until 4) {
+                out[i * 4 + c] = when (compType) {
+                    5126 -> bb.getFloat(p + c * 4)
+                    5121 -> (data[p + c].toInt() and 0xFF) / 255f
+                    else -> (bb.getShort(p + c * 2).toInt() and 0xFFFF) / 65535f
+                }
+            }
+        }
+        return out
+    }
+
+    private fun readIndexAccessor(data: ByteArray, binStart: Int, accessors: JSONArray, bufferViews: JSONArray, accIdx: Int): IntArray? {
         val acc = accessors.optJSONObject(accIdx) ?: return null
         val bvIdx = acc.optInt("bufferView", -1)
         if (bvIdx < 0) return null
@@ -471,25 +759,14 @@ object GlbLoader {
         val bb = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
         val out = IntArray(count)
         when (compType) {
-            5121 -> { // UNSIGNED_BYTE
-                for (i in 0 until count) {
-                    if (base + i >= data.size) break
-                    out[i] = data[base + i].toInt() and 0xFF
-                }
+            5121 -> for (i in 0 until count) if (base + i < data.size) out[i] = data[base + i].toInt() and 0xFF
+            5123 -> for (i in 0 until count) {
+                val p = base + i * 2
+                if (p + 2 <= data.size) out[i] = bb.getShort(p).toInt() and 0xFFFF
             }
-            5123 -> { // UNSIGNED_SHORT
-                for (i in 0 until count) {
-                    val p = base + i * 2
-                    if (p + 2 > data.size) break
-                    out[i] = bb.getShort(p).toInt() and 0xFFFF
-                }
-            }
-            5125 -> { // UNSIGNED_INT
-                for (i in 0 until count) {
-                    val p = base + i * 4
-                    if (p + 4 > data.size) break
-                    out[i] = bb.getInt(p)
-                }
+            5125 -> for (i in 0 until count) {
+                val p = base + i * 4
+                if (p + 4 <= data.size) out[i] = bb.getInt(p)
             }
             else -> return null
         }
@@ -497,10 +774,17 @@ object GlbLoader {
     }
 }
 
-/** Handles zero-permission SAF import copying into app filesDir and persisting custom hero profiles */
+/** Persistent storage for imported .glb skins, powers, scale/rig configs, and last-selected character. */
 object GlbStorage {
     private const val PREFS = "custom_glb_profiles"
     private const val KEY_LIST = "profiles_json"
+    private const val KEY_LAST_CHAR = "last_character"
+    private const val KEY_LAST_SKIN = "last_skin_index"
+    private const val KEY_LAST_GLB = "last_glb_id"
+
+    @Volatile private var cachedProfiles: List<CustomGlbProfile>? = null
+
+    fun peekCachedProfiles(): List<CustomGlbProfile> = cachedProfiles ?: emptyList()
 
     fun importFromUri(context: Context, uri: Uri, rawFileName: String?): CustomGlbProfile? {
         return try {
@@ -523,7 +807,6 @@ object GlbStorage {
                 return null
             }
 
-            // Pick a vibrant accent color from the mesh material or default emerald
             val firstSub = parsed.subMeshes.firstOrNull()
             val accent = if (firstSub != null) {
                 val r = (firstSub.colorR.coerceIn(0.25f, 1f) * 255).toInt()
@@ -532,15 +815,19 @@ object GlbStorage {
                 (0xFF000000L) or ((r.toLong() and 0xFFL) shl 16) or ((g.toLong() and 0xFFL) shl 8) or (b.toLong() and 0xFFL)
             } else 0xFF14D4A0L
 
+            val rigCode = if (parsed.rig.mode == GlbRigMode.PARTS) "PARTS" else "AUTO"
             val profile = CustomGlbProfile(
                 id = id,
                 name = cleanName,
                 filePath = destFile.absolutePath,
                 powers = listOf(CustomPower.SUPER_JUMP, CustomPower.FLIGHT, CustomPower.SUPER_PUNCH),
                 accentHex = accent,
-                vertexCount = parsed.totalVertices
+                vertexCount = parsed.totalVertices,
+                baseScale = 1.0f,
+                rigMode = rigCode,
+                mappedBones = parsed.rig.mappedBoneCount
             )
-            val existing = loadProfiles(context).toMutableList()
+            val existing = loadProfiles(context, forceReload = true).toMutableList()
             existing.add(profile)
             saveProfiles(context, existing)
             profile
@@ -558,17 +845,70 @@ object GlbStorage {
         return list
     }
 
-    fun deleteProfile(context: Context, id: String): List<CustomGlbProfile> {
-        val all = loadProfiles(context)
-        all.firstOrNull { it.id == id }?.let { File(it.filePath).delete() }
-        val kept = all.filter { it.id != id }
-        saveProfiles(context, kept)
-        return kept
+    fun updateProfileConfig(
+        context: Context,
+        id: String,
+        baseScale: Float? = null,
+        rigMode: String? = null
+    ): List<CustomGlbProfile> {
+        val list = loadProfiles(context).map {
+            if (it.id == id) {
+                it.copy(
+                    baseScale = (baseScale ?: it.baseScale).coerceIn(0.5f, 1.8f),
+                    rigMode = rigMode ?: it.rigMode
+                )
+            } else it
+        }
+        saveProfiles(context, list)
+        return list
     }
 
-    fun loadProfiles(context: Context): List<CustomGlbProfile> {
+    /** Deletes the saved GLB record, removes its file on disk, and clears last selection if it was active. */
+    fun deleteProfile(context: Context, id: String): Pair<List<CustomGlbProfile>, String?> {
+        val all = loadProfiles(context)
+        val removed = all.firstOrNull { it.id == id }
+        removed?.let { runCatching { File(it.filePath).delete() } }
+        val kept = all.filter { it.id != id }
+        saveProfiles(context, kept)
+        val last = loadLastSelection(context)
+        if (last?.activeGlbId == id) {
+            saveLastSelection(context, PlayableCharacter.SPIDER_MAN, 0, null)
+        }
+        return kept to removed?.filePath
+    }
+
+    fun saveLastSelection(
+        context: Context,
+        character: PlayableCharacter,
+        skinIndex: Int,
+        activeGlbId: String?
+    ) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_CHAR, character.name)
+            .putInt(KEY_LAST_SKIN, skinIndex)
+            .putString(KEY_LAST_GLB, activeGlbId)
+            .apply()
+    }
+
+    fun loadLastSelection(context: Context): SavedCharacterSelection? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val raw = prefs.getString(KEY_LIST, null) ?: return emptyList()
+        val charName = prefs.getString(KEY_LAST_CHAR, null) ?: return null
+        return SavedCharacterSelection(
+            characterName = charName,
+            skinIndex = prefs.getInt(KEY_LAST_SKIN, 0),
+            activeGlbId = prefs.getString(KEY_LAST_GLB, null)
+        )
+    }
+
+    fun loadProfiles(context: Context, forceReload: Boolean = false): List<CustomGlbProfile> {
+        val existing = cachedProfiles
+        if (existing != null && !forceReload) return existing
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_LIST, null) ?: run {
+            cachedProfiles = emptyList()
+            return emptyList()
+        }
         return try {
             val arr = JSONArray(raw)
             val out = mutableListOf<CustomGlbProfile>()
@@ -594,17 +934,23 @@ object GlbStorage {
                         filePath = fp,
                         powers = powers.take(3),
                         accentHex = o.optLong("accentHex", 0xFF14D4A0L),
-                        vertexCount = o.optInt("vertexCount", 0)
+                        vertexCount = o.optInt("vertexCount", 0),
+                        baseScale = o.optDouble("baseScale", 1.0).toFloat().coerceIn(0.5f, 1.8f),
+                        rigMode = o.optString("rigMode", "AUTO"),
+                        mappedBones = o.optInt("mappedBones", 0)
                     )
                 )
             }
+            cachedProfiles = out
             out
         } catch (_: Throwable) {
+            cachedProfiles = emptyList()
             emptyList()
         }
     }
 
     private fun saveProfiles(context: Context, list: List<CustomGlbProfile>) {
+        cachedProfiles = list
         val arr = JSONArray()
         for (p in list) {
             val o = JSONObject()
@@ -613,6 +959,9 @@ object GlbStorage {
             o.put("filePath", p.filePath)
             o.put("accentHex", p.accentHex)
             o.put("vertexCount", p.vertexCount)
+            o.put("baseScale", p.baseScale.toDouble())
+            o.put("rigMode", p.rigMode)
+            o.put("mappedBones", p.mappedBones)
             val pa = JSONArray()
             for (pw in p.powers.take(3)) pa.put(pw.name)
             o.put("powers", pa)
