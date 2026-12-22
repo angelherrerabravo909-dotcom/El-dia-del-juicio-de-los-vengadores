@@ -282,7 +282,7 @@ object GlbAutoRigger {
         )
     }
 
-    /** Compute smooth 2-bone indices and normalized weights for every vertex in [verts]. */
+    /** Compute safe, tear-free 2-bone indices and normalized weights for fused single-shell meshes. */
     fun assignWeights(
         verts: FloatArray,
         rig: GlbHumanoidRig
@@ -293,96 +293,102 @@ object GlbAutoRigger {
         val w0 = FloatArray(vCount)
         val w1 = FloatArray(vCount)
 
-        val minY = rig.pivotY[GlbBoneRole.LEFT_FOOT.ordinal] - 0.12f
-        val headY = rig.pivotY[GlbBoneRole.HEAD.ordinal]
-        val h = (headY - minY + 0.24f).coerceAtLeast(0.6f)
-        val armThreshold = (rig.pivotX[GlbBoneRole.RIGHT_UPPER_ARM.ordinal] * 0.88f).coerceAtLeast(0.18f)
+        var minY = Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        var maxAbsX = 0.01f
+        var p = 0
+        while (p < verts.size) {
+            val ax = abs(verts[p])
+            val y = verts[p + 1]
+            if (ax > maxAbsX) maxAbsX = ax
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+            p += 8
+        }
+        val h = (maxY - minY).coerceAtLeast(0.5f)
+        // Use conservative inner torso width so wide hands/fists stay cleanly on the arm bone!
+        val torsoHalfW = (maxAbsX * 0.42f).coerceIn(0.18f, 0.42f)
+        val armInnerX = (torsoHalfW * 0.88f).coerceAtLeast(0.16f)
 
         for (vi in 0 until vCount) {
             val x = verts[vi * 8]
             val y = verts[vi * 8 + 1]
             val hy = ((y - minY) / h).coerceIn(0f, 1f)
             val ax = abs(x)
+            val isLeft = x < 0f
 
-            var rA = GlbBoneRole.ROOT_HIPS.ordinal
-            var rB = GlbBoneRole.SPINE_TORSO.ordinal
+            var rA = GlbBoneRole.SPINE_TORSO.ordinal
+            var rB = GlbBoneRole.CHEST.ordinal
             var t = 0f
 
             when {
-                // Arms & forearms (clear lateral separation prevents torso warping!)
-                hy in 0.42f..0.84f && ax > armThreshold -> {
-                    val isLeft = x < 0f
+                // Arms & hands: extend down to hy >= 0.24 so low-hanging fists/hands NEVER weld to legs!
+                hy >= 0.24f && hy <= 0.86f && ax > armInnerX -> {
                     val upper = if (isLeft) GlbBoneRole.LEFT_UPPER_ARM.ordinal else GlbBoneRole.RIGHT_UPPER_ARM.ordinal
                     val lower = if (isLeft) GlbBoneRole.LEFT_FOREARM.ordinal else GlbBoneRole.RIGHT_FOREARM.ordinal
-                    val shY = rig.pivotY[upper]
-                    val elY = rig.pivotY[lower]
-                    if (ax < armThreshold + 0.08f && hy > 0.64f) {
-                        // Smooth shoulder blend between chest and upper arm
+                    val elbowY = minY + h * 0.56f
+                    val shoulderBlend = ((ax - armInnerX) / 0.14f).coerceIn(0f, 1f)
+                    if (shoulderBlend < 1f && hy > 0.58f) {
                         rA = GlbBoneRole.CHEST.ordinal
                         rB = upper
-                        t = ((ax - armThreshold) / 0.08f).coerceIn(0f, 1f)
-                    } else if (y < elY + 0.06f) {
+                        t = shoulderBlend
+                    } else if (y < elbowY) {
                         rA = upper
                         rB = lower
-                        t = ((elY + 0.06f - y) / 0.14f).coerceIn(0f, 1f)
+                        t = ((elbowY - y) / (h * 0.14f)).coerceIn(0f, 1f)
                     } else {
                         rA = upper
                         rB = GlbBoneRole.CHEST.ordinal
-                        t = ((y - shY) / 0.18f).coerceIn(0f, 0.25f)
+                        t = 0f
                     }
                 }
                 // Head & Neck
-                hy >= 0.78f -> {
-                    rA = GlbBoneRole.NECK.ordinal
+                hy >= 0.76f -> {
+                    rA = GlbBoneRole.CHEST.ordinal
                     rB = GlbBoneRole.HEAD.ordinal
-                    t = ((hy - 0.78f) / 0.08f).coerceIn(0f, 1f)
+                    t = ((hy - 0.76f) / 0.08f).coerceIn(0f, 1f)
                 }
-                // Upper chest & shoulder collar
-                hy >= 0.62f -> {
+                // Upper torso / Chest
+                hy >= 0.55f -> {
                     rA = GlbBoneRole.SPINE_TORSO.ordinal
                     rB = GlbBoneRole.CHEST.ordinal
-                    t = ((hy - 0.62f) / 0.12f).coerceIn(0f, 1f)
+                    t = ((hy - 0.55f) / 0.12f).coerceIn(0f, 1f)
                 }
-                // Mid torso / waist
-                hy >= 0.50f -> {
+                // Waist / Pelvis
+                hy >= 0.44f -> {
                     rA = GlbBoneRole.ROOT_HIPS.ordinal
                     rB = GlbBoneRole.SPINE_TORSO.ordinal
-                    t = ((hy - 0.50f) / 0.10f).coerceIn(0f, 1f)
+                    t = ((hy - 0.44f) / 0.10f).coerceIn(0f, 1f)
                 }
-                // Pelvis hip transition
-                hy >= 0.43f -> {
-                    val isLeft = x < 0f
-                    rA = GlbBoneRole.ROOT_HIPS.ordinal
-                    rB = if (isLeft) GlbBoneRole.LEFT_THIGH.ordinal else GlbBoneRole.RIGHT_THIGH.ordinal
-                    t = ((0.50f - hy) / 0.07f).coerceIn(0f, 1f) * (if (ax < 0.03f) 0.4f else 1f)
-                }
-                // Thighs -> Shins -> Feet
+                // Legs & Feet (strictly inside torso width below waist!)
                 else -> {
-                    val isLeft = x < 0f
                     val thigh = if (isLeft) GlbBoneRole.LEFT_THIGH.ordinal else GlbBoneRole.RIGHT_THIGH.ordinal
                     val shin = if (isLeft) GlbBoneRole.LEFT_SHIN.ordinal else GlbBoneRole.RIGHT_SHIN.ordinal
                     val foot = if (isLeft) GlbBoneRole.LEFT_FOOT.ordinal else GlbBoneRole.RIGHT_FOOT.ordinal
+                    val kneeY = minY + h * 0.24f
+                    val ankleY = minY + h * 0.08f
                     when {
-                        hy < 0.11f -> {
+                        y < ankleY -> {
                             rA = shin
                             rB = foot
-                            t = ((0.11f - hy) / 0.06f).coerceIn(0f, 1f)
+                            t = ((ankleY - y) / (h * 0.05f)).coerceIn(0f, 1f)
                         }
-                        hy < 0.27f -> {
+                        y < kneeY -> {
                             rA = thigh
                             rB = shin
-                            t = ((0.27f - hy) / 0.09f).coerceIn(0f, 1f)
+                            t = ((kneeY - y) / (h * 0.08f)).coerceIn(0f, 1f)
                         }
                         else -> {
-                            rA = thigh
-                            rB = shin
-                            t = 0f
+                            // Keep inner seam anchored softly near hips so legs don't rip apart
+                            val legBlend = ((ax - 0.02f) / 0.07f).coerceIn(0f, 1f)
+                            rA = GlbBoneRole.ROOT_HIPS.ordinal
+                            rB = thigh
+                            t = legBlend * ((0.44f - hy) / 0.08f).coerceIn(0.4f, 1f)
                         }
                     }
                 }
             }
 
-            // Smoothstep keeps joints supple without collapsing elbows or knees
             val st = t * t * (3f - 2f * t)
             b0[vi] = rA.toByte()
             b1[vi] = rB.toByte()
@@ -408,16 +414,23 @@ class GlbAnimator {
     // Preallocated bone matrix arrays (15 bones x 16 floats) — zero GC churn per frame!
     private val localMat = FloatArray(GlbBoneRole.COUNT * 16)
     val skinMat = FloatArray(GlbBoneRole.COUNT * 16)
+    // Target angles (instant state pose) + smoothed angles (fluid damped transitions!)
     private val rotX = FloatArray(GlbBoneRole.COUNT)
     private val rotY = FloatArray(GlbBoneRole.COUNT)
     private val rotZ = FloatArray(GlbBoneRole.COUNT)
+    private val tRotX = FloatArray(GlbBoneRole.COUNT)
+    private val tRotY = FloatArray(GlbBoneRole.COUNT)
+    private val tRotZ = FloatArray(GlbBoneRole.COUNT)
     private val tmpM = FloatArray(16)
     private val tmpP = FloatArray(16)
     private var rootOffsetY = 0f
     private var rootOffsetZ = 0f
+    private var tRootOffsetY = 0f
+    private var tRootOffsetZ = 0f
 
     // Throttle CPU skinning refreshes cleanly (~45Hz max) unless state flips
     private var lastUpdateTime = -1f
+    private var lastSolveTime = -1f
     private var lastStateHash = 0
 
     fun shouldUpdate(timeSeconds: Float, moveAmt: Float, isAirborne: Boolean, isSwimming: Boolean, isAttacking: Boolean, isSwinging: Boolean): Boolean {
@@ -432,7 +445,7 @@ class GlbAnimator {
             return true
         }
         val dt = timeSeconds - lastUpdateTime
-        if (dt >= 0.022f || dt < 0f) {
+        if (dt >= 0.020f || dt < 0f) {
             lastUpdateTime = timeSeconds
             return true
         }
@@ -441,10 +454,17 @@ class GlbAnimator {
 
     fun resetThrottle() {
         lastUpdateTime = -1f
+        lastSolveTime = -1f
         lastStateHash = 0
+        for (i in 0 until GlbBoneRole.COUNT) {
+            rotX[i] = 0f; rotY[i] = 0f; rotZ[i] = 0f
+            tRotX[i] = 0f; tRotY[i] = 0f; tRotZ[i] = 0f
+        }
+        rootOffsetY = 0f; rootOffsetZ = 0f
+        tRootOffsetY = 0f; tRootOffsetZ = 0f
     }
 
-    /** Compute full-body 15-bone hierarchical matrices for the active locomotion/combat state. */
+    /** Compute smooth, fluid, ground-anchored full-body 15-bone transforms (feet, legs, arms, head, torso). */
     fun solvePose(
         rig: GlbHumanoidRig,
         timeSeconds: Float,
@@ -460,19 +480,24 @@ class GlbAnimator {
         headYawDeg: Float,
         headPitchDeg: Float
     ) {
-        for (i in 0 until GlbBoneRole.COUNT) {
-            rotX[i] = 0f; rotY[i] = 0f; rotZ[i] = 0f
-        }
-        rootOffsetY = 0f
-        rootOffsetZ = 0f
+        val firstSolve = lastSolveTime < 0f
+        val dt = if (firstSolve) 0.033f else (timeSeconds - lastSolveTime).coerceIn(0.004f, 0.08f)
+        lastSolveTime = timeSeconds
 
-        val moving = moveAmt > 0.08f
-        val runBlend = ((moveAmt - 0.35f) / 0.7f).coerceIn(0f, 1f)
+        for (i in 0 until GlbBoneRole.COUNT) {
+            tRotX[i] = 0f; tRotY[i] = 0f; tRotZ[i] = 0f
+        }
+        tRootOffsetY = 0f
+        tRootOffsetZ = 0f
+
+        val isRigidParts = rig.mode == GlbRigMode.PARTS
+        val moving = moveAmt > 0.07f
+        val runBlend = ((moveAmt - 0.28f) / 0.72f).coerceIn(0f, 1f)
         val stride = sin(runCycle)
         val strideCos = cos(runCycle)
-        val breath = sin(timeSeconds * 2.5f)
+        val breath = sin(timeSeconds * 2.4f)
         val punchActive = punchTimer > 0f
-        val punchProg = if (punchActive) sin((punchTimer / 0.28f).coerceIn(0f, 1f) * PI.toFloat()) else 0f
+        val punchProg = if (punchActive) sin((punchTimer / 0.24f).coerceIn(0f, 1f) * PI.toFloat()) else 0f
         val punchSide = if (punchStep % 2 == 0) 1f else -1f
 
         val rHips = GlbBoneRole.ROOT_HIPS.ordinal
@@ -491,172 +516,178 @@ class GlbAnimator {
         val rRSh = GlbBoneRole.RIGHT_SHIN.ordinal
         val rRFt = GlbBoneRole.RIGHT_FOOT.ordinal
 
+        // Conservative sub-joint bend factors so skinned meshes never pinch or fold awkwardly
+        val elbowMul = if (isRigidParts) 0f else 1f
+        val kneeMul = if (isRigidParts) 0f else 1f
+
         when {
             isSwimming -> {
-                // Full horizontal freestyle stroke: undulating spine, alternating arms, flutter kick legs + feet
-                val stroke = timeSeconds * 6.4f
-                val kick = sin(timeSeconds * 11.5f)
-                rotX[rHips] = 68f + sin(stroke * 0.5f) * 4f
-                rotZ[rHips] = sin(stroke) * 14f
-                rotX[rSpine] = 6f * sin(stroke * 0.5f)
-                rotY[rChest] = -sin(stroke) * 14f
-                rotX[rNeck] = -32f
-                rotX[rHead] = -24f + sin(stroke) * 6f
-                // Alternating freestyle arm crawl
-                rotX[rLUA] = -(stroke * 57.2958f) % 360f
-                rotX[rLFA] = -28f - 18f * max(0f, sin(stroke))
-                rotX[rRUA] = -((stroke + PI.toFloat()) * 57.2958f) % 360f
-                rotX[rRFA] = -28f - 18f * max(0f, -sin(stroke))
-                // Flutter kick (thighs, knees & pointed feet)
-                rotX[rLTh] = kick * 22f
-                rotX[rLSh] = 18f + max(0f, kick) * 20f
-                rotX[rLFt] = 28f
-                rotX[rRTh] = -kick * 22f
-                rotX[rRSh] = 18f + max(0f, -kick) * 20f
-                rotX[rRFt] = 28f
-                rootOffsetY = 0.08f * sin(stroke * 0.5f)
+                val stroke = timeSeconds * 6.0f
+                val kick = sin(timeSeconds * 10.5f)
+                tRotX[rHips] = 66f
+                tRotZ[rHips] = sin(stroke) * 10f
+                tRotY[rChest] = -sin(stroke) * 10f
+                tRotX[rHead] = -42f + sin(stroke) * 5f
+                tRotX[rLUA] = -(stroke * 57.2958f) % 360f
+                tRotX[rLFA] = -14f * elbowMul
+                tRotX[rRUA] = -((stroke + PI.toFloat()) * 57.2958f) % 360f
+                tRotX[rRFA] = -14f * elbowMul
+                tRotZ[rLUA] = -12f
+                tRotZ[rRUA] = 12f
+                tRotX[rLTh] = kick * 26f
+                tRotX[rLSh] = (10f + max(0f, kick) * 14f) * kneeMul
+                tRotX[rLFt] = 14f * kneeMul
+                tRotX[rRTh] = -kick * 26f
+                tRotX[rRSh] = (10f + max(0f, -kick) * 14f) * kneeMul
+                tRotX[rRFt] = 14f * kneeMul
+                tRootOffsetY = 0.06f * sin(stroke * 0.5f)
             }
             isFlight -> {
-                // Heroic soaring flight: angled torso, extended arms/forearms, relaxed staggered knees & pointed feet
-                val hover = sin(timeSeconds * 3.0f)
-                rotX[rHips] = (14f + moveAmt * 42f).coerceIn(14f, 58f)
-                rotZ[rHips] = hover * 4f
-                rotX[rSpine] = -4f + hover * 2f
-                rotX[rChest] = -6f
-                rotX[rNeck] = -18f - moveAmt * 14f
-                rotX[rHead] = -12f - moveAmt * 12f
-                rotX[rLUA] = -140f * moveAmt.coerceIn(0.2f, 1f) - 18f
-                rotZ[rLUA] = -14f
-                rotX[rLFA] = -14f
-                rotX[rRUA] = -140f * moveAmt.coerceIn(0.2f, 1f) - 18f
-                rotZ[rRUA] = 14f
-                rotX[rRFA] = -14f
-                rotX[rLTh] = 12f + hover * 4f
-                rotX[rLSh] = 28f
-                rotX[rLFt] = 26f
-                rotX[rRTh] = -4f - hover * 4f
-                rotX[rRSh] = 14f
-                rotX[rRFt] = 24f
-                rootOffsetY = hover * 0.08f
+                val hover = sin(timeSeconds * 2.8f)
+                tRotX[rHips] = (14f + moveAmt * 34f).coerceIn(14f, 48f)
+                tRotZ[rHips] = hover * 3.5f
+                tRotX[rHead] = -14f - moveAmt * 18f
+                tRotX[rLUA] = -24f - moveAmt * 105f
+                tRotZ[rLUA] = -12f
+                tRotX[rRUA] = -24f - moveAmt * 105f
+                tRotZ[rRUA] = 12f
+                tRotX[rLFA] = -10f * elbowMul
+                tRotX[rRFA] = -10f * elbowMul
+                tRotX[rLTh] = -10f + hover * 4f
+                tRotX[rLSh] = 18f * kneeMul
+                tRotX[rRTh] = 12f - hover * 4f
+                tRotX[rRSh] = 10f * kneeMul
+                tRootOffsetY = hover * 0.06f
             }
             isSwinging -> {
-                // Dynamic web-swinging pendulum pose
-                rotX[rHips] = 24f
-                rotX[rSpine] = 6f
-                rotX[rChest] = -8f
-                rotX[rHead] = -18f
-                rotX[rRUA] = -145f
-                rotX[rRFA] = -12f
-                rotX[rLUA] = 28f
-                rotX[rLFA] = -42f
-                rotX[rLTh] = -38f
-                rotX[rLSh] = 64f
-                rotX[rLFt] = 18f
-                rotX[rRTh] = 18f
-                rotX[rRSh] = 42f
-                rotX[rRFt] = 24f
+                tRotX[rHips] = 18f
+                tRotX[rHead] = -20f
+                tRotX[rRUA] = -132f
+                tRotZ[rRUA] = 10f
+                tRotX[rLUA] = 20f
+                tRotZ[rLUA] = -14f
+                tRotX[rLTh] = -28f
+                tRotX[rLSh] = 28f * kneeMul
+                tRotX[rRTh] = 18f
+                tRotX[rRSh] = 22f * kneeMul
             }
             isAirborne -> {
-                // Distinct jump-rise vs falling midair poses
                 val rising = velY > 0.4f
                 if (rising) {
-                    rotX[rHips] = -6f
-                    rotX[rSpine] = 8f
-                    rotX[rChest] = 6f
-                    rotX[rHead] = -8f
-                    rotX[rLUA] = -52f; rotZ[rLUA] = -16f; rotX[rLFA] = -36f
-                    rotX[rRUA] = -112f; rotZ[rRUA] = 14f; rotX[rRFA] = -24f
-                    rotX[rLTh] = -46f; rotX[rLSh] = 68f; rotX[rLFt] = 18f
-                    rotX[rRTh] = 16f; rotX[rRSh] = 36f; rotX[rRFt] = 22f
+                    // Clean heroic jump pose
+                    tRotX[rSpine] = 4f
+                    tRotX[rHead] = -8f
+                    tRotX[rLUA] = -42f; tRotZ[rLUA] = -14f; tRotX[rLFA] = -16f * elbowMul
+                    tRotX[rRUA] = -78f; tRotZ[rRUA] = 12f; tRotX[rRFA] = -14f * elbowMul
+                    tRotX[rLTh] = -32f; tRotX[rLSh] = 28f * kneeMul
+                    tRotX[rRTh] = 20f; tRotX[rRSh] = 16f * kneeMul
                 } else {
-                    // Falling brace pose
-                    rotX[rHips] = 14f
-                    rotX[rSpine] = 8f
-                    rotX[rHead] = -12f
-                    rotX[rLUA] = -42f; rotZ[rLUA] = -28f; rotX[rLFA] = -28f
-                    rotX[rRUA] = -42f; rotZ[rRUA] = 28f; rotX[rRFA] = -28f
-                    rotX[rLTh] = -22f; rotX[rLSh] = 44f; rotX[rLFt] = 20f
-                    rotX[rRTh] = -10f; rotX[rRSh] = 32f; rotX[rRFt] = 20f
+                    // Balanced falling landing brace
+                    tRotX[rSpine] = 8f
+                    tRotX[rHead] = -10f
+                    tRotX[rLUA] = -24f; tRotZ[rLUA] = -26f; tRotX[rLFA] = -14f * elbowMul
+                    tRotX[rRUA] = -24f; tRotZ[rRUA] = 26f; tRotX[rRFA] = -14f * elbowMul
+                    tRotX[rLTh] = -20f; tRotX[rLSh] = 22f * kneeMul
+                    tRotX[rRTh] = 8f; tRotX[rRSh] = 14f * kneeMul
                 }
             }
             moving -> {
-                // Expressive full-body walk -> run cycle (hips, spine twist, chest, arms, forearms, knees, ankles!)
-                val swingAmp = 26f + runBlend * 22f
-                val kneeAmp = 34f + runBlend * 32f
-                val armAmp = 32f + runBlend * 28f
-                rotX[rHips] = 5f + runBlend * 10f
-                rotY[rHips] = -stride * (5f + runBlend * 6f)
-                rotZ[rHips] = stride * (2.5f + runBlend * 2.5f)
-                rotY[rSpine] = stride * (6f + runBlend * 7f)
-                rotX[rSpine] = 3f + runBlend * 5f
-                rotY[rChest] = stride * (7f + runBlend * 9f)
-                rotX[rChest] = breath * 1.5f
-                rotX[rNeck] = -(4f + runBlend * 6f)
-                rotY[rHead] = -stride * 4f + headYawDeg * 0.45f
-                rotX[rHead] = headPitchDeg * 0.4f
+                // Clean, grounded, unmistakable full-body walk -> run cycle!
+                // Forward lean lives on SPINE/CHEST (NOT hips!), so legs pivot upright and feet NEVER sink!
+                val legAmp = 34f + runBlend * 16f
+                val armAmp = 38f + runBlend * 18f
+                val twistAmp = 5.5f + runBlend * 5.0f
 
-                // Arms swing opposite legs with natural bent elbows
-                rotX[rLUA] = stride * armAmp
-                rotZ[rLUA] = -7f
-                rotX[rLFA] = -(22f + runBlend * 42f + max(0f, -stride) * 26f)
-                rotX[rRUA] = -stride * armAmp
-                rotZ[rRUA] = 7f
-                rotX[rRFA] = -(22f + runBlend * 42f + max(0f, stride) * 26f)
+                tRotX[rHips] = 0f
+                tRotY[rHips] = -stride * twistAmp * 0.6f
+                tRotZ[rHips] = stride * 2.2f
 
-                // Legs: thigh swing, dynamic knee bend on lift, ankle/foot flex
-                rotX[rLTh] = -stride * swingAmp
-                rotX[rLSh] = max(0f, strideCos) * kneeAmp + 6f
-                rotX[rLFt] = -rotX[rLSh] * 0.35f + max(0f, stride) * 14f
-                rotX[rRTh] = stride * swingAmp
-                rotX[rRSh] = max(0f, -strideCos) * kneeAmp + 6f
-                rotX[rRFt] = -rotX[rRSh] * 0.35f + max(0f, -stride) * 14f
+                tRotX[rSpine] = 4f + runBlend * 6f
+                tRotY[rSpine] = stride * twistAmp * 0.55f
+                tRotX[rChest] = 2f + runBlend * 3f + breath * 1.0f
+                tRotY[rChest] = stride * twistAmp * 0.7f
 
-                rootOffsetY = abs(stride) * (0.045f + runBlend * 0.065f)
+                tRotX[rNeck] = -(3f + runBlend * 4f)
+                tRotY[rHead] = -stride * 4.5f + headYawDeg.coerceIn(-25f, 25f) * 0.4f
+                tRotX[rHead] = -(3f + runBlend * 4f) + headPitchDeg.coerceIn(-18f, 18f) * 0.35f
+
+                // Arms swing smoothly opposite legs with subtle outward clearance & gentle elbow bend
+                tRotX[rLUA] = stride * armAmp
+                tRotZ[rLUA] = -6f
+                tRotX[rLFA] = -(12f + runBlend * 16f + max(0f, -stride) * 12f) * elbowMul
+
+                tRotX[rRUA] = -stride * armAmp
+                tRotZ[rRUA] = 6f
+                tRotX[rRFA] = -(12f + runBlend * 16f + max(0f, stride) * 12f) * elbowMul
+
+                // Legs & feet swing smoothly forward/back from hip sockets
+                tRotX[rLTh] = -stride * legAmp
+                tRotX[rLSh] = (max(0f, strideCos) * (16f + runBlend * 14f) + 4f) * kneeMul
+                tRotX[rLFt] = (max(0f, stride) * 10f - max(0f, -stride) * 8f) * kneeMul
+
+                tRotX[rRTh] = stride * legAmp
+                tRotX[rRSh] = (max(0f, -strideCos) * (16f + runBlend * 14f) + 4f) * kneeMul
+                tRotX[rRFt] = (max(0f, -stride) * 10f - max(0f, stride) * 8f) * kneeMul
+
+                // Slight positive lift keeps swinging heels clearly above ground!
+                tRootOffsetY = abs(stride) * (0.04f + runBlend * 0.055f)
             }
             else -> {
-                // Alive idle stance: gentle breathing, slight hip shift, relaxed knees & elbows, subtle head glance
-                rotZ[rHips] = sin(timeSeconds * 1.3f) * 1.8f
-                rotX[rSpine] = breath * 1.8f
-                rotX[rChest] = breath * 2.4f
-                rotY[rChest] = sin(timeSeconds * 0.9f) * 2.0f
-                rotX[rHead] = -breath * 2.0f + headPitchDeg * 0.45f
-                rotY[rHead] = sin(timeSeconds * 0.7f) * 4.5f + headYawDeg * 0.55f
-                rotZ[rLUA] = -8f - breath * 1.2f
-                rotX[rLUA] = 4f + sin(timeSeconds * 1.5f) * 2.5f
-                rotX[rLFA] = -14f
-                rotZ[rRUA] = 8f + breath * 1.2f
-                rotX[rRUA] = 4f - sin(timeSeconds * 1.5f) * 2.5f
-                rotX[rRFA] = -14f
-                rotX[rLTh] = -2f; rotX[rLSh] = 4f
-                rotX[rRTh] = 2f; rotX[rRSh] = 4f
-                rootOffsetY = breath * 0.015f
+                // Alive, solid, upright idle stance: feet planted flat, natural breathing, gentle arm & head motion
+                tRotX[rHips] = 0f
+                tRotZ[rHips] = sin(timeSeconds * 1.2f) * 0.8f
+                tRotX[rSpine] = breath * 1.4f
+                tRotX[rChest] = breath * 1.8f
+                tRotY[rChest] = sin(timeSeconds * 0.85f) * 2.2f
+                tRotX[rHead] = -breath * 1.5f + headPitchDeg.coerceIn(-16f, 16f) * 0.4f
+                tRotY[rHead] = sin(timeSeconds * 0.72f) * 7.5f + headYawDeg.coerceIn(-28f, 28f) * 0.45f
+
+                tRotZ[rLUA] = -4.5f - breath * 1.2f
+                tRotX[rLUA] = sin(timeSeconds * 1.4f) * 3.5f
+                tRotX[rLFA] = -6f * elbowMul
+
+                tRotZ[rRUA] = 4.5f + breath * 1.2f
+                tRotX[rRUA] = -sin(timeSeconds * 1.4f) * 3.5f
+                tRotX[rRFA] = -6f * elbowMul
+
+                tRootOffsetY = breath * 0.012f
             }
         }
 
-        // Layer full-body combat punch whip on top of any stance!
+        // Layer crisp full-body attack punch whip on top of any stance!
         if (punchActive) {
-            rotY[rHips] += 18f * punchSide * punchProg
-            rotY[rSpine] += 22f * punchSide * punchProg
-            rotY[rChest] += 26f * punchSide * punchProg
-            rotX[rChest] += 10f * punchProg
-            rotY[rHead] -= 22f * punchSide * punchProg
+            tRotY[rSpine] += 16f * punchSide * punchProg
+            tRotY[rChest] += 22f * punchSide * punchProg
+            tRotX[rChest] += 8f * punchProg
+            tRotY[rHead] -= 18f * punchSide * punchProg
             if (punchSide >= 0f) {
-                rotX[rRUA] = -96f * punchProg
-                rotX[rRFA] = -10f * punchProg
-                rotX[rLUA] = 28f * punchProg
-                rotX[rLFA] = -68f * punchProg
+                tRotX[rRUA] = -92f * punchProg
+                tRotX[rRFA] = -8f * punchProg * elbowMul
+                tRotX[rLUA] = 22f * punchProg
+                tRotX[rLFA] = -24f * punchProg * elbowMul
             } else {
-                rotX[rLUA] = -96f * punchProg
-                rotX[rLFA] = -10f * punchProg
-                rotX[rRUA] = 28f * punchProg
-                rotX[rRFA] = -68f * punchProg
+                tRotX[rLUA] = -92f * punchProg
+                tRotX[rLFA] = -8f * punchProg * elbowMul
+                tRotX[rRUA] = 22f * punchProg
+                tRotX[rRFA] = -24f * punchProg * elbowMul
             }
-            rotX[rLTh] -= 18f * punchProg
-            rotX[rRTh] += 18f * punchProg
-            rootOffsetZ += 0.14f * punchProg
+            tRotX[rLTh] -= 18f * punchSide * punchProg
+            tRotX[rRTh] += 18f * punchSide * punchProg
+            tRootOffsetZ += 0.12f * punchProg
         }
 
-        // Build hierarchical global transforms for all 15 bones (skinMat[b] transforms rest-space vertex -> posed space)
+        // Smooth exponential damping across ALL bones for buttery fluid transitions!
+        val blendRate = if (punchActive) 22f else 13f
+        val k = if (firstSolve) 1f else (1f - kotlin.math.exp(-blendRate * dt))
+        for (b in 0 until GlbBoneRole.COUNT) {
+            rotX[b] = dampAngle(rotX[b], tRotX[b], k)
+            rotY[b] = dampAngle(rotY[b], tRotY[b], k)
+            rotZ[b] = dampAngle(rotZ[b], tRotZ[b], k)
+        }
+        rootOffsetY += (tRootOffsetY - rootOffsetY) * k
+        rootOffsetZ += (tRootOffsetZ - rootOffsetZ) * k
+
+        // Build hierarchical global transforms for all 15 bones
         for (b in 0 until GlbBoneRole.COUNT) {
             val role = GlbBoneRole.ALL[b]
             val px = rig.pivotX[b]
@@ -664,7 +695,6 @@ class GlbAnimator {
             val pz = rig.pivotZ[b]
             val o = b * 16
 
-            // local = T(pivot + rootOffset) * Rz * Ry * Rx * T(-pivot)
             Matrix.setIdentityM(tmpM, 0)
             if (b == 0) {
                 Matrix.translateM(tmpM, 0, px, py + rootOffsetY, pz + rootOffsetZ)
@@ -685,6 +715,13 @@ class GlbAnimator {
                 System.arraycopy(tmpP, 0, skinMat, o, 16)
             }
         }
+    }
+
+    private fun dampAngle(cur: Float, target: Float, k: Float): Float {
+        var diff = target - cur
+        while (diff > 180f) diff -= 360f
+        while (diff < -180f) diff += 360f
+        return cur + diff * k
     }
 
     /** Ultra-fast zero-allocation 2-bone Linear Blend Skinning transforming both position & normal. */

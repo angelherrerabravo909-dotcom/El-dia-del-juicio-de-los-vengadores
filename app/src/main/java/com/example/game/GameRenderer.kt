@@ -6807,41 +6807,40 @@ class GameRenderer(
                 lastRenderedRigMode = rigMode
             }
 
-            // Throttle CPU skinning refreshes cleanly (~45Hz) while drawing cached VBO at full FPS
-            if (modelChanged || glbAnimator.shouldUpdate(
+            // Always solve smooth damped bone poses every frame (near-zero cost for rigid parts!)
+            glbAnimator.solvePose(
+                rig = model.rig,
+                timeSeconds = t,
+                runCycle = pose.runCycle,
+                moveAmt = moveAmt,
+                isAirborne = isAirborne,
+                velY = engine.velY,
+                isFlight = isFlightPose,
+                isSwimming = engine.isSwimming,
+                isSwinging = pose.isSwinging,
+                punchTimer = pose.punchTimer,
+                punchStep = pose.punchComboStep,
+                headYawDeg = pose.headYawDeg,
+                headPitchDeg = pose.headPitchDeg
+            )
+            // Throttle CPU vertex-buffer skinning refreshes (~50Hz) only when using dynamic skinning
+            if (useSkinned && (modelChanged || glbAnimator.shouldUpdate(
                     timeSeconds = t,
                     moveAmt = moveAmt,
                     isAirborne = isAirborne,
                     isSwimming = engine.isSwimming,
                     isAttacking = punchActive,
                     isSwinging = pose.isSwinging
-                )
+                ))
             ) {
-                glbAnimator.solvePose(
-                    rig = model.rig,
-                    timeSeconds = t,
-                    runCycle = pose.runCycle,
-                    moveAmt = moveAmt,
-                    isAirborne = isAirborne,
-                    velY = engine.velY,
-                    isFlight = isFlightPose,
-                    isSwimming = engine.isSwimming,
-                    isSwinging = pose.isSwinging,
-                    punchTimer = pose.punchTimer,
-                    punchStep = pose.punchComboStep,
-                    headYawDeg = pose.headYawDeg,
-                    headPitchDeg = pose.headPitchDeg
-                )
-                if (useSkinned) {
-                    for (sm in model.subMeshes) {
-                        val rv = sm.restVerts
-                        val wt = sm.weights
-                        val wv = sm.workVerts
-                        val wb = sm.workBuffer
-                        if (rv != null && wt != null && wv != null && wb != null) {
-                            glbAnimator.skinSubMesh(rv, wt, wv, wb)
-                            sm.mesh.updateVertices(wb, rv.size)
-                        }
+                for (sm in model.subMeshes) {
+                    val rv = sm.restVerts
+                    val wt = sm.weights
+                    val wv = sm.workVerts
+                    val wb = sm.workBuffer
+                    if (rv != null && wt != null && wv != null && wb != null) {
+                        glbAnimator.skinSubMesh(rv, wt, wv, wb)
+                        sm.mesh.updateVertices(wb, rv.size)
                     }
                 }
             }

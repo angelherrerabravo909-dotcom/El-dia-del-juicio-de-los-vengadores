@@ -251,19 +251,6 @@ object GlbLoader {
             }
         }
 
-        // First pass: extract raw geometry, textures, node names, and real glTF bone attributes (if any)
-        class TempSub(
-            val verts: FloatArray,
-            val inds: ShortArray,
-            val cr: Float, val cg: Float, val cb: Float, val ca: Float,
-            val texBytes: ByteArray?,
-            val texKey: Int,
-            val nodeName: String,
-            val skinIdx: Int,
-            val jointIds: IntArray?,     // length = vertCount * 4
-            val jointWeights: FloatArray? // length = vertCount * 4
-        )
-
         val tempSubs = ArrayList<TempSub>()
         var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
         var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
@@ -494,23 +481,51 @@ object GlbLoader {
             }
         }
 
-        // Fallback rig if the model has NO skin joints
+        // Fallback rig if the model has NO real glTF skin joints
         val hasRealSkin = primaryRig != null && skinRoleMaps.isNotEmpty()
-        val combinedVertsSample = if (!hasRealSkin) {
-            val all = FloatArray(tempSubs.sumOf { it.verts.size })
-            var pos = 0
+        var workingSubs = tempSubs
+        var detectedPartRoles: IntArray? = null
+        var detectedPartRig: GlbHumanoidRig? = null
+
+        if (!hasRealSkin) {
+            // Split merged meshes into position-connected 3D islands (keeps all 6 faces of blocky limbs solid!)
+            val islandSubs = ArrayList<TempSub>()
             for (ts in tempSubs) {
+                if (ts.verts.size / 8 <= MAX_VERTS_PER_SUBMESH && ts.inds.size / 3 in 1..20000) {
+                    val split = splitConnectedIslands(ts)
+                    if (split != null && split.size in 2..160) {
+                        islandSubs.addAll(split)
+                    } else {
+                        islandSubs.add(ts)
+                    }
+                } else {
+                    islandSubs.add(ts)
+                }
+            }
+            val classified = classifyRigidLimbIslands(islandSubs, normH, normHalfW)
+            if (classified != null) {
+                workingSubs = islandSubs
+                detectedPartRoles = classified.first
+                detectedPartRig = classified.second
+            }
+        }
+
+        val useDetectedParts = !hasRealSkin && detectedPartRoles != null && detectedPartRig != null
+        val combinedVertsSample = if (!hasRealSkin && !useDetectedParts) {
+            val all = FloatArray(workingSubs.sumOf { it.verts.size })
+            var pos = 0
+            for (ts in workingSubs) {
                 System.arraycopy(ts.verts, 0, all, pos, ts.verts.size)
                 pos += ts.verts.size
             }
             all
         } else null
-        val rig = primaryRig ?: GlbAutoRigger.buildAutoRig(combinedVertsSample ?: tempSubs.first().verts)
-        val allowDynamicSkinning = totalVerts <= MAX_SKINNED_TOTAL_VERTS
-        val allowPartFallback = tempSubs.size >= 3
+        val rig = primaryRig ?: detectedPartRig ?: GlbAutoRigger.buildAutoRig(combinedVertsSample ?: workingSubs.first().verts)
+        val allowDynamicSkinning = !useDetectedParts && totalVerts <= MAX_SKINNED_TOTAL_VERTS
+        val allowPartFallback = useDetectedParts || workingSubs.size >= 3
 
-        val finalSubs = ArrayList<GlbSubMesh>(tempSubs.size)
-        for (ts in tempSubs) {
+        val finalSubs = ArrayList<GlbSubMesh>(workingSubs.size)
+        for ((subIdx, ts) in workingSubs.withIndex()) {
             val v = ts.verts
             var sMinX = Float.MAX_VALUE; var sMaxX = -Float.MAX_VALUE
             var sMinY = Float.MAX_VALUE; var sMaxY = -Float.MAX_VALUE
@@ -528,10 +543,16 @@ object GlbLoader {
             val pCz = (sMinZ + sMaxZ) * 0.5f
             val partH = sMaxY - sMinY
 
-            // Assign rigid part role (used in PARTS mode or high-poly fallback)
             var roleOrd = -1
             var pvX = pCx; var pvY = pCy; var pvZ = pCz
-            if (allowPartFallback && partH <= normH * 0.72f) {
+            if (useDetectedParts && detectedPartRoles != null) {
+                roleOrd = detectedPartRoles[subIdx]
+                if (roleOrd in 0 until GlbBoneRole.COUNT) {
+                    pvX = rig.pivotX[roleOrd]
+                    pvY = rig.pivotY[roleOrd]
+                    pvZ = rig.pivotZ[roleOrd]
+                }
+            } else if (allowPartFallback && partH <= normH * 0.72f) {
                 val byName = GlbBoneMapper.mapNameToRole(ts.nodeName)
                 val chosen = byName ?: if (partH <= 1.25f) {
                     GlbBoneMapper.mapPositionToRole(pCx, pCy, pCz, normH, normHalfW)
@@ -544,7 +565,7 @@ object GlbLoader {
                 }
             }
 
-            // Build 2-bone skin weights per vertex (retargeted real glTF skin -> OR procedural full-body auto-rig!)
+            // Build 2-bone skin weights per vertex ONLY when dynamic skinning is actually used
             val qWeights: QuadWeightData? = if (allowDynamicSkinning) {
                 val roleMap = if (ts.skinIdx >= 0) skinRoleMaps[ts.skinIdx] else null
                 if (hasRealSkin && roleMap != null && ts.jointIds != null && ts.jointWeights != null) {
@@ -573,10 +594,11 @@ object GlbLoader {
             )
         }
 
-        val finalRig = if (!allowDynamicSkinning && allowPartFallback) {
-            GlbHumanoidRig(GlbRigMode.PARTS, rig.mappedBoneCount, rig.pivotX, rig.pivotY, rig.pivotZ, rig.rolePresent)
-        } else {
-            rig
+        val finalRig = when {
+            useDetectedParts -> rig
+            !allowDynamicSkinning && allowPartFallback ->
+                GlbHumanoidRig(GlbRigMode.PARTS, rig.mappedBoneCount, rig.pivotX, rig.pivotY, rig.pivotZ, rig.rolePresent)
+            else -> rig
         }
 
         return GlbCpuModel(
@@ -590,6 +612,283 @@ object GlbLoader {
             rig = finalRig,
             allowDynamicSkinning = allowDynamicSkinning
         )
+    }
+
+    private class TempSub(
+        val verts: FloatArray,
+        val inds: ShortArray,
+        val cr: Float, val cg: Float, val cb: Float, val ca: Float,
+        val texBytes: ByteArray?,
+        val texKey: Int,
+        val nodeName: String,
+        val skinIdx: Int,
+        val jointIds: IntArray?,
+        val jointWeights: FloatArray?
+    )
+
+    /** Split merged submesh into position-connected 3D islands (solid arms, fists, legs, head). */
+    private fun splitConnectedIslands(src: TempSub): List<TempSub>? =
+        extractIslandsGeneric(src.verts, src.inds) { nv, ni ->
+            TempSub(nv, ni, src.cr, src.cg, src.cb, src.ca, src.texBytes, src.texKey, src.nodeName, src.skinIdx, null, null)
+        }
+
+    /**
+     * Classify solid islands into anatomical roles (HEAD, LEFT/RIGHT ARM, LEFT/RIGHT LEG, CHEST/HIPS)
+     * and compute exact socket pivots from each limb's actual union bounding box.
+     * Returns null if distinct arms + legs aren't clearly separated (single watertight shell).
+     */
+    private fun classifyRigidLimbIslands(
+        subs: List<TempSub>,
+        normH: Float,
+        normHalfW: Float
+    ): Pair<IntArray, GlbHumanoidRig>? {
+        if (subs.size < 4) return null
+
+        val count = subs.size
+        val minXs = FloatArray(count); val maxXs = FloatArray(count)
+        val minYs = FloatArray(count); val maxYs = FloatArray(count)
+        val minZs = FloatArray(count); val maxZs = FloatArray(count)
+        var maxTorsoCandidateW = 0f
+
+        for (s in 0 until count) {
+            val v = subs[s].verts
+            var x0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE
+            var y0 = Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+            var z0 = Float.MAX_VALUE; var z1 = -Float.MAX_VALUE
+            var i = 0
+            while (i < v.size) {
+                val x = v[i]; val y = v[i + 1]; val z = v[i + 2]
+                if (x < x0) x0 = x; if (x > x1) x1 = x
+                if (y < y0) y0 = y; if (y > y1) y1 = y
+                if (z < z0) z0 = z; if (z > z1) z1 = z
+                i += 8
+            }
+            minXs[s] = x0; maxXs[s] = x1
+            minYs[s] = y0; maxYs[s] = y1
+            minZs[s] = z0; maxZs[s] = z1
+            val cy = (y0 + y1) * 0.5f
+            val spansCenter = x0 < -0.04f && x1 > 0.04f
+            if (spansCenter && cy in (normH * 0.44f)..(normH * 0.78f)) {
+                val hw = max(abs(x0), abs(x1))
+                if (hw > maxTorsoCandidateW && hw < normHalfW * 0.85f) {
+                    maxTorsoCandidateW = hw
+                }
+            }
+        }
+
+        // Torso half-width cleanly separates central torso/head/pelvis from outer arms
+        val torsoHalfW = if (maxTorsoCandidateW > 0.14f) {
+            maxTorsoCandidateW * 0.90f
+        } else {
+            (normHalfW * 0.44f).coerceIn(0.18f, 0.42f)
+        }
+
+        val roles = IntArray(count) { GlbBoneRole.CHEST.ordinal }
+        val rHips = GlbBoneRole.ROOT_HIPS.ordinal
+        val rChest = GlbBoneRole.CHEST.ordinal
+        val rHead = GlbBoneRole.HEAD.ordinal
+        val rLArm = GlbBoneRole.LEFT_UPPER_ARM.ordinal
+        val rRArm = GlbBoneRole.RIGHT_UPPER_ARM.ordinal
+        val rLLeg = GlbBoneRole.LEFT_THIGH.ordinal
+        val rRLeg = GlbBoneRole.RIGHT_THIGH.ordinal
+
+        var hasLArm = false; var hasRArm = false
+        var hasLLeg = false; var hasRLeg = false
+        var hasHead = false
+
+        // Union bounding boxes per role so multi-piece arms (arm + fist) or legs (leg + boot) share one clean socket!
+        val uMinX = FloatArray(GlbBoneRole.COUNT) { Float.MAX_VALUE }
+        val uMaxX = FloatArray(GlbBoneRole.COUNT) { -Float.MAX_VALUE }
+        val uMinY = FloatArray(GlbBoneRole.COUNT) { Float.MAX_VALUE }
+        val uMaxY = FloatArray(GlbBoneRole.COUNT) { -Float.MAX_VALUE }
+        val uMinZ = FloatArray(GlbBoneRole.COUNT) { Float.MAX_VALUE }
+        val uMaxZ = FloatArray(GlbBoneRole.COUNT) { -Float.MAX_VALUE }
+
+        fun include(role: Int, s: Int) {
+            if (minXs[s] < uMinX[role]) uMinX[role] = minXs[s]
+            if (maxXs[s] > uMaxX[role]) uMaxX[role] = maxXs[s]
+            if (minYs[s] < uMinY[role]) uMinY[role] = minYs[s]
+            if (maxYs[s] > uMaxY[role]) uMaxY[role] = maxYs[s]
+            if (minZs[s] < uMinZ[role]) uMinZ[role] = minZs[s]
+            if (maxZs[s] > uMaxZ[role]) uMaxZ[role] = maxZs[s]
+        }
+
+        for (s in 0 until count) {
+            val cx = (minXs[s] + maxXs[s]) * 0.5f
+            val cy = (minYs[s] + maxYs[s]) * 0.5f
+            val h = maxYs[s] - minYs[s]
+            val crossesMid = minXs[s] < -0.05f && maxXs[s] > 0.05f
+            val byName = GlbBoneMapper.mapNameToRole(subs[s].nodeName)
+
+            val assigned = when {
+                // Reject full-body merged island if somehow present
+                h > normH * 0.80f -> rHips
+                // Explicit node name if it's unmistakably a limb/head
+                byName == GlbBoneRole.HEAD -> rHead
+                byName == GlbBoneRole.LEFT_UPPER_ARM || byName == GlbBoneRole.LEFT_FOREARM -> rLArm
+                byName == GlbBoneRole.RIGHT_UPPER_ARM || byName == GlbBoneRole.RIGHT_FOREARM -> rRArm
+                byName == GlbBoneRole.LEFT_THIGH || byName == GlbBoneRole.LEFT_SHIN || byName == GlbBoneRole.LEFT_FOOT -> rLLeg
+                byName == GlbBoneRole.RIGHT_THIGH || byName == GlbBoneRole.RIGHT_SHIN || byName == GlbBoneRole.RIGHT_FOOT -> rRLeg
+                // Geometric classification (works even when names are generic Cube.001, Mesh_0, etc.!)
+                // 1. Head & hair/eyes/helmet above shoulders near center
+                cy >= normH * 0.73f && abs(cx) <= torsoHalfW * 0.92f -> rHead
+                // 2. Arms & fists clearly outside torso width (includes low-hanging blocky fists!)
+                !crossesMid && abs(cx) >= torsoHalfW * 0.84f && maxYs[s] >= normH * 0.30f && minYs[s] >= normH * 0.10f -> {
+                    if (cx < 0f) rLArm else rRArm
+                }
+                // 3. Legs & feet below waist, cleanly inside torso width on left or right side
+                !crossesMid && maxYs[s] <= normH * 0.58f && minYs[s] <= normH * 0.28f && abs(cx) < torsoHalfW * 0.96f -> {
+                    if (cx < 0f) rLLeg else rRLeg
+                }
+                // 4. Pelvis/belt/shorts crossing center below waist
+                cy < normH * 0.48f -> rHips
+                // 5. Torso / chest / shoulder armor
+                else -> rChest
+            }
+
+            roles[s] = assigned
+            include(assigned, s)
+            when (assigned) {
+                rLArm -> hasLArm = true
+                rRArm -> hasRArm = true
+                rLLeg -> hasLLeg = true
+                rRLeg -> hasRLeg = true
+                rHead -> hasHead = true
+            }
+        }
+
+        // Require actual separated arms AND legs before trusting rigid part animation
+        val limbOk = (hasLArm || hasRArm) && (hasLLeg || hasRLeg)
+        if (!limbOk) return null
+
+        val pX = FloatArray(GlbBoneRole.COUNT) { GlbBoneRole.ALL[it].defaultX }
+        val pY = FloatArray(GlbBoneRole.COUNT) { GlbBoneRole.ALL[it].defaultY }
+        val pZ = FloatArray(GlbBoneRole.COUNT) { GlbBoneRole.ALL[it].defaultZ }
+
+        // Core pivots scaled to model height
+        pX[rHips] = 0f; pY[rHips] = normH * 0.45f; pZ[rHips] = 0f
+        pX[GlbBoneRole.SPINE_TORSO.ordinal] = 0f; pY[GlbBoneRole.SPINE_TORSO.ordinal] = normH * 0.54f; pZ[GlbBoneRole.SPINE_TORSO.ordinal] = 0f
+        pX[rChest] = 0f; pY[rChest] = normH * 0.68f; pZ[rChest] = 0f
+
+        if (hasHead && uMaxY[rHead] > uMinY[rHead]) {
+            pX[rHead] = (uMinX[rHead] + uMaxX[rHead]) * 0.5f
+            pY[rHead] = uMinY[rHead] + (uMaxY[rHead] - uMinY[rHead]) * 0.08f
+            pZ[rHead] = (uMinZ[rHead] + uMaxZ[rHead]) * 0.5f
+        } else {
+            pX[rHead] = 0f; pY[rHead] = normH * 0.78f; pZ[rHead] = 0f
+        }
+        pX[GlbBoneRole.NECK.ordinal] = pX[rHead]
+        pY[GlbBoneRole.NECK.ordinal] = (pY[rHead] - normH * 0.03f).coerceAtLeast(normH * 0.65f)
+        pZ[GlbBoneRole.NECK.ordinal] = pZ[rHead]
+
+        // Shoulder sockets sit at the real inner-top edge of each arm's union box!
+        if (hasLArm && uMaxY[rLArm] > uMinY[rLArm]) {
+            val w = uMaxX[rLArm] - uMinX[rLArm]
+            val h = uMaxY[rLArm] - uMinY[rLArm]
+            pX[rLArm] = uMaxX[rLArm] - w * 0.22f
+            pY[rLArm] = uMaxY[rLArm] - h * 0.16f
+            pZ[rLArm] = (uMinZ[rLArm] + uMaxZ[rLArm]) * 0.5f
+        }
+        if (hasRArm && uMaxY[rRArm] > uMinY[rRArm]) {
+            val w = uMaxX[rRArm] - uMinX[rRArm]
+            val h = uMaxY[rRArm] - uMinY[rRArm]
+            pX[rRArm] = uMinX[rRArm] + w * 0.22f
+            pY[rRArm] = uMaxY[rRArm] - h * 0.16f
+            pZ[rRArm] = (uMinZ[rRArm] + uMaxZ[rRArm]) * 0.5f
+        }
+
+        // Hip sockets sit at the real top-center of each leg's union box!
+        if (hasLLeg && uMaxY[rLLeg] > uMinY[rLLeg]) {
+            val h = uMaxY[rLLeg] - uMinY[rLLeg]
+            pX[rLLeg] = (uMinX[rLLeg] + uMaxX[rLLeg]) * 0.5f
+            pY[rLLeg] = uMaxY[rLLeg] - h * 0.10f
+            pZ[rLLeg] = (uMinZ[rLLeg] + uMaxZ[rLLeg]) * 0.5f
+        }
+        if (hasRLeg && uMaxY[rRLeg] > uMinY[rRLeg]) {
+            val h = uMaxY[rRLeg] - uMinY[rRLeg]
+            pX[rRLeg] = (uMinX[rRLeg] + uMaxX[rRLeg]) * 0.5f
+            pY[rRLeg] = uMaxY[rRLeg] - h * 0.10f
+            pZ[rRLeg] = (uMinZ[rRLeg] + uMaxZ[rRLeg]) * 0.5f
+        }
+
+        val mapped = (if (hasHead) 1 else 0) + (if (hasLArm) 1 else 0) + (if (hasRArm) 1 else 0) +
+            (if (hasLLeg) 1 else 0) + (if (hasRLeg) 1 else 0) + 2
+        return roles to GlbHumanoidRig(
+            mode = GlbRigMode.PARTS,
+            mappedBoneCount = mapped,
+            pivotX = pX,
+            pivotY = pY,
+            pivotZ = pZ
+        )
+    }
+
+    private fun <T> extractIslandsGeneric(
+        verts: FloatArray,
+        inds: ShortArray,
+        build: (FloatArray, ShortArray) -> T
+    ): List<T>? {
+        val vCount = verts.size / 8
+        val triCount = inds.size / 3
+        if (vCount < 6 || triCount < 4) return null
+
+        val parent = IntArray(triCount) { it }
+        fun find(x: Int): Int {
+            var r = x
+            while (parent[r] != r) {
+                parent[r] = parent[parent[r]]
+                r = parent[r]
+            }
+            return r
+        }
+        fun union(a: Int, b: Int) {
+            val ra = find(a); val rb = find(b)
+            if (ra != rb) parent[ra] = rb
+        }
+
+        // Quantize positions to ~5mm grid so hard-edged cube faces stay welded into ONE solid piece!
+        val invEps = 200f
+        val posOwner = HashMap<Long, Int>(vCount)
+        for (t in 0 until triCount) {
+            for (k in 0 until 3) {
+                val vi = inds[t * 3 + k].toInt() and 0xFFFF
+                if (vi >= vCount) continue
+                val qx = (verts[vi * 8] * invEps).toInt().toLong() and 0x1FFFFFL
+                val qy = (verts[vi * 8 + 1] * invEps).toInt().toLong() and 0x1FFFFFL
+                val qz = (verts[vi * 8 + 2] * invEps).toInt().toLong() and 0x1FFFFFL
+                val key = (qx shl 42) or (qy shl 21) or qz
+                val prev = posOwner.put(key, t)
+                if (prev != null) union(t, prev)
+            }
+        }
+
+        val groups = HashMap<Int, ArrayList<Int>>()
+        for (t in 0 until triCount) {
+            val root = find(t)
+            groups.getOrPut(root) { ArrayList() }.add(t)
+        }
+        if (groups.size < 2 || groups.size > 160) return null
+
+        val out = ArrayList<T>(groups.size)
+        for (triList in groups.values) {
+            val remap = HashMap<Int, Short>(triList.size * 2)
+            val nv = ArrayList<Float>(triList.size * 24)
+            val ni = ShortArray(triList.size * 3)
+            for ((ti, tIdx) in triList.withIndex()) {
+                for (k in 0 until 3) {
+                    val srcIdx = inds[tIdx * 3 + k].toInt() and 0xFFFF
+                    val mapped = remap[srcIdx] ?: run {
+                        val id = (nv.size / 8).toShort()
+                        val b = srcIdx * 8
+                        for (c in 0 until 8) nv.add(verts[b + c])
+                        remap[srcIdx] = id
+                        id
+                    }
+                    ni[ti * 3 + k] = mapped
+                }
+            }
+            out.add(build(nv.toFloatArray(), ni))
+        }
+        return out
     }
 
     /** Retarget arbitrary glTF joint indices (4 influences/vert) into our top 2 normalized humanoid bone roles. */
