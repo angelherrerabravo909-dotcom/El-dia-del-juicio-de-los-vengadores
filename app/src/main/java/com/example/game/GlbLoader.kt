@@ -521,8 +521,10 @@ object GlbLoader {
             all
         } else null
         val rig = primaryRig ?: detectedPartRig ?: GlbAutoRigger.buildAutoRig(combinedVertsSample ?: workingSubs.first().verts)
-        val allowDynamicSkinning = !useDetectedParts && totalVerts <= MAX_SKINNED_TOTAL_VERTS
-        val allowPartFallback = useDetectedParts || workingSubs.size >= 3
+        // Strict LEGO mode: NEVER auto-skin/warp unrigged GLBs! Only allow bone skinning if the GLB has real bones
+        // (and even then, each vertex is locked rigidly to 1 solid LEGO limb group so zero knees/elbows/skins bug out).
+        val allowDynamicSkinning = !useDetectedParts && hasRealSkin && totalVerts <= MAX_SKINNED_TOTAL_VERTS
+        val allowPartFallback = useDetectedParts || workingSubs.size >= 2
 
         val finalSubs = ArrayList<GlbSubMesh>(workingSubs.size)
         for ((subIdx, ts) in workingSubs.withIndex()) {
@@ -891,7 +893,7 @@ object GlbLoader {
         return out
     }
 
-    /** Retarget arbitrary glTF joint indices (4 influences/vert) into our top 2 normalized humanoid bone roles. */
+    /** Retarget glTF joint indices rigidly (100% weight on 1 collapsed LEGO part bone) so no knees/elbows/skins bend or tear. */
     private fun retargetVertexWeights(
         vCount: Int,
         jointIds: IntArray,
@@ -904,6 +906,16 @@ object GlbLoader {
         val w1 = FloatArray(vCount)
         val roleAcc = FloatArray(GlbBoneRole.COUNT)
 
+        fun collapseToRigidLegoRole(role: Int): Int = when (role) {
+            GlbBoneRole.LEFT_FOREARM.ordinal -> GlbBoneRole.LEFT_UPPER_ARM.ordinal
+            GlbBoneRole.RIGHT_FOREARM.ordinal -> GlbBoneRole.RIGHT_UPPER_ARM.ordinal
+            GlbBoneRole.LEFT_SHIN.ordinal, GlbBoneRole.LEFT_FOOT.ordinal -> GlbBoneRole.LEFT_THIGH.ordinal
+            GlbBoneRole.RIGHT_SHIN.ordinal, GlbBoneRole.RIGHT_FOOT.ordinal -> GlbBoneRole.RIGHT_THIGH.ordinal
+            GlbBoneRole.NECK.ordinal -> GlbBoneRole.HEAD.ordinal
+            GlbBoneRole.SPINE_TORSO.ordinal, GlbBoneRole.CHEST.ordinal -> GlbBoneRole.ROOT_HIPS.ordinal
+            else -> role
+        }
+
         for (vi in 0 until vCount) {
             for (r in 0 until GlbBoneRole.COUNT) roleAcc[r] = 0f
             val base = vi * 4
@@ -911,33 +923,23 @@ object GlbLoader {
                 val wt = if (base + k < jointWeights.size) jointWeights[base + k] else 0f
                 if (wt <= 0.0001f) continue
                 val ji = if (base + k < jointIds.size) jointIds[base + k] else 0
-                val role = if (ji in roleMap.indices) roleMap[ji] else GlbBoneRole.ROOT_HIPS.ordinal
-                roleAcc[role] += wt
+                val rawRole = if (ji in roleMap.indices) roleMap[ji] else GlbBoneRole.ROOT_HIPS.ordinal
+                val rigidRole = collapseToRigidLegoRole(rawRole)
+                roleAcc[rigidRole] += wt
             }
-            var bestR0 = GlbBoneRole.ROOT_HIPS.ordinal; var bestW0 = -1f
-            var bestR1 = GlbBoneRole.ROOT_HIPS.ordinal; var bestW1 = 0f
+            var bestR0 = GlbBoneRole.ROOT_HIPS.ordinal
+            var bestW0 = -1f
             for (r in 0 until GlbBoneRole.COUNT) {
                 val wt = roleAcc[r]
                 if (wt > bestW0) {
-                    bestW1 = bestW0; bestR1 = bestR0
-                    bestW0 = wt; bestR0 = r
-                } else if (wt > bestW1) {
-                    bestW1 = wt; bestR1 = r
+                    bestW0 = wt
+                    bestR0 = r
                 }
             }
-            val safeW0 = bestW0.coerceAtLeast(0f)
-            val safeW1 = bestW1.coerceAtLeast(0f)
-            val sum = safeW0 + safeW1
-            if (sum <= 0.0001f) {
-                b0[vi] = GlbBoneRole.ROOT_HIPS.ordinal.toByte()
-                b1[vi] = GlbBoneRole.ROOT_HIPS.ordinal.toByte()
-                w0[vi] = 1f; w1[vi] = 0f
-            } else {
-                b0[vi] = bestR0.toByte()
-                b1[vi] = bestR1.toByte()
-                w0[vi] = safeW0 / sum
-                w1[vi] = safeW1 / sum
-            }
+            b0[vi] = bestR0.toByte()
+            b1[vi] = bestR0.toByte()
+            w0[vi] = 1f
+            w1[vi] = 0f
         }
         return QuadWeightData(b0, b1, w0, w1)
     }

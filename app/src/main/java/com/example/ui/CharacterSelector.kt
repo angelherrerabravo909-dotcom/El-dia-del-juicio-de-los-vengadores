@@ -883,9 +883,25 @@ private fun MinifigFacePortrait(
             character == PlayableCharacter.SAM_WILSON -> Color(0xFF6B412A)
             character == PlayableCharacter.NAMOR -> Color(0xFFC4723A)
             character == PlayableCharacter.BEAST -> Color(0xFF1C5AA8)
+            character == PlayableCharacter.THANOS -> Color(0xFF7B3FA6)
+            character == PlayableCharacter.HULK -> Color(0xFF839B40)
+            character == PlayableCharacter.RED_HULK -> Color(0xFFD6241E)
+            character == PlayableCharacter.HULK_MAESTRO -> Color(0xFF5A8D4C)
+            character == PlayableCharacter.VENOM -> Color(0xFF14161C)
             character == PlayableCharacter.SHANG_CHI -> Color(0xFFECC4AA)
             character == PlayableCharacter.ANT_MAN -> Color(0xFFBFC6CE)
             character == PlayableCharacter.AVA_STARR -> Color(0xFFE8ECF0)
+            character == PlayableCharacter.LOKI -> Color(0xFFECC49E)
+            character == PlayableCharacter.GHOST_RIDER -> Color(0xFFF5F6F8)
+            character == PlayableCharacter.MOON_KNIGHT -> Color(0xFFF6F8FA)
+            character == PlayableCharacter.SPIDER_TOM -> Color(0xFFD61E1C)
+            character == PlayableCharacter.SPIDER_ANDREW -> Color(0xFFC41A1C)
+            character == PlayableCharacter.SPIDER_MILES -> Color(0xFF14161C)
+            character == PlayableCharacter.DR_STRANGE -> Color(0xFFEAC29E)
+            character == PlayableCharacter.KANG -> Color(0xFF3486BC)
+            character == PlayableCharacter.NIGHTCRAWLER -> Color(0xFF166CCE)
+            character == PlayableCharacter.MYSTIQUE -> Color(0xFF166CCA)
+            character == PlayableCharacter.SHURI -> Color(0xFF14161C)
             else -> Color(0xFFF0C6A8)
         }
 
@@ -1253,6 +1269,214 @@ private fun MinifigFacePortrait(
                 drawCircle(Color(0xFF16161B), radius = w * 0.08f, center = Offset(cx + headW * 0.22f, headTop + headH * 0.94f))
                 drawLine(Color(0xFFE02020), Offset(cx + headW * 0.16f, headTop + headH * 0.89f), Offset(cx + headW * 0.28f, headTop + headH * 0.99f), 2.4f)
                 drawLine(Color(0xFFE02020), Offset(cx + headW * 0.28f, headTop + headH * 0.89f), Offset(cx + headW * 0.16f, headTop + headH * 0.99f), 2.4f)
+            }
+            PlayableCharacter.THANOS -> {
+                // Gold striped helmet framing angry purple Titan face with yellow eyes & chin lines
+                drawRoundRect(Color(0xFFD9AE2C), Offset(headLeft - w * 0.05f, headTop - h * 0.10f), Size(headW + w * 0.10f, headH * 0.44f), CornerRadius(w * 0.16f, w * 0.16f))
+                drawRect(Color(0xFF222C4A), Offset(cx - headW * 0.08f, headTop - h * 0.10f), Size(headW * 0.16f, headH * 0.34f))
+                drawRect(Color(0xFF222C4A), Offset(headLeft + w * 0.02f, headTop - h * 0.06f), Size(headW * 0.14f, headH * 0.32f))
+                drawRect(Color(0xFF222C4A), Offset(headLeft + headW - headW * 0.16f, headTop - h * 0.06f), Size(headW * 0.14f, headH * 0.32f))
+                // Gold cheek guards
+                drawRect(Color(0xFFD9AE2C), Offset(headLeft - w * 0.02f, headTop + headH * 0.22f), Size(headW * 0.14f, headH * 0.78f))
+                drawRect(Color(0xFFD9AE2C), Offset(headLeft + headW - headW * 0.12f, headTop + headH * 0.22f), Size(headW * 0.14f, headH * 0.78f))
+                // Glowing yellow eyes & grimacing white teeth
+                drawOval(Color(0xFFFFDE36), Offset(cx - headW * 0.28f, cy - headH * 0.12f), Size(headW * 0.19f, headH * 0.11f))
+                drawOval(Color(0xFFFFDE36), Offset(cx + headW * 0.09f, cy - headH * 0.12f), Size(headW * 0.19f, headH * 0.11f))
+                drawRoundRect(Color.White, Offset(cx - headW * 0.22f, cy + headH * 0.08f), Size(headW * 0.44f, headH * 0.14f), CornerRadius(4f, 4f))
+                // Chin grooves
+                for (i in -2..2) {
+                    val gx = cx + i * headW * 0.075f
+                    drawLine(Color(0xFF3E185C), Offset(gx, cy + headH * 0.26f), Offset(gx, headTop + headH * 0.94f), 1.8f)
+                }
+                // Gold armor collar
+                drawRoundRect(Color(0xFFD9AE2C), Offset(headLeft + headW * 0.02f, headTop + headH * 0.90f), Size(headW * 0.96f, h * 0.10f), CornerRadius(4f, 4f))
+            }
+            PlayableCharacter.HULK -> {
+                // Spiky black hair, olive green brow, white clenched teeth & purple shorts collar hint
+                val hair = Path().apply {
+                    moveTo(headLeft - w * 0.04f, headTop + headH * 0.30f)
+                    lineTo(headLeft - w * 0.02f, headTop - h * 0.12f)
+                    lineTo(cx - headW * 0.22f, headTop - h * 0.02f)
+                    lineTo(cx, headTop - h * 0.16f)
+                    lineTo(cx + headW * 0.22f, headTop - h * 0.02f)
+                    lineTo(headLeft + headW + w * 0.02f, headTop - h * 0.12f)
+                    lineTo(headLeft + headW + w * 0.04f, headTop + headH * 0.30f)
+                    close()
+                }
+                drawPath(hair, Color(0xFF141518))
+                drawLine(Color(0xFF151618), Offset(cx - headW * 0.32f, cy - headH * 0.16f), Offset(cx - headW * 0.08f, cy - headH * 0.08f), 3.4f)
+                drawLine(Color(0xFF151618), Offset(cx + headW * 0.32f, cy - headH * 0.16f), Offset(cx + headW * 0.08f, cy - headH * 0.08f), 3.4f)
+                drawCircle(Color(0xFF141618), radius = w * 0.044f, center = Offset(cx - headW * 0.19f, cy - headH * 0.01f))
+                drawCircle(Color(0xFF141618), radius = w * 0.044f, center = Offset(cx + headW * 0.19f, cy - headH * 0.01f))
+                drawCircle(Color.White, radius = w * 0.016f, center = Offset(cx - headW * 0.20f, cy - headH * 0.04f))
+                drawCircle(Color.White, radius = w * 0.016f, center = Offset(cx + headW * 0.18f, cy - headH * 0.04f))
+                drawRoundRect(Color.White, Offset(cx - headW * 0.25f, cy + headH * 0.12f), Size(headW * 0.50f, headH * 0.18f), CornerRadius(4f, 4f))
+                drawRoundRect(Color(0xFF1E1E1E), Offset(cx - headW * 0.25f, cy + headH * 0.12f), Size(headW * 0.50f, headH * 0.18f), CornerRadius(4f, 4f), style = Stroke(2f))
+                drawLine(Color(0xFF1E1E1E), Offset(cx - headW * 0.25f, cy + headH * 0.21f), Offset(cx + headW * 0.25f, cy + headH * 0.21f), 1.6f)
+                if (skinIndex == 1) {
+                    drawCircle(Color(0xFF42FF4C), radius = w * 0.44f, center = Offset(cx, cy), style = Stroke(3.2f))
+                }
+            }
+            PlayableCharacter.RED_HULK -> {
+                // Spiky black hair, crimson skin, glowing yellow eyes & fierce white teeth
+                val hair = Path().apply {
+                    moveTo(headLeft - w * 0.04f, headTop + headH * 0.30f)
+                    lineTo(headLeft - w * 0.02f, headTop - h * 0.12f)
+                    lineTo(cx - headW * 0.22f, headTop - h * 0.02f)
+                    lineTo(cx, headTop - h * 0.16f)
+                    lineTo(cx + headW * 0.22f, headTop - h * 0.02f)
+                    lineTo(headLeft + headW + w * 0.02f, headTop - h * 0.12f)
+                    lineTo(headLeft + headW + w * 0.04f, headTop + headH * 0.30f)
+                    close()
+                }
+                drawPath(hair, Color(0xFF141518))
+                drawLine(Color(0xFF180D0E), Offset(cx - headW * 0.32f, cy - headH * 0.16f), Offset(cx - headW * 0.08f, cy - headH * 0.08f), 3.6f)
+                drawLine(Color(0xFF180D0E), Offset(cx + headW * 0.32f, cy - headH * 0.16f), Offset(cx + headW * 0.08f, cy - headH * 0.08f), 3.6f)
+                drawOval(Color(0xFFFFE628), Offset(cx - headW * 0.28f, cy - headH * 0.09f), Size(headW * 0.18f, headH * 0.12f))
+                drawOval(Color(0xFFFFE628), Offset(cx + headW * 0.10f, cy - headH * 0.09f), Size(headW * 0.18f, headH * 0.12f))
+                drawRoundRect(Color.White, Offset(cx - headW * 0.25f, cy + headH * 0.12f), Size(headW * 0.50f, headH * 0.18f), CornerRadius(4f, 4f))
+                drawRoundRect(Color(0xFF180D0E), Offset(cx - headW * 0.25f, cy + headH * 0.12f), Size(headW * 0.50f, headH * 0.18f), CornerRadius(4f, 4f), style = Stroke(2f))
+                if (skinIndex == 1) {
+                    drawCircle(Color(0xFFFF2F24), radius = w * 0.44f, center = Offset(cx, cy), style = Stroke(3.2f))
+                }
+            }
+            PlayableCharacter.HULK_MAESTRO -> {
+                // Darker sage-green brow, white dot eyes, puffy white beard & mustache, gold coin collar!
+                drawLine(Color(0xFF284822), Offset(cx - headW * 0.34f, cy - headH * 0.18f), Offset(cx - headW * 0.06f, cy - headH * 0.08f), 3.6f)
+                drawLine(Color(0xFF284822), Offset(cx + headW * 0.34f, cy - headH * 0.18f), Offset(cx + headW * 0.06f, cy - headH * 0.08f), 3.6f)
+                drawCircle(Color(0xFF121C12), radius = w * 0.044f, center = Offset(cx - headW * 0.18f, cy - headH * 0.02f))
+                drawCircle(Color(0xFF121C12), radius = w * 0.044f, center = Offset(cx + headW * 0.18f, cy - headH * 0.02f))
+                drawCircle(Color.White, radius = w * 0.016f, center = Offset(cx - headW * 0.19f, cy - headH * 0.04f))
+                drawCircle(Color.White, radius = w * 0.016f, center = Offset(cx + headW * 0.17f, cy - headH * 0.04f))
+                // Big puffy white sculpted LEGO beard
+                drawRoundRect(Color(0xFFF2F5FA), Offset(headLeft - w * 0.05f, cy + headH * 0.05f), Size(headW + w * 0.10f, headH * 0.56f), CornerRadius(w * 0.18f, w * 0.18f))
+                drawOval(Color(0xFF1C1616), Offset(cx - headW * 0.18f, cy + headH * 0.10f), Size(headW * 0.36f, headH * 0.16f))
+                drawRect(Color.White, Offset(cx - headW * 0.14f, cy + headH * 0.11f), Size(headW * 0.28f, headH * 0.06f))
+                // Gold coin necklace hint
+                for (i in -2..2) {
+                    drawCircle(Color(0xFFF2C83E), radius = w * 0.045f, center = Offset(cx + i * w * 0.09f, headTop + headH * 0.96f))
+                }
+                if (skinIndex == 1) {
+                    drawCircle(Color(0xFF42FF4C), radius = w * 0.44f, center = Offset(cx, cy), style = Stroke(3.2f))
+                }
+            }
+            PlayableCharacter.VENOM -> {
+                // Glossy black rounded symbiote head, huge curved white eyes, gaping red-gummed fangs & pink tongue!
+                val lEye = Path().apply {
+                    moveTo(cx - headW * 0.38f, cy - headH * 0.30f)
+                    quadraticTo(cx - headW * 0.10f, cy - headH * 0.20f, cx - headW * 0.06f, cy - headH * 0.02f)
+                    quadraticTo(cx - headW * 0.28f, cy - headH * 0.02f, cx - headW * 0.38f, cy - headH * 0.30f)
+                    close()
+                }
+                val rEye = Path().apply {
+                    moveTo(cx + headW * 0.38f, cy - headH * 0.30f)
+                    quadraticTo(cx + headW * 0.10f, cy - headH * 0.20f, cx + headW * 0.06f, cy - headH * 0.02f)
+                    quadraticTo(cx + headW * 0.28f, cy - headH * 0.02f, cx + headW * 0.38f, cy - headH * 0.30f)
+                    close()
+                }
+                drawPath(lEye, Color.White)
+                drawPath(rEye, Color.White)
+                drawOval(Color(0xFF9E181D), Offset(cx - headW * 0.34f, cy + headH * 0.02f), Size(headW * 0.68f, headH * 0.36f))
+                drawRect(Color.White, Offset(cx - headW * 0.26f, cy + headH * 0.05f), Size(headW * 0.52f, headH * 0.08f))
+                // Curling pink tongue
+                drawOval(Color(0xFFF2708C), Offset(cx - headW * 0.04f, cy + headH * 0.14f), Size(headW * 0.16f, headH * 0.34f))
+                // White spider shoulders collar hint
+                drawLine(Color.White, Offset(headLeft + headW * 0.15f, headTop + headH * 0.94f), Offset(headLeft + headW * 0.85f, headTop + headH * 0.94f), 3.0f)
+            }
+            PlayableCharacter.LOKI -> {
+                // Dark hair + tall curved horns + green collar + mischievous eyes & smirk
+                drawRect(Color(0xFF15161A), Offset(headLeft - w * 0.04f, headTop - h * 0.06f), Size(headW + w * 0.08f, headH * 0.34f))
+                drawLine(Color(0xFF15161A), Offset(cx - headW * 0.34f, headTop + headH * 0.04f), Offset(cx - headW * 0.42f, headTop - h * 0.24f), 4.5f)
+                drawLine(Color(0xFF15161A), Offset(cx + headW * 0.34f, headTop + headH * 0.04f), Offset(cx + headW * 0.42f, headTop - h * 0.24f), 4.5f)
+                drawCircle(Color(0xFF111216), radius = w * 0.055f, center = Offset(cx - headW * 0.20f, cy + headH * 0.02f))
+                drawCircle(Color(0xFF111216), radius = w * 0.055f, center = Offset(cx + headW * 0.20f, cy + headH * 0.02f))
+                drawLine(Color(0xFF1A1412), Offset(cx - headW * 0.16f, cy + headH * 0.28f), Offset(cx + headW * 0.20f, cy + headH * 0.22f), 2.5f)
+                drawRect(Color(0xFF164226), Offset(headLeft, headTop + headH * 0.86f), Size(headW, headH * 0.16f))
+            }
+            PlayableCharacter.GHOST_RIDER -> {
+                // Flame crown BEHIND/ABOVE white skull so face stays 100% crisp & uncovered!
+                drawOval(Color(0xFFFF6D12), Offset(headLeft - w * 0.10f, headTop - h * 0.22f), Size(headW + w * 0.20f, headH * 0.46f))
+                drawOval(Color(0xFFFFCC26), Offset(headLeft + w * 0.04f, headTop - h * 0.14f), Size(headW - w * 0.08f, headH * 0.24f))
+                drawRoundRect(Color(0xFFF5F6F8), Offset(headLeft, headTop + headH * 0.08f), Size(headW, headH * 0.90f), CornerRadius(12f, 12f))
+                // Black eye sockets + yellow glowing pupils
+                drawCircle(Color(0xFF141518), radius = w * 0.11f, center = Offset(cx - headW * 0.20f, cy + headH * 0.04f))
+                drawCircle(Color(0xFF141518), radius = w * 0.11f, center = Offset(cx + headW * 0.20f, cy + headH * 0.04f))
+                drawCircle(Color(0xFFFFE02E), radius = w * 0.055f, center = Offset(cx - headW * 0.20f, cy + headH * 0.04f))
+                drawCircle(Color(0xFFFFE02E), radius = w * 0.055f, center = Offset(cx + headW * 0.20f, cy + headH * 0.04f))
+                // Grinning skull teeth
+                drawLine(Color(0xFF141518), Offset(cx - headW * 0.22f, cy + headH * 0.30f), Offset(cx + headW * 0.22f, cy + headH * 0.30f), 2.5f)
+                for (i in -2..2) {
+                    drawLine(Color(0xFF141518), Offset(cx + i * headW * 0.08f, cy + headH * 0.24f), Offset(cx + i * headW * 0.08f, cy + headH * 0.36f), 2f)
+                }
+            }
+            PlayableCharacter.MOON_KNIGHT -> {
+                // White pointed hood + silver crescent on forehead + mummy eye band
+                drawRoundRect(Color(0xFFE6ECF4), Offset(headLeft - w * 0.06f, headTop - h * 0.12f), Size(headW + w * 0.12f, headH * 0.36f), CornerRadius(16f, 16f))
+                drawCircle(Color(0xFF8C96A6), radius = w * 0.08f, center = Offset(cx, headTop + headH * 0.06f), style = Stroke(2.4f))
+                drawRect(Color(0xFF232730), Offset(headLeft + headW * 0.14f, cy - headH * 0.08f), Size(headW * 0.72f, headH * 0.18f))
+                drawOval(Color.White, Offset(cx - headW * 0.28f, cy - headH * 0.04f), Size(headW * 0.22f, headH * 0.11f))
+                drawOval(Color.White, Offset(cx + headW * 0.06f, cy - headH * 0.04f), Size(headW * 0.22f, headH * 0.11f))
+            }
+            PlayableCharacter.SPIDER_TOM -> {
+                // Webbed red mask + squinted black-rimmed white lenses
+                drawOval(Color(0xFF111216), Offset(cx - headW * 0.36f, cy - headH * 0.16f), Size(headW * 0.32f, headH * 0.22f))
+                drawOval(Color(0xFF111216), Offset(cx + headW * 0.04f, cy - headH * 0.16f), Size(headW * 0.32f, headH * 0.22f))
+                drawOval(Color.White, Offset(cx - headW * 0.31f, cy - headH * 0.11f), Size(headW * 0.22f, headH * 0.13f))
+                drawOval(Color.White, Offset(cx + headW * 0.09f, cy - headH * 0.11f), Size(headW * 0.22f, headH * 0.13f))
+            }
+            PlayableCharacter.SPIDER_ANDREW -> {
+                // Large expressive white TASM2 eyes with thin black rims
+                drawOval(Color(0xFF121318), Offset(cx - headW * 0.40f, cy - headH * 0.26f), Size(headW * 0.36f, headH * 0.34f))
+                drawOval(Color(0xFF121318), Offset(cx + headW * 0.04f, cy - headH * 0.26f), Size(headW * 0.36f, headH * 0.34f))
+                drawOval(Color.White, Offset(cx - headW * 0.36f, cy - headH * 0.22f), Size(headW * 0.28f, headH * 0.26f))
+                drawOval(Color.White, Offset(cx + headW * 0.08f, cy - headH * 0.22f), Size(headW * 0.28f, headH * 0.26f))
+            }
+            PlayableCharacter.SPIDER_MILES -> {
+                // Jet-black suit with crisp crimson-rimmed white eyes
+                drawOval(Color(0xFFD62020), Offset(cx - headW * 0.39f, cy - headH * 0.24f), Size(headW * 0.34f, headH * 0.28f))
+                drawOval(Color(0xFFD62020), Offset(cx + headW * 0.05f, cy - headH * 0.24f), Size(headW * 0.34f, headH * 0.28f))
+                drawOval(Color.White, Offset(cx - headW * 0.33f, cy - headH * 0.18f), Size(headW * 0.23f, headH * 0.17f))
+                drawOval(Color.White, Offset(cx + headW * 0.10f, cy - headH * 0.18f), Size(headW * 0.23f, headH * 0.17f))
+            }
+            PlayableCharacter.DR_STRANGE -> {
+                // Black hair + grey temples + goatee + red cloak collar hint
+                drawRect(Color(0xFF16181C), Offset(headLeft - w * 0.02f, headTop - h * 0.08f), Size(headW + w * 0.04f, headH * 0.28f))
+                drawRect(Color(0xFFB4BAC2), Offset(headLeft - w * 0.02f, headTop + headH * 0.12f), Size(headW * 0.14f, headH * 0.16f))
+                drawRect(Color(0xFFB4BAC2), Offset(headLeft + headW - headW * 0.12f, headTop + headH * 0.12f), Size(headW * 0.14f, headH * 0.16f))
+                drawCircle(Color(0xFF15161A), radius = w * 0.055f, center = Offset(cx - headW * 0.20f, cy + headH * 0.02f))
+                drawCircle(Color(0xFF15161A), radius = w * 0.055f, center = Offset(cx + headW * 0.20f, cy + headH * 0.02f))
+                drawRect(Color(0xFF1E1A18), Offset(cx - headW * 0.16f, cy + headH * 0.24f), Size(headW * 0.32f, headH * 0.12f))
+                drawRect(Color(0xFFB8141A), Offset(headLeft - w * 0.06f, headTop + headH * 0.86f), Size(headW + w * 0.12f, headH * 0.18f))
+            }
+            PlayableCharacter.KANG -> {
+                // Rounded magenta-purple helmet + blue visor face + glowing pink-white eyes
+                drawRoundRect(Color(0xFFAA268A), Offset(headLeft - w * 0.06f, headTop - h * 0.08f), Size(headW + w * 0.12f, headH * 0.34f), CornerRadius(14f, 14f))
+                drawOval(Color(0xFFFFD8F0), Offset(cx - headW * 0.29f, cy - headH * 0.04f), Size(headW * 0.20f, headH * 0.12f))
+                drawOval(Color(0xFFFFD8F0), Offset(cx + headW * 0.09f, cy - headH * 0.04f), Size(headW * 0.20f, headH * 0.12f))
+                drawLine(Color(0xFF142E58), Offset(cx - headW * 0.14f, headTop + headH * 0.20f), Offset(cx - headW * 0.14f, headTop + headH * 0.92f), 2.2f)
+                drawLine(Color(0xFF142E58), Offset(cx + headW * 0.14f, headTop + headH * 0.20f), Offset(cx + headW * 0.14f, headTop + headH * 0.92f), 2.2f)
+            }
+            PlayableCharacter.NIGHTCRAWLER -> {
+                // Dark grey hair + cobalt-blue face + glowing yellow eyes + pointed ears
+                drawRect(Color(0xFF5A5E66), Offset(headLeft - w * 0.04f, headTop - h * 0.08f), Size(headW + w * 0.08f, headH * 0.30f))
+                drawCircle(Color(0xFFFFE234), radius = w * 0.07f, center = Offset(cx - headW * 0.20f, cy + headH * 0.02f))
+                drawCircle(Color(0xFFFFE234), radius = w * 0.07f, center = Offset(cx + headW * 0.20f, cy + headH * 0.02f))
+                drawLine(Color(0xFF0A244A), Offset(cx - headW * 0.18f, cy + headH * 0.26f), Offset(cx + headW * 0.18f, cy + headH * 0.26f), 2.4f)
+            }
+            PlayableCharacter.MYSTIQUE -> {
+                // Wavy auburn-orange hair + skull tiara + cobalt face + fierce yellow eyes
+                drawRoundRect(Color(0xFFC63E18), Offset(headLeft - w * 0.10f, headTop - h * 0.12f), Size(headW + w * 0.20f, headH * 0.42f), CornerRadius(14f, 14f))
+                drawCircle(Color(0xFFF2F4F8), radius = w * 0.06f, center = Offset(cx, headTop + headH * 0.10f))
+                drawCircle(Color(0xFFFFE234), radius = w * 0.065f, center = Offset(cx - headW * 0.20f, cy + headH * 0.08f))
+                drawCircle(Color(0xFFFFE234), radius = w * 0.065f, center = Offset(cx + headW * 0.20f, cy + headH * 0.08f))
+            }
+            PlayableCharacter.SHURI -> {
+                // Black Panther cat ears + silver-gold forehead accents + crisp white eye slits
+                drawLine(Color(0xFF14161C), Offset(cx - headW * 0.36f, headTop + headH * 0.08f), Offset(cx - headW * 0.28f, headTop - h * 0.22f), 5.5f)
+                drawLine(Color(0xFF14161C), Offset(cx + headW * 0.36f, headTop + headH * 0.08f), Offset(cx + headW * 0.28f, headTop - h * 0.22f), 5.5f)
+                drawOval(Color.White, Offset(cx - headW * 0.30f, cy - headH * 0.06f), Size(headW * 0.20f, headH * 0.10f))
+                drawOval(Color.White, Offset(cx + headW * 0.10f, cy - headH * 0.06f), Size(headW * 0.20f, headH * 0.10f))
+                drawRect(Color(0xFFDFB848), Offset(headLeft + headW * 0.18f, headTop + headH * 0.86f), Size(headW * 0.64f, headH * 0.12f))
             }
             else -> {
                 // Hair cap for Reed, Sue, Johnny, Wolverine, Magneto, Thor, Steve Rogers

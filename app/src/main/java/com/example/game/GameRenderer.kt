@@ -66,10 +66,29 @@ class GameRenderer(
     private lateinit var figHeadMesh: GlMesh
     private lateinit var figHandMesh: GlMesh
     private lateinit var figLegMesh: GlMesh
+    private lateinit var minifigArmL: GlMesh
+    private lateinit var minifigArmR: GlMesh
+    private lateinit var minifigWavyHair: GlMesh
+    private lateinit var minifigClassicHair: GlMesh
+    private lateinit var minifigLokiHair: GlMesh
+    private lateinit var minifigLokiHornL: GlMesh
+    private lateinit var minifigLokiHornR: GlMesh
+    private lateinit var minifigHood: GlMesh
+    private lateinit var minifigFlameInner: GlMesh
+    private lateinit var minifigFlameOuter: GlMesh
+    private lateinit var minifigKangHelmet: GlMesh
+    private lateinit var minifigHighCollar: GlMesh
+    private lateinit var minifigCape: GlMesh
+    private lateinit var minifigMoonCrescent: GlMesh
+    private lateinit var minifigBackwardCap: GlMesh
+    private lateinit var minifigBraidsL: GlMesh
+    private lateinit var minifigBraidsR: GlMesh
     private lateinit var wolvHairMesh: GlMesh
     private lateinit var wolvClawMesh: GlMesh
     private lateinit var magHairMesh: GlMesh
     private lateinit var magCapeMesh: GlMesh
+    private val newHeroHeadMat = FloatArray(16)
+    private val newHeroArmMat = FloatArray(16)
     // Tierra-828 & Baxter Building meshes
     private lateinit var baxterLowerMesh: GlMesh
     private lateinit var baxterUpperMesh: GlMesh
@@ -89,6 +108,22 @@ class GameRenderer(
     private lateinit var rockMesh: GlMesh
     private lateinit var islandMesh: GlMesh
     private lateinit var smoothCylMesh: GlMesh
+    // Exact orthographic-turnaround sculpted LEGO BigFig base meshes
+    private lateinit var bigFigTorsoMesh: GlMesh
+    private lateinit var bigFigPelvisMesh: GlMesh
+    private lateinit var bigFigLegShortsL: GlMesh
+    private lateinit var bigFigLegShortsR: GlMesh
+    private lateinit var bigFigLegLowerL: GlMesh
+    private lateinit var bigFigLegLowerR: GlMesh
+    private lateinit var bigFigArmL: GlMesh
+    private lateinit var bigFigArmR: GlMesh
+    private lateinit var bigFigHandL: GlMesh
+    private lateinit var bigFigHandR: GlMesh
+    private lateinit var bigFigHeadMesh: GlMesh
+    private lateinit var bigFigHairMesh: GlMesh
+    private val bigFigLeftHandMat = FloatArray(16)
+    private val bigFigRightHandMat = FloatArray(16)
+    private val bigFigHeadMat = FloatArray(16)
 
     // Textures
     private var texPlanet = 0
@@ -198,6 +233,50 @@ class GameRenderer(
     private var texCyclopsFace = 0
     private var texCyclopsTorso = 0
     private var texCyclopsLegs = 0
+    // New authentic LEGO Marvel Super Heroes BigFig textures
+    private var texThanosFace = 0
+    private var texThanosArmor = 0
+    private var texThanosShorts = 0
+    // 11 new classic LEGO minifigure textures
+    private var texLokiFace = 0; private var texLokiBody = 0; private var texLokiLegs = 0
+    private var texGhostFace = 0; private var texGhostBody = 0; private var texGhostLegs = 0
+    private var texMoonFace = 0; private var texMoonBody = 0; private var texMoonLegs = 0
+    private var texTomFace = 0; private var texTomBody = 0; private var texTomLegs = 0
+    private var texAndrewFace = 0; private var texAndrewBody = 0; private var texAndrewLegs = 0
+    private var texMilesFace = 0; private var texMilesBody = 0; private var texMilesLegs = 0
+    private var texStrangeFace = 0; private var texStrangeBody = 0; private var texStrangeLegs = 0
+    private var texKangFace = 0; private var texKangBody = 0; private var texKangLegs = 0
+    private var texNightFace = 0; private var texNightBody = 0; private var texNightLegs = 0
+    private var texMystiqueFace = 0; private var texMystiqueBody = 0; private var texMystiqueLegs = 0
+    private var texShuriFace = 0; private var texShuriBody = 0; private var texShuriLegs = 0
+    private var texHulkFace = 0
+    private var texHulkChest = 0
+    private var texHulkShorts = 0
+    private var texRedHulkFace = 0
+    private var texRedHulkChest = 0
+    private var texMaestroFace = 0
+    private var texMaestroChest = 0
+    private var texMaestroShorts = 0
+    private var texVenomFace = 0
+    private var texVenomChest = 0
+    private var texThingBigFace = 0
+    private var texThingBigChest = 0
+    private var texThingBigShorts = 0
+    private var texBeastBigFace = 0
+    private var texBeastBigFaceGlasses = 0
+    private var texBeastBigChest = 0
+    private var texBeastBigShorts = 0
+    private var texGroundCrack = 0
+    // 3 Custom LEGO Citizen NPC procedural textures
+    private var texCitGuyFace = 0
+    private var texCitGuyBody = 0
+    private var texCitGuyLegs = 0
+    private var texCitGirlFace = 0
+    private var texCitGirlBody = 0
+    private var texCitGirlLegs = 0
+    private var texCitCopFace = 0
+    private var texCitCopBody = 0
+    private var texCitCopLegs = 0
     // Battleworld high-res procedural textures
     private var texBwWater = 0
     private var texBwStone = 0
@@ -274,10 +353,27 @@ class GameRenderer(
             skyDome = MeshBuilders.buildSphere(stacks = 14, slices = 24, invertNormals = true)
             limbMesh = MeshBuilders.buildCylinder(slices = 10, topRadius = 0.5f, bottomRadius = 0.40f)
             hexMesh = MeshBuilders.buildHexPrism()
-            figTorsoMesh = MeshBuilders.buildMinifigTorso()
-            figHeadMesh = MeshBuilders.buildMinifigHead()
-            figHandMesh = MeshBuilders.buildMinifigHand()
-            figLegMesh = MeshBuilders.buildMinifigLeg()
+            figTorsoMesh = MinifigMeshes.buildTorso()
+            figHeadMesh = MinifigMeshes.buildHead()
+            figHandMesh = MinifigMeshes.buildHand()
+            figLegMesh = MinifigMeshes.buildLeg()
+            minifigArmL = MinifigMeshes.buildArm(-1f)
+            minifigArmR = MinifigMeshes.buildArm(1f)
+            minifigWavyHair = MinifigMeshes.buildWavyHair()
+            minifigClassicHair = MinifigMeshes.buildClassicHair()
+            minifigLokiHair = MinifigMeshes.buildLokiHair()
+            minifigLokiHornL = MinifigMeshes.buildLokiHorn(-1f)
+            minifigLokiHornR = MinifigMeshes.buildLokiHorn(1f)
+            minifigHood = MinifigMeshes.buildHood()
+            minifigFlameInner = MinifigMeshes.buildGhostRiderFlamesInner()
+            minifigFlameOuter = MinifigMeshes.buildGhostRiderFlamesOuter()
+            minifigKangHelmet = MinifigMeshes.buildKangHelmet()
+            minifigHighCollar = MinifigMeshes.buildHighCollar()
+            minifigCape = MinifigMeshes.buildCape()
+            minifigMoonCrescent = MinifigMeshes.buildCrescent()
+            minifigBackwardCap = MinifigMeshes.buildBackwardCap()
+            minifigBraidsL = MinifigMeshes.buildBraidedPigtail(-1f)
+            minifigBraidsR = MinifigMeshes.buildBraidedPigtail(1f)
             wolvHairMesh = MeshBuilders.buildWolverineHair()
             wolvClawMesh = MeshBuilders.buildWolverineClaw()
             magHairMesh = MeshBuilders.buildMagnetoHair()
@@ -308,6 +404,18 @@ class GameRenderer(
             rockMesh = MeshBuilders.buildSculptedRock(stacks = 10, slices = 18, seed = 3)
             islandMesh = MeshBuilders.buildOrganicIsland(slices = 44)
             smoothCylMesh = MeshBuilders.buildSmoothCylinder(slices = 28)
+            bigFigTorsoMesh = BigFigMeshes.buildTorso()
+            bigFigPelvisMesh = BigFigMeshes.buildPelvis()
+            bigFigLegShortsL = BigFigMeshes.buildLegShorts(-1f)
+            bigFigLegShortsR = BigFigMeshes.buildLegShorts(1f)
+            bigFigLegLowerL = BigFigMeshes.buildLegLowerAndFoot(-1f)
+            bigFigLegLowerR = BigFigMeshes.buildLegLowerAndFoot(1f)
+            bigFigArmL = BigFigMeshes.buildArm(-1f)
+            bigFigArmR = BigFigMeshes.buildArm(1f)
+            bigFigHandL = BigFigMeshes.buildHand(-1f)
+            bigFigHandR = BigFigMeshes.buildHand(1f)
+            bigFigHeadMesh = BigFigMeshes.buildHead()
+            bigFigHairMesh = BigFigMeshes.buildHair()
 
             texPlanet = ProceduralTextures.loadPlanetTexture(context)
             texBuildingConcrete = ProceduralTextures.createBuildingTexture(0)
@@ -409,6 +517,69 @@ class GameRenderer(
             texCyclopsFace = ProceduralTextures.createCyclopsFaceTexture()
             texCyclopsTorso = ProceduralTextures.createCyclopsTorsoTexture()
             texCyclopsLegs = ProceduralTextures.createCyclopsLegAtlasTexture()
+            texThanosFace = BigFigTextures.createThanosFaceTexture()
+            texThanosArmor = BigFigTextures.createThanosArmorTexture()
+            texThanosShorts = BigFigTextures.createThanosShortsTexture()
+            texHulkFace = BigFigTextures.createHulkFaceTexture()
+            texHulkChest = BigFigTextures.createHulkChestTexture()
+            texHulkShorts = BigFigTextures.createHulkShortsTexture()
+            texRedHulkFace = BigFigTextures.createRedHulkFaceTexture()
+            texRedHulkChest = BigFigTextures.createRedHulkChestTexture()
+            texMaestroFace = BigFigTextures.createMaestroFaceTexture()
+            texMaestroChest = BigFigTextures.createMaestroChestTexture()
+            texMaestroShorts = BigFigTextures.createMaestroShortsTexture()
+            texVenomFace = BigFigTextures.createVenomFaceTexture()
+            texVenomChest = BigFigTextures.createVenomChestTexture()
+            texThingBigFace = BigFigTextures.createThingFaceTexture()
+            texThingBigChest = BigFigTextures.createThingChestTexture()
+            texThingBigShorts = BigFigTextures.createThingShortsTexture()
+            texBeastBigFace = BigFigTextures.createBeastFaceTexture(glasses = false)
+            texBeastBigFaceGlasses = BigFigTextures.createBeastFaceTexture(glasses = true)
+            texBeastBigChest = BigFigTextures.createBeastChestTexture()
+            texBeastBigShorts = BigFigTextures.createBeastShortsTexture()
+            texGroundCrack = BigFigTextures.createGroundCrackTexture()
+            texLokiFace = NewHeroesTextures.createLokiFace()
+            texLokiBody = NewHeroesTextures.createLokiBody()
+            texLokiLegs = NewHeroesTextures.createLokiLegs()
+            texGhostFace = NewHeroesTextures.createGhostRiderFace()
+            texGhostBody = NewHeroesTextures.createGhostRiderBody()
+            texGhostLegs = NewHeroesTextures.createGhostRiderLegs()
+            texMoonFace = NewHeroesTextures.createMoonKnightFace()
+            texMoonBody = NewHeroesTextures.createMoonKnightBody()
+            texMoonLegs = NewHeroesTextures.createMoonKnightLegs()
+            texTomFace = NewHeroesTextures.createTomSpiderFace()
+            texTomBody = NewHeroesTextures.createTomSpiderBody()
+            texTomLegs = NewHeroesTextures.createTomSpiderLegs()
+            texAndrewFace = NewHeroesTextures.createAndrewSpiderFace()
+            texAndrewBody = NewHeroesTextures.createAndrewSpiderBody()
+            texAndrewLegs = NewHeroesTextures.createAndrewSpiderLegs()
+            texMilesFace = NewHeroesTextures.createMilesSpiderFace()
+            texMilesBody = NewHeroesTextures.createMilesSpiderBody()
+            texMilesLegs = NewHeroesTextures.createMilesSpiderLegs()
+            texStrangeFace = NewHeroesTextures.createStrangeFace()
+            texStrangeBody = NewHeroesTextures.createStrangeBody()
+            texStrangeLegs = NewHeroesTextures.createStrangeLegs()
+            texKangFace = NewHeroesTextures.createKangFace()
+            texKangBody = NewHeroesTextures.createKangBody()
+            texKangLegs = NewHeroesTextures.createKangLegs()
+            texNightFace = NewHeroesTextures.createNightcrawlerFace()
+            texNightBody = NewHeroesTextures.createNightcrawlerBody()
+            texNightLegs = NewHeroesTextures.createNightcrawlerLegs()
+            texMystiqueFace = NewHeroesTextures.createMystiqueFace()
+            texMystiqueBody = NewHeroesTextures.createMystiqueBody()
+            texMystiqueLegs = NewHeroesTextures.createMystiqueLegs()
+            texShuriFace = NewHeroesTextures.createShuriFace()
+            texShuriBody = NewHeroesTextures.createShuriBody()
+            texShuriLegs = NewHeroesTextures.createShuriLegs()
+            texCitGuyFace = CitizenTextures.createRaglanGuyFace()
+            texCitGuyBody = CitizenTextures.createRaglanGuyBody()
+            texCitGuyLegs = CitizenTextures.createRaglanGuyLegs()
+            texCitGirlFace = CitizenTextures.createYellowCapGirlFace()
+            texCitGirlBody = CitizenTextures.createYellowCapGirlBody()
+            texCitGirlLegs = CitizenTextures.createYellowCapGirlLegs()
+            texCitCopFace = CitizenTextures.createPoliceFace()
+            texCitCopBody = CitizenTextures.createPoliceBody()
+            texCitCopLegs = CitizenTextures.createPoliceLegs()
             texBwWater = BattleworldTextures.createWaterTexture()
             texBwStone = BattleworldTextures.createStoneCastleTexture()
             texBwSand = BattleworldTextures.createSandstonePyramidTexture()
@@ -648,6 +819,7 @@ class GameRenderer(
                     drawTransparentEffects()
                 }
             }
+            drawCitizensAndBattleFighters()
         } catch (t: Throwable) {
             Log.e("GameRenderer", "onDrawFrame error", t)
         }
@@ -2106,6 +2278,7 @@ class GameRenderer(
     private fun drawTrafficCars(cars: List<TrafficCar> = engine.trafficCars, modernStyle: Boolean = false) {
         val spin = (engine.timeSeconds * 210f) % 360f
         for (c in cars) {
+            if (c.exploded) continue
             if (engine.isDrivingVehicle && c === engine.parkedVehicle) continue
             val bob = if (c.flying) sin(engine.timeSeconds * 2.8f + c.bobPhase) * 0.28f else 0f
             val yaw = c.yawOverrideDeg ?: when {
@@ -3790,6 +3963,29 @@ class GameRenderer(
             PlayableCharacter.AVA_STARR -> drawAvaStarrMinifig(pose, skin)
             PlayableCharacter.YELENA -> drawYelenaMinifig(pose, skin)
             PlayableCharacter.CYCLOPS -> drawCyclopsMinifig(pose, skin)
+            PlayableCharacter.THANOS -> drawThanosBigFig(pose, skin)
+            PlayableCharacter.HULK -> drawHulkBigFig(pose, skin, variant = 0)
+            PlayableCharacter.RED_HULK -> drawHulkBigFig(pose, skin, variant = 1)
+            PlayableCharacter.HULK_MAESTRO -> drawHulkBigFig(pose, skin, variant = 2)
+            PlayableCharacter.VENOM -> drawVenomBigFig(pose, skin)
+            PlayableCharacter.LOKI,
+            PlayableCharacter.GHOST_RIDER,
+            PlayableCharacter.MOON_KNIGHT,
+            PlayableCharacter.SPIDER_TOM,
+            PlayableCharacter.SPIDER_ANDREW,
+            PlayableCharacter.SPIDER_MILES,
+            PlayableCharacter.DR_STRANGE,
+            PlayableCharacter.KANG,
+            PlayableCharacter.NIGHTCRAWLER,
+            PlayableCharacter.SHURI -> drawNewMinifigHero(pose, character)
+            PlayableCharacter.MYSTIQUE -> {
+                val disg = if (pose === engine.pose) engine.mystiqueDisguise else null
+                if (disg != null) {
+                    drawPlayableHero(pose, disg, 0)
+                } else {
+                    drawNewMinifigHero(pose, PlayableCharacter.MYSTIQUE)
+                }
+            }
             PlayableCharacter.CUSTOM_GLB -> drawCustomGlbHero(pose)
         }
     }
@@ -4486,129 +4682,839 @@ class GameRenderer(
         GLES20.glUniform1f(wUseTex, 1f); GLES20.glUniform3f(wColor, 1f, 1f, 1f)
     }
 
-    /** Chunky royal-blue Beast ("Bestia") BigFig matching 7cm vs 4cm reference: horned blue mane, grey sideburns, glasses skin, yellow X-belt & white claws! */
-    private fun drawBeastBigFig(pose: PlayerRenderPose, skin: Int) {
-        val sqY = pose.squashY.coerceIn(0.76f, 1.22f)
-        val sqXZ = 1f / sqrt(sqY)
-        val withGlasses = skin == 1
-
-        GLES20.glUniform1f(wUseTex, 1f)
+    /**
+     * Shared sculpted LEGO Marvel Super Heroes BigFig body matching authentic 7cm vs 4cm proportions:
+     * wide barrel chest, cylindrical shoulder drums, thick rounded muscular arms, real C-grip LEGO hands,
+     * sculpted shorts/pelvis, and wide flat-footed straight hip-hinged legs (NO bent knees!).
+     */
+    private fun drawLegoBigFigBody(
+        pose: PlayerRenderPose,
+        skinR: Float, skinG: Float, skinB: Float,
+        legTex: Int,
+        chestTex: Int,
+        faceTex: Int,
+        shortsTex: Int,
+        shortsR: Float, shortsG: Float, shortsB: Float,
+        armR: Float = skinR, armG: Float = skinG, armB: Float = skinB,
+        handR: Float = skinR, handG: Float = skinG, handB: Float = skinB,
+        specStr: Float = 0.85f,
+        specPow: Float = 44f,
+        scaleX: Float = 1.56f,
+        scaleY: Float = 1.56f,
+        scaleZ: Float = 1.56f,
+        isArmorLegs: Boolean = false,
+        drawBracers: Boolean = false,
+        toeLineColor: Triple<Float, Float, Float>? = null,
+        onExtraProps: ((FloatArray, FloatArray) -> Unit)? = null
+    ) {
+        val isPlayerSelf = pose === engine.pose
         GLES20.glUniform2f(wUvScale, 1f, 1f)
-        GLES20.glUniform1f(wSpecStr, 0.62f)
-        GLES20.glUniform1f(wSpecPow, 24f)
-        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
-        GLES20.glUniform3f(wEmissive, pose.hitFlash * 0.9f, pose.hitFlash * 0.18f, pose.hitFlash * 0.12f)
+        GLES20.glUniform1f(wSpecStr, specStr)
+        GLES20.glUniform1f(wSpecPow, specPow)
+        val em = if (isPlayerSelf && engine.isHulk100 && (
+                engine.selectedCharacter == PlayableCharacter.HULK ||
+                    engine.selectedCharacter == PlayableCharacter.RED_HULK ||
+                    engine.selectedCharacter == PlayableCharacter.HULK_MAESTRO
+                )
+        ) 0.22f else 0f
+        val emRed = engine.selectedCharacter == PlayableCharacter.RED_HULK
+        GLES20.glUniform3f(
+            wEmissive,
+            pose.hitFlash * 0.9f + if (emRed) em else 0f,
+            pose.hitFlash * 0.18f + if (!emRed) em else 0f,
+            pose.hitFlash * 0.12f
+        )
 
         Matrix.setIdentityM(playerMat, 0)
         Matrix.translateM(playerMat, 0, pose.x, pose.y, pose.z)
         Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
-        Matrix.scaleM(playerMat, 0, 1.44f * sqXZ, 1.36f * sqY, 1.36f * sqXZ)
+        Matrix.scaleM(playerMat, 0, scaleX, scaleY, scaleZ)
 
-        // Blue furry pelvis
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBeastFur)
-        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 0.72f, 0f)
-        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.74f, 0.26f, 0.38f)
-        uploadWorldAndDraw(boxMesh)
-
-        // Wide blue furry legs + 4-5 white claw nubs across front toes!
-        for (s in floatArrayOf(-1f, 1f)) {
-            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.24f, 0.62f, 0f)
-            Matrix.rotateM(torsoMat, 0, if (s < 0) pose.leftLegPitch else pose.rightLegPitch, 1f, 0f, 0f)
+        // 1. Sculpted BigFig pelvis / shorts block (exact rounded rear glute curve + front fold!)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        if (shortsTex != 0) {
             GLES20.glUniform1f(wUseTex, 1f)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBeastFur)
-            Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, -0.22f, 0f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.30f, 0.38f, 0.32f)
-            uploadWorldAndDraw(boxMesh)
-            Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, -0.48f, 0.05f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.32f, 0.24f, 0.40f)
-            uploadWorldAndDraw(boxMesh)
-            // White foot claws along bottom front
+            GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shortsTex)
+        } else {
             GLES20.glUniform1f(wUseTex, 0f)
-            GLES20.glUniform3f(wColor, 0.96f, 0.97f, 1.0f)
-            for (ci in -2..2) {
-                Matrix.translateM(tempMat, 0, torsoMat, 0, ci * 0.055f, -0.56f, 0.25f)
-                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.036f, 0.065f, 0.06f)
+            GLES20.glUniform3f(wColor, shortsR, shortsG, shortsB)
+        }
+        System.arraycopy(playerMat, 0, modelMat, 0, 16)
+        uploadWorldAndDraw(bigFigPelvisMesh)
+
+        // 2. Sculpted crouched-stance rigid hip-hinged legs + torn cuffs + huge 5-toed flat feet!
+        for (s in floatArrayOf(-1f, 1f)) {
+            val isLeft = s < 0f
+            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.23f, 0.68f, -0.03f)
+            Matrix.rotateM(torsoMat, 0, if (isLeft) pose.leftLegPitch else pose.rightLegPitch, 1f, 0f, 0f)
+            System.arraycopy(torsoMat, 0, modelMat, 0, 16)
+
+            // Upper shorts thigh with sculpted jagged torn cuff lip
+            if (shortsTex != 0) {
+                GLES20.glUniform1f(wUseTex, 1f)
+                GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shortsTex)
+            } else {
+                GLES20.glUniform1f(wUseTex, 0f)
+                GLES20.glUniform3f(wColor, shortsR, shortsG, shortsB)
+            }
+            uploadWorldAndDraw(if (isLeft) bigFigLegShortsL else bigFigLegShortsR)
+
+            // Lower bare muscular knee/calf sweeping back + huge flat square-front 5-toed foot (sole at y=0.0!)
+            if (isArmorLegs && legTex != 0) {
+                GLES20.glUniform1f(wUseTex, 1f)
+                GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, legTex)
+            } else {
+                GLES20.glUniform1f(wUseTex, 0f)
+                GLES20.glUniform3f(wColor, skinR, skinG, skinB)
+            }
+            uploadWorldAndDraw(if (isLeft) bigFigLegLowerL else bigFigLegLowerR)
+        }
+
+        // 3. Massive hunched V-tapered BigFig torso (pec slabs, 6-pack abs, spine trench, scapula blades!)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, chestTex)
+        System.arraycopy(playerMat, 0, modelMat, 0, 16)
+        uploadWorldAndDraw(bigFigTorsoMesh)
+
+        // 4. Squat recessed rounded-cylinder BigFig head nestled between the trapezius collars!
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, faceTex)
+        Matrix.translateM(bigFigHeadMat, 0, playerMat, 0, 0f, 1.59f + pose.headBobY, 0.14f)
+        Matrix.rotateM(bigFigHeadMat, 0, pose.headYawDeg.coerceIn(-28f, 28f), 0f, 1f, 0f)
+        System.arraycopy(bigFigHeadMat, 0, modelMat, 0, 16)
+        uploadWorldAndDraw(bigFigHeadMesh)
+
+        // 5. Huge curved muscular BigFig arms (flat shoulder pin seam!) + chunky octagonal C-grip hands!
+        for (s in floatArrayOf(-1f, 1f)) {
+            val isLeft = s < 0f
+            val armPitch = if (isLeft) pose.leftArmPitch else pose.rightArmPitch
+            val armRoll = if (isLeft) pose.leftArmRoll else pose.rightArmRoll
+            Matrix.translateM(tempMat, 0, playerMat, 0, s * 0.50f, 1.38f, -0.04f)
+            Matrix.rotateM(tempMat, 0, armPitch, 1f, 0f, 0f)
+            Matrix.rotateM(tempMat, 0, s * (armRoll * 0.25f), 0f, 0f, 1f)
+
+            GLES20.glUniform1f(wUseTex, 0f)
+            GLES20.glUniform3f(wColor, armR, armG, armB)
+            System.arraycopy(tempMat, 0, modelMat, 0, 16)
+            uploadWorldAndDraw(if (isLeft) bigFigArmL else bigFigArmR)
+
+            // Maestro gold double-ridged arm bracer cuff around thick forearm
+            if (drawBracers) {
+                GLES20.glUniform3f(wColor, 0.86f, 0.68f, 0.24f)
+                Matrix.translateM(modelMat, 0, tempMat, 0, s * 0.23f, -0.62f, 0.15f)
+                Matrix.rotateM(modelMat, 0, -24f, 1f, 0f, 0f)
+                Matrix.scaleM(modelMat, 0, 0.21f, 0.085f, 0.22f)
+                uploadWorldAndDraw(smoothCylMesh)
+            }
+
+            // Chunky octagonal beveled LEGO BigFig C-grip hand attached cleanly at wrist seam!
+            val targetHandMat = if (isLeft) bigFigLeftHandMat else bigFigRightHandMat
+            Matrix.translateM(targetHandMat, 0, tempMat, 0, s * 0.23f, -0.74f, 0.22f)
+            Matrix.rotateM(targetHandMat, 0, -20f, 1f, 0f, 0f)
+            Matrix.rotateM(targetHandMat, 0, s * -14f, 0f, 1f, 0f)
+            GLES20.glUniform3f(wColor, handR, handG, handB)
+            System.arraycopy(targetHandMat, 0, modelMat, 0, 16)
+            uploadWorldAndDraw(if (isLeft) bigFigHandL else bigFigHandR)
+        }
+
+        // 6. Character-specific sculpted hair, helmet, beard, tongue, Gauntlet, sword, & aura!
+        onExtraProps?.invoke(playerMat, bigFigHeadMat)
+
+        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+        GLES20.glUniform1f(wUseTex, 1f)
+    }
+
+    /** Pulsing translucent glowing aura shell + rising spinning rings for 100% Hulk/Red Hulk/Maestro mode! */
+    private fun drawBigFigAura(root: FloatArray, isRed: Boolean) {
+        val t = engine.timeSeconds
+        val ar = if (isRed) 1.0f else 0.18f
+        val ag = if (isRed) 0.16f else 1.0f
+        val ab = if (isRed) 0.08f else 0.28f
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+        GLES20.glDepthMask(false)
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, ar, ag, ab)
+        GLES20.glUniform3f(wEmissive, ar * 1.4f, ag * 1.4f, ab * 1.4f)
+        GLES20.glUniform1f(wAlpha, 0.36f + 0.14f * sin(t * 7.5f))
+        // Two rising swirling gamma/heat energy rings
+        for (i in 0..2) {
+            val phase = ((t * 1.4f + i * 0.33f) % 1f)
+            val ry = 0.22f + phase * 1.95f
+            val rScale = 0.85f + sin(phase * 3.14f) * 0.32f
+            Matrix.translateM(modelMat, 0, root, 0, 0f, ry, 0f)
+            Matrix.rotateM(modelMat, 0, t * 140f + i * 60f, 0f, 1f, 0f)
+            Matrix.rotateM(modelMat, 0, 90f, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, rScale, rScale, 0.14f)
+            uploadWorldAndDraw(torusRingMesh)
+        }
+        // Subtle glowing flame aura halo around shoulders/back
+        GLES20.glUniform1f(wAlpha, 0.16f + 0.07f * sin(t * 11f))
+        Matrix.translateM(modelMat, 0, root, 0, 0f, 1.10f, 0f)
+        val hs = 1.04f + 0.05f * sin(t * 9f)
+        Matrix.scaleM(modelMat, 0, hs * 0.88f, hs * 1.18f, hs * 0.72f)
+        uploadWorldAndDraw(sphereLo)
+        GLES20.glUniform1f(wAlpha, 1f)
+        GLES20.glDepthMask(true)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+    }
+
+    /** Authentic LEGO Marvel BigFig THANOS: golden striped helmet, pauldrons, 6-stone red-gold Gauntlet & double-bladed sword! */
+    private fun drawThanosBigFig(pose: PlayerRenderPose, skin: Int) {
+        drawLegoBigFigBody(
+            pose = pose,
+            skinR = 0.48f, skinG = 0.24f, skinB = 0.65f,
+            legTex = texThanosShorts,
+            chestTex = texThanosArmor,
+            faceTex = texThanosFace,
+            shortsTex = texThanosShorts,
+            shortsR = 0.14f, shortsG = 0.17f, shortsB = 0.27f,
+            armR = 0.48f, armG = 0.24f, armB = 0.65f,
+            handR = 0.78f, handG = 0.14f, handB = 0.12f, // Red-gold Infinity Gauntlet!
+            specStr = 0.94f, specPow = 60f,
+            scaleX = 1.60f, scaleY = 1.60f, scaleZ = 1.60f,
+            isArmorLegs = true
+        ) { root, headMat ->
+            GLES20.glUniform1f(wUseTex, 0f)
+            // Gold armored dome helmet with 3 dark navy vertical bands seated cleanly over bigFigHeadMesh
+            GLES20.glUniform3f(wColor, 0.88f, 0.70f, 0.18f)
+            Matrix.translateM(tempMat, 0, headMat, 0, 0f, 0.16f, -0.02f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.265f, 0.185f, 0.265f)
+            uploadWorldAndDraw(sphereLo)
+            GLES20.glUniform3f(wColor, 0.14f, 0.18f, 0.30f)
+            for (i in -1..1) {
+                Matrix.translateM(tempMat, 0, headMat, 0, i * 0.105f, 0.20f, -0.01f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.052f, 0.175f, 0.29f)
                 uploadWorldAndDraw(boxMesh)
             }
-            GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+            // Broad gold shoulder pauldrons hugging the flat BigFig shoulders
+            GLES20.glUniform3f(wColor, 0.88f, 0.70f, 0.18f)
+            for (s in floatArrayOf(-1f, 1f)) {
+                Matrix.translateM(tempMat, 0, root, 0, s * 0.56f, 1.50f, -0.04f)
+                Matrix.rotateM(tempMat, 0, s * -16f, 0f, 0f, 1f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.30f, 0.12f, 0.42f)
+                uploadWorldAndDraw(boxMesh)
+            }
+            // Gold armored collar plates wrapping the upper trapezius back
+            Matrix.translateM(tempMat, 0, root, 0, 0f, 1.44f, -0.22f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.46f, 0.16f, 0.20f)
+            uploadWorldAndDraw(sphereLo)
+
+            // RIGHT HAND: Red-Gold Nano/Infinity Gauntlet LOCKED directly onto moving bigFigRightHandMat!
+            val stoneColors = arrayOf(
+                Triple(0.76f, 0.18f, 1.0f), // Power (purple)
+                Triple(0.14f, 0.58f, 1.0f), // Space (blue)
+                Triple(1.0f, 0.14f, 0.20f), // Reality (red)
+                Triple(1.0f, 0.58f, 0.08f), // Soul (orange)
+                Triple(0.14f, 1.0f, 0.42f), // Time (green)
+                Triple(1.0f, 0.90f, 0.16f)  // Mind (yellow)
+            )
+            // Gold wrist cuff rim on gauntlet
+            GLES20.glUniform3f(wColor, 0.90f, 0.72f, 0.20f)
+            Matrix.translateM(modelMat, 0, bigFigRightHandMat, 0, 0f, -0.03f, 0f)
+            Matrix.scaleM(modelMat, 0, 0.19f, 0.09f, 0.20f)
+            uploadWorldAndDraw(smoothCylMesh)
+            // Glowing 6 Infinity Stones across back knuckles of gauntlet!
+            for (gi in 0 until 6) {
+                val sc = stoneColors[gi]
+                val selected = engine.selectedInfinityStone == gi
+                GLES20.glUniform3f(wColor, sc.first, sc.second, sc.third)
+                GLES20.glUniform3f(
+                    wEmissive,
+                    sc.first * if (selected) 1.6f else 1.0f,
+                    sc.second * if (selected) 1.6f else 1.0f,
+                    sc.third * if (selected) 1.6f else 1.0f
+                )
+                val gz = if (gi == 5) 0f else ((gi - 2f) * 0.068f)
+                val gy = if (gi == 5) -0.17f else -0.26f
+                val gx = if (gi == 5) 0.20f else 0.23f
+                Matrix.translateM(modelMat, 0, bigFigRightHandMat, 0, gx, gy, gz)
+                val sr = if (gi == 5) 0.056f else 0.038f
+                Matrix.scaleM(modelMat, 0, sr, sr, sr)
+                uploadWorldAndDraw(sphereLo)
+            }
+            GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+
+            // LEFT HAND: Giant Thanos Double-Bladed Sword LOCKED inside bigFigLeftHandMat C-grip cavity!
+            Matrix.translateM(tempMat, 0, bigFigLeftHandMat, 0, -0.01f, -0.23f, 0.0f)
+            Matrix.rotateM(tempMat, 0, 12f, 1f, 0f, 0f)
+            Matrix.rotateM(tempMat, 0, -10f, 0f, 0f, 1f)
+            // Gold hilt grip inside C-claw
+            GLES20.glUniform3f(wColor, 0.88f, 0.70f, 0.18f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.055f, 0.36f, 0.055f)
+            uploadWorldAndDraw(smoothCylMesh)
+            // Top & bottom giant silver blades
+            GLES20.glUniform3f(wColor, 0.78f, 0.80f, 0.84f)
+            for (dir in floatArrayOf(-1f, 1f)) {
+                Matrix.translateM(modelMat, 0, tempMat, 0, 0f, dir * 0.68f, 0f)
+                Matrix.scaleM(modelMat, 0, 0.04f, 0.96f, 0.22f)
+                uploadWorldAndDraw(boxMesh)
+            }
+        }
+    }
+
+    /**
+     * Authentic LEGO Marvel BigFig Hulks matching the exact 4-view turnaround + uploaded photos:
+     * variant 0 = HULK (olive green, shaggy black sculpted hair, purple Avengers shorts)
+     * variant 1 = RED_HULK (crimson red, shaggy black sculpted hair, glowing yellow eyes, black shorts)
+     * variant 2 = HULK_MAESTRO (darker sage green, white sculpted hair & beard, gold necklace, gold arm bracers, torn dark shorts)
+     */
+    private fun drawHulkBigFig(pose: PlayerRenderPose, skin: Int, variant: Int) {
+        val isRed = variant == 1
+        val isMaestro = variant == 2
+        val sr = if (isRed) 0.86f else if (isMaestro) 0.35f else 0.50f
+        val sg = if (isRed) 0.13f else if (isMaestro) 0.56f else 0.59f
+        val sb = if (isRed) 0.10f else if (isMaestro) 0.29f else 0.23f
+        val faceTex = if (isRed) texRedHulkFace else if (isMaestro) texMaestroFace else texHulkFace
+        val chestTex = if (isRed) texRedHulkChest else if (isMaestro) texMaestroChest else texHulkChest
+        val shortsTex = if (isRed) 0 else if (isMaestro) texMaestroShorts else texHulkShorts
+        val power100 = (pose === engine.pose && engine.isHulk100) || skin == 1
+
+        drawLegoBigFigBody(
+            pose = pose,
+            skinR = sr, skinG = sg, skinB = sb,
+            legTex = 0,
+            chestTex = chestTex,
+            faceTex = faceTex,
+            shortsTex = shortsTex,
+            shortsR = 0.09f, shortsG = 0.09f, shortsB = 0.11f,
+            specStr = if (isRed) 0.90f else 0.78f,
+            specPow = if (isRed) 48f else 36f,
+            scaleX = if (isMaestro) 1.60f else 1.56f,
+            scaleY = if (isMaestro) 1.60f else 1.56f,
+            scaleZ = if (isMaestro) 1.60f else 1.56f,
+            drawBracers = isMaestro
+        ) { root, headMat ->
+            GLES20.glUniform1f(wUseTex, 0f)
+            if (isMaestro) {
+                // Exact sculpted turnaround hair cap + full puffy beard & flowing mustache in snow white!
+                GLES20.glUniform3f(wColor, 0.93f, 0.94f, 0.96f)
+                Matrix.translateM(modelMat, 0, headMat, 0, 0f, 0.02f, 0f)
+                uploadWorldAndDraw(bigFigHairMesh)
+                // Main full sculpted chest beard puff
+                Matrix.translateM(tempMat, 0, headMat, 0, 0f, -0.22f, 0.20f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.30f, 0.24f, 0.20f)
+                uploadWorldAndDraw(sphereLo)
+                // Flowing mustache side wings
+                for (s in floatArrayOf(-1f, 1f)) {
+                    Matrix.translateM(tempMat, 0, headMat, 0, s * 0.20f, -0.10f, 0.16f)
+                    Matrix.rotateM(tempMat, 0, s * -20f, 0f, 0f, 1f)
+                    Matrix.scaleM(modelMat, 0, tempMat, 0, 0.14f, 0.19f, 0.15f)
+                    uploadWorldAndDraw(sphereLo)
+                }
+                // Gold medallion collar ring draped across upper sculpted pecs
+                GLES20.glUniform3f(wColor, 0.94f, 0.78f, 0.24f)
+                Matrix.translateM(tempMat, 0, root, 0, 0f, 1.44f, 0.18f)
+                Matrix.rotateM(tempMat, 0, 68f, 1f, 0f, 0f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.34f, 0.32f, 0.12f)
+                uploadWorldAndDraw(torusRingMesh)
+            } else {
+                // EXACT sculpted shaggy layered hair cap from the 4-view turnaround!
+                GLES20.glUniform3f(wColor, 0.08f, 0.08f, 0.10f)
+                Matrix.translateM(modelMat, 0, headMat, 0, 0f, 0.02f, 0f)
+                uploadWorldAndDraw(bigFigHairMesh)
+            }
+            // Pulsing glowing GREEN or RED 100% power aura!
+            if (power100) {
+                drawBigFigAura(root, isRed = isRed)
+            }
+        }
+    }
+
+    /** Authentic glossy jet-black LEGO Marvel BigFig VENOM on the sculpted turnaround base! */
+    private fun drawVenomBigFig(pose: PlayerRenderPose, skin: Int) {
+        drawLegoBigFigBody(
+            pose = pose,
+            skinR = 0.07f, skinG = 0.075f, skinB = 0.095f,
+            legTex = 0,
+            chestTex = texVenomChest,
+            faceTex = texVenomFace,
+            shortsTex = 0,
+            shortsR = 0.06f, shortsG = 0.065f, shortsB = 0.085f,
+            specStr = 1.0f, specPow = 86f,
+            scaleX = 1.56f, scaleY = 1.56f, scaleZ = 1.56f
+        ) { _, headMat ->
+            GLES20.glUniform1f(wUseTex, 0f)
+            // Rounded glossy symbiote dome top (no flat LEGO stud!)
+            GLES20.glUniform3f(wColor, 0.07f, 0.075f, 0.095f)
+            Matrix.translateM(tempMat, 0, headMat, 0, 0f, 0.16f, -0.01f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.24f, 0.16f, 0.24f)
+            uploadWorldAndDraw(sphereLo)
+            // Iconic curling pink symbiote tongue hanging out of jaws!
+            GLES20.glUniform3f(wColor, 0.94f, 0.44f, 0.54f)
+            Matrix.translateM(tempMat, 0, headMat, 0, 0.03f, -0.14f, 0.25f)
+            Matrix.rotateM(tempMat, 0, 28f, 1f, 0f, 0f)
+            Matrix.rotateM(tempMat, 0, -14f, 0f, 0f, 1f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.07f, 0.23f, 0.045f)
+            uploadWorldAndDraw(sphereLo)
+        }
+    }
+
+    /** Redesigned authentic LEGO Marvel BigFig BESTIA (Beast) on the sculpted turnaround base! */
+    private fun drawBeastBigFig(pose: PlayerRenderPose, skin: Int) {
+        val withGlasses = skin == 1
+        drawLegoBigFigBody(
+            pose = pose,
+            skinR = 0.13f, skinG = 0.38f, skinB = 0.74f,
+            legTex = 0,
+            chestTex = texBeastBigChest,
+            faceTex = if (withGlasses) texBeastBigFaceGlasses else texBeastBigFace,
+            shortsTex = texBeastBigShorts,
+            shortsR = 0.95f, shortsG = 0.82f, shortsB = 0.16f,
+            specStr = 0.72f, specPow = 32f,
+            scaleX = 1.54f, scaleY = 1.54f, scaleZ = 1.54f
+        ) { _, headMat ->
+            GLES20.glUniform1f(wUseTex, 0f)
+            // Sculpted wild royal-blue Beast mane using the exact BigFig hairpiece + horned ear tufts!
+            GLES20.glUniform3f(wColor, 0.13f, 0.39f, 0.76f)
+            Matrix.translateM(modelMat, 0, headMat, 0, 0f, 0.02f, 0f)
+            uploadWorldAndDraw(bigFigHairMesh)
+            for (s in floatArrayOf(-1f, 1f)) {
+                Matrix.translateM(tempMat, 0, headMat, 0, s * 0.22f, 0.24f, -0.02f)
+                Matrix.rotateM(tempMat, 0, s * -28f, 0f, 0f, 1f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.11f, 0.19f, 0.11f)
+                uploadWorldAndDraw(coneMesh)
+                // Dark charcoal sideburns
+                GLES20.glUniform3f(wColor, 0.18f, 0.21f, 0.28f)
+                Matrix.translateM(tempMat, 0, headMat, 0, s * 0.23f, -0.04f, 0.03f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.095f, 0.18f, 0.13f)
+                uploadWorldAndDraw(sphereLo)
+                GLES20.glUniform3f(wColor, 0.13f, 0.39f, 0.76f)
+            }
+        }
+    }
+
+    /** Shared classic 4-view LEGO minifigure renderer for all 11 new heroes with flush sculpted accessories. */
+    private fun drawNewMinifigHero(pose: PlayerRenderPose, c: PlayableCharacter) {
+        val isSelf = (pose === engine.pose)
+        val lokiGold = isSelf && engine.isLokiGolden && c == PlayableCharacter.LOKI
+        val strangeSup = isSelf && engine.isStrangeSupreme && c == PlayableCharacter.DR_STRANGE
+        val strangeShield = isSelf && engine.isStrangeShield && c == PlayableCharacter.DR_STRANGE
+        val spiderBoost = isSelf && engine.isSpiderBoost && (c == PlayableCharacter.SPIDER_TOM || c == PlayableCharacter.SPIDER_ANDREW)
+        val shuriSurge = isSelf && engine.isShuriSurge && c == PlayableCharacter.SHURI
+
+        val faceTex: Int; val bodyTex: Int; val legTex: Int
+        val armR: Float; val armG: Float; val armB: Float
+        val handR: Float; val handG: Float; val handB: Float
+        val waistR: Float; val waistG: Float; val waistB: Float
+        val hipR: Float; val hipG: Float; val hipB: Float
+        when (c) {
+            PlayableCharacter.LOKI -> {
+                faceTex = texLokiFace; bodyTex = texLokiBody; legTex = texLokiLegs
+                armR = 0.09f; armG = 0.26f; armB = 0.15f
+                handR = 0.92f; handG = 0.76f; handB = 0.62f
+                waistR = 0.08f; waistG = 0.22f; waistB = 0.13f
+                hipR = 0.08f; hipG = 0.22f; hipB = 0.13f
+            }
+            PlayableCharacter.GHOST_RIDER -> {
+                faceTex = texGhostFace; bodyTex = texGhostBody; legTex = texGhostLegs
+                armR = 0.08f; armG = 0.08f; armB = 0.10f
+                handR = 0.09f; handG = 0.09f; handB = 0.11f
+                waistR = 0.08f; waistG = 0.08f; waistB = 0.10f
+                hipR = 0.08f; hipG = 0.08f; hipB = 0.10f
+            }
+            PlayableCharacter.MOON_KNIGHT -> {
+                faceTex = texMoonFace; bodyTex = texMoonBody; legTex = texMoonLegs
+                armR = 0.96f; armG = 0.97f; armB = 0.99f
+                handR = 0.97f; handG = 0.97f; handB = 0.99f
+                waistR = 0.94f; waistG = 0.95f; waistB = 0.98f
+                hipR = 0.92f; hipG = 0.93f; hipB = 0.96f
+            }
+            PlayableCharacter.SPIDER_TOM -> {
+                faceTex = texTomFace; bodyTex = texTomBody; legTex = texTomLegs
+                armR = 0.84f; armG = 0.12f; armB = 0.12f
+                handR = 0.84f; handG = 0.12f; handB = 0.12f
+                waistR = 0.08f; waistG = 0.17f; waistB = 0.42f
+                hipR = 0.08f; hipG = 0.17f; hipB = 0.42f
+            }
+            PlayableCharacter.SPIDER_ANDREW -> {
+                faceTex = texAndrewFace; bodyTex = texAndrewBody; legTex = texAndrewLegs
+                armR = 0.07f; armG = 0.15f; armB = 0.34f
+                handR = 0.78f; handG = 0.11f; handB = 0.12f
+                waistR = 0.07f; waistG = 0.15f; waistB = 0.34f
+                hipR = 0.07f; hipG = 0.15f; hipB = 0.34f
+            }
+            PlayableCharacter.SPIDER_MILES -> {
+                faceTex = texMilesFace; bodyTex = texMilesBody; legTex = texMilesLegs
+                armR = 0.08f; armG = 0.08f; armB = 0.10f
+                handR = 0.84f; handG = 0.13f; handB = 0.13f
+                waistR = 0.08f; waistG = 0.08f; waistB = 0.10f
+                hipR = 0.08f; hipG = 0.08f; hipB = 0.10f
+            }
+            PlayableCharacter.DR_STRANGE -> {
+                faceTex = texStrangeFace; bodyTex = texStrangeBody; legTex = texStrangeLegs
+                armR = 0.08f; armG = 0.22f; armB = 0.44f
+                handR = 0.92f; handG = 0.76f; handB = 0.62f
+                waistR = 0.07f; waistG = 0.18f; waistB = 0.38f
+                hipR = 0.07f; hipG = 0.18f; hipB = 0.38f
+            }
+            PlayableCharacter.KANG -> {
+                faceTex = texKangFace; bodyTex = texKangBody; legTex = texKangLegs
+                armR = 0.11f; armG = 0.66f; armB = 0.22f
+                handR = 0.66f; handG = 0.15f; handB = 0.52f
+                waistR = 0.11f; waistG = 0.66f; waistB = 0.22f
+                hipR = 0.11f; hipG = 0.66f; hipB = 0.22f
+            }
+            PlayableCharacter.NIGHTCRAWLER -> {
+                faceTex = texNightFace; bodyTex = texNightBody; legTex = texNightLegs
+                armR = 0.08f; armG = 0.09f; armB = 0.11f
+                handR = 0.09f; handG = 0.10f; handB = 0.12f
+                waistR = 0.09f; waistG = 0.42f; waistB = 0.82f
+                hipR = 0.08f; hipG = 0.09f; hipB = 0.11f
+            }
+            PlayableCharacter.MYSTIQUE -> {
+                faceTex = texMystiqueFace; bodyTex = texMystiqueBody; legTex = texMystiqueLegs
+                armR = 0.95f; armG = 0.96f; armB = 0.98f
+                handR = 0.09f; handG = 0.42f; handB = 0.82f
+                waistR = 0.92f; waistG = 0.94f; waistB = 0.97f
+                hipR = 0.92f; hipG = 0.94f; hipB = 0.97f
+            }
+            else -> { // SHURI
+                faceTex = texShuriFace; bodyTex = texShuriBody; legTex = texShuriLegs
+                armR = 0.08f; armG = 0.09f; armB = 0.11f
+                handR = 0.09f; handG = 0.10f; handB = 0.12f
+                waistR = 0.08f; waistG = 0.09f; waistB = 0.11f
+                hipR = 0.08f; hipG = 0.09f; hipB = 0.11f
+            }
         }
 
-        // Broad furry barrel chest
-        GLES20.glUniform1f(wUseTex, 1f)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBeastFur)
-        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.20f, 0f)
-        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.98f, 0.78f, 0.56f)
-        uploadWorldAndDraw(boxMesh)
+        val sqY = pose.squashY.coerceIn(0.74f, 1.24f)
+        val sqXZ = 1f / sqrt(sqY)
+        val emR = when {
+            pose.hitFlash > 0.05f -> pose.hitFlash * 0.9f
+            lokiGold -> 0.62f
+            strangeSup -> 0.34f
+            shuriSurge -> 0.36f
+            spiderBoost -> 0.22f
+            else -> 0f
+        }
+        val emG = when {
+            pose.hitFlash > 0.05f -> pose.hitFlash * 0.15f
+            lokiGold -> 0.46f
+            strangeSup -> 0.10f
+            shuriSurge -> 0.08f
+            spiderBoost -> 0.05f
+            else -> 0f
+        }
+        val emB = when {
+            pose.hitFlash > 0.05f -> pose.hitFlash * 0.15f
+            lokiGold -> 0.06f
+            strangeSup -> 0.58f
+            shuriSurge -> 0.54f
+            spiderBoost -> 0.08f
+            else -> 0f
+        }
 
-        // Bright yellow X-Men utility belt + red buckle with black X!
+        GLES20.glUniform1f(wAlpha, 1f)
+        GLES20.glUniform1f(wSpecStr, if (lokiGold) 1.0f else 0.90f)
+        GLES20.glUniform1f(wSpecPow, if (lokiGold) 76f else 52f)
+        GLES20.glUniform3f(wEmissive, emR, emG, emB)
+        GLES20.glUniform2f(wUvScale, 1f, 1f)
+
+        // Exact proven vertical stacking matching drawSpiderMan / drawCyclopsMinifig (feet flush at y = 0!)
+        Matrix.setIdentityM(playerMat, 0)
+        Matrix.translateM(playerMat, 0, pose.x, pose.y, pose.z)
+        Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
+        Matrix.scaleM(playerMat, 0, sqXZ, sqY, sqXZ)
+        Matrix.translateM(playerMat, 0, 0f, 0.78f, 0f)
+        Matrix.rotateM(playerMat, 0, pose.bodyRollDeg, 0f, 0f, 1f)
+        Matrix.rotateM(playerMat, 0, pose.bodyPitchDeg, 1f, 0f, 0f)
+        Matrix.translateM(playerMat, 0, 0f, -0.78f, 0f)
+
+        // 1. Flat pelvis / waist block & center hip divider
         GLES20.glUniform1f(wUseTex, 0f)
-        GLES20.glUniform3f(wColor, 0.96f, 0.84f, 0.16f)
-        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 0.82f, 0f)
-        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.80f, 0.13f, 0.42f)
+        if (lokiGold) {
+            GLES20.glUniform3f(wColor, 0.96f, 0.76f, 0.18f)
+        } else {
+            GLES20.glUniform3f(wColor, waistR, waistG, waistB)
+        }
+        Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 0.70f, 0f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.58f, 0.14f, 0.26f)
         uploadWorldAndDraw(boxMesh)
-        // Red square buckle
-        GLES20.glUniform3f(wColor, 0.84f, 0.10f, 0.12f)
-        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0f, 0.215f)
-        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.18f, 0.16f, 0.04f)
+        if (!lokiGold) GLES20.glUniform3f(wColor, hipR, hipG, hipB)
+        Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 0.56f, 0f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.048f, 0.20f, 0.24f)
         uploadWorldAndDraw(boxMesh)
-        // Black X bars
-        GLES20.glUniform3f(wColor, 0.06f, 0.06f, 0.08f)
-        for (ang in floatArrayOf(45f, -45f)) {
-            Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0f, 0.242f)
-            Matrix.rotateM(tempMat, 0, ang, 0f, 0f, 1f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.17f, 0.036f, 0.02f)
-            uploadWorldAndDraw(boxMesh)
+
+        // 2. Classic LEGO legs (rounded hip pivot at y=0.62, flat soles flush at y=0.00!)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, legTex)
+        GLES20.glUniform1f(wUseTex, 1f)
+        if (lokiGold) GLES20.glUniform3f(wColor, 1.0f, 0.84f, 0.28f) else GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        for (side in floatArrayOf(-1f, 1f)) {
+            val pitch = if (side < 0f) pose.leftLegPitch else pose.rightLegPitch
+            Matrix.translateM(tempMat, 0, playerMat, 0, side * 0.148f, 0.62f, 0f)
+            Matrix.rotateM(tempMat, 0, pitch, 1f, 0f, 0f)
+            System.arraycopy(tempMat, 0, modelMat, 0, 16)
+            uploadWorldAndDraw(figLegMesh)
         }
 
-        // Head with optional round black glasses!
+        // 3. Beveled trapezoid torso (centered at y=1.03, bottom=0.76 flush on pelvis, top=1.30)
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.03f, 0f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bodyTex)
         GLES20.glUniform1f(wUseTex, 1f)
-        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (withGlasses) texBeastFaceGlasses else texBeastFace)
-        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.72f + pose.headBobY, 0.08f)
-        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1.12f, 1.06f, 1.12f)
+        if (lokiGold) GLES20.glUniform3f(wColor, 1.0f, 0.84f, 0.26f) else GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        System.arraycopy(torsoMat, 0, modelMat, 0, 16)
+        uploadWorldAndDraw(figTorsoMesh)
+
+        // 4. Smooth tubular bent LEGO arms pinned cleanly inside shoulders + wrist pins + solid C-grip hands
+        GLES20.glUniform1f(wUseTex, 0f)
+        for (side in floatArrayOf(-1f, 1f)) {
+            val pitch = if (side < 0f) pose.leftArmPitch else pose.rightArmPitch
+            val rawRoll = if (side < 0f) pose.leftArmRoll else pose.rightArmRoll
+            // Negate roll so positive leftArmRoll flares OUTWARD (-X), never clipping inside chest!
+            val roll = (-rawRoll * 0.58f).coerceIn(if (side < 0f) -40f else -8f, if (side < 0f) 8f else 40f)
+            Matrix.translateM(newHeroArmMat, 0, playerMat, 0, side * 0.252f, 1.225f, 0f)
+            Matrix.rotateM(newHeroArmMat, 0, roll, 0f, 0f, 1f)
+            Matrix.rotateM(newHeroArmMat, 0, pitch, 1f, 0f, 0f)
+            if (lokiGold) GLES20.glUniform3f(wColor, 0.98f, 0.78f, 0.18f) else GLES20.glUniform3f(wColor, armR, armG, armB)
+            System.arraycopy(newHeroArmMat, 0, modelMat, 0, 16)
+            uploadWorldAndDraw(if (side < 0f) minifigArmL else minifigArmR)
+
+            // Wrist cuff pin & solid C-grip hand attached cleanly at buildArm's exact wrist end (side*0.098, -0.43, 0.075)
+            if (lokiGold) GLES20.glUniform3f(wColor, 1.0f, 0.84f, 0.24f) else GLES20.glUniform3f(wColor, handR, handG, handB)
+            Matrix.translateM(tempMat, 0, newHeroArmMat, 0, side * 0.098f, -0.445f, 0.078f)
+            Matrix.rotateM(tempMat, 0, -18f, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.088f, 0.095f, 0.088f)
+            uploadWorldAndDraw(limbMesh)
+
+            Matrix.translateM(tempMat, 0, newHeroArmMat, 0, side * 0.098f, -0.525f, 0.115f)
+            Matrix.rotateM(tempMat, 0, -22f, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.96f, 0.96f, 0.96f)
+            uploadWorldAndDraw(figHandMesh)
+        }
+
+        // 5. Smooth cylindrical LEGO head seated flush on torso neck deck (y=1.545, neck bottom=1.29)
+        Matrix.translateM(newHeroHeadMat, 0, playerMat, 0, 0f, 1.545f + pose.headBobY, 0f)
+        Matrix.rotateM(newHeroHeadMat, 0, pose.headYawDeg, 0f, 1f, 0f)
+        Matrix.rotateM(newHeroHeadMat, 0, pose.headPitchDeg, 1f, 0f, 0f)
+        Matrix.scaleM(newHeroHeadMat, 0, 1.05f, 1.04f, 1.05f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, faceTex)
+        GLES20.glUniform1f(wUseTex, 1f)
+        if (lokiGold) GLES20.glUniform3f(wColor, 1.0f, 0.86f, 0.32f) else GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        System.arraycopy(newHeroHeadMat, 0, modelMat, 0, 16)
         uploadWorldAndDraw(figHeadMesh)
 
-        // Sculpted wild horned blue mane + dark grey sideburn tufts!
+        // 6. Character-specific sculpted accessories — double-sided where open shells are visible!
         GLES20.glUniform1f(wUseTex, 0f)
-        GLES20.glUniform3f(wColor, 0.13f, 0.39f, 0.72f)
-        Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, 0.20f, -0.06f)
-        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.56f, 0.24f, 0.48f)
-        uploadWorldAndDraw(boxMesh)
-        for (s in floatArrayOf(-1f, 1f)) {
-            // Swept-up horn tufts
-            Matrix.translateM(tempMat, 0, torsoMat, 0, s * 0.27f, 0.25f, -0.02f)
-            Matrix.rotateM(tempMat, 0, s * -22f, 0f, 0f, 1f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.22f, 0.24f, 0.36f)
-            uploadWorldAndDraw(boxMesh)
-            // Lower cheeks fur framing face
-            Matrix.translateM(tempMat, 0, torsoMat, 0, s * 0.28f, -0.04f, -0.06f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.14f, 0.32f, 0.30f)
-            uploadWorldAndDraw(boxMesh)
-            // Dark charcoal-grey sideburn tufts flanking both ears
-            GLES20.glUniform3f(wColor, 0.18f, 0.21f, 0.26f)
-            Matrix.translateM(tempMat, 0, torsoMat, 0, s * 0.28f, 0.06f, 0.08f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.14f, 0.16f, 0.16f)
-            uploadWorldAndDraw(boxMesh)
-            GLES20.glUniform3f(wColor, 0.13f, 0.39f, 0.72f)
-        }
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        when (c) {
+            PlayableCharacter.LOKI -> {
+                // Dark green draped cloak + thick wrapped scarf stole matching HL-0113
+                if (lokiGold) GLES20.glUniform3f(wColor, 0.96f, 0.74f, 0.14f) else GLES20.glUniform3f(wColor, 0.08f, 0.25f, 0.14f)
+                Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 1.29f, -0.14f)
+                System.arraycopy(tempMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigCape)
+                // Wrapped neck scarf cowl resting flush on torso shoulders
+                Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 1.30f, 0f)
+                Matrix.rotateM(tempMat, 0, 90f, 1f, 0f, 0f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.31f, 0.25f, 0.45f)
+                uploadWorldAndDraw(torusRingMesh)
+                // Flowing shoulder-length black hair hugging head seamlessly
+                if (lokiGold) GLES20.glUniform3f(wColor, 0.98f, 0.80f, 0.18f) else GLES20.glUniform3f(wColor, 0.07f, 0.07f, 0.09f)
+                System.arraycopy(newHeroHeadMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigLokiHair)
+                // Dark metallic headband + sleek curved tapering horns attached flush to temples
+                if (lokiGold) GLES20.glUniform3f(wColor, 1.0f, 0.84f, 0.16f) else GLES20.glUniform3f(wColor, 0.10f, 0.11f, 0.12f)
+                Matrix.translateM(tempMat, 0, newHeroHeadMat, 0, 0f, 0.145f, 0.02f)
+                Matrix.rotateM(tempMat, 0, 90f, 1f, 0f, 0f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.27f, 0.26f, 0.30f)
+                uploadWorldAndDraw(torusRingMesh)
+                for (s in floatArrayOf(-1f, 1f)) {
+                    Matrix.translateM(tempMat, 0, newHeroHeadMat, 0, s * 0.195f, 0.145f, 0.08f)
+                    Matrix.rotateM(tempMat, 0, 16f, 1f, 0f, 0f)
+                    System.arraycopy(tempMat, 0, modelMat, 0, 16)
+                    uploadWorldAndDraw(if (s < 0f) minifigLokiHornL else minifigLokiHornR)
+                }
+            }
+            PlayableCharacter.GHOST_RIDER -> {
+                // Full blazing flame head wrapping ENTIRE crown, back & sides down to jawline (matches sh267.original.jpeg!)
+                val flicker = sin(engine.timeSeconds * 14f)
+                val pulseY = 1.0f + flicker * 0.045f
+                val pulseXZ = 1.0f + sin(engine.timeSeconds * 11f) * 0.025f
+                val swayYaw = sin(engine.timeSeconds * 8.5f) * 2.5f
 
-        // Huge muscular articulated blue furry arms & claw hands!
-        GLES20.glUniform1f(wUseTex, 1f)
-        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texBeastFur)
-        for (s in floatArrayOf(-1f, 1f)) {
-            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.58f, 1.40f, 0f)
-            Matrix.rotateM(torsoMat, 0, if (s < 0) pose.leftArmPitch else pose.rightArmPitch, 1f, 0f, 0f)
-            Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.28f, 0.28f, 0.28f)
-            uploadWorldAndDraw(sphereLo)
-            Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, -0.34f, 0.06f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.36f, 0.68f, 0.36f)
-            uploadWorldAndDraw(boxMesh)
-            Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, -0.78f, 0.10f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.42f, 0.32f, 0.42f)
-            uploadWorldAndDraw(boxMesh)
+                // 1. Hot solid glowing golden-yellow inner flame core hugging skull tightly
+                GLES20.glUniform1f(wAlpha, 1f)
+                GLES20.glUniform3f(wColor, 1.0f, 0.86f, 0.16f)
+                GLES20.glUniform3f(wEmissive, 1.0f, 0.72f, 0.10f)
+                Matrix.translateM(tempMat, 0, newHeroHeadMat, 0, 0f, 0f, 0f)
+                Matrix.rotateM(tempMat, 0, swayYaw * 0.5f, 0f, 1f, 0f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, pulseXZ, pulseY, pulseXZ)
+                uploadWorldAndDraw(minifigFlameInner)
+
+                // 2. Sculpted translucent bright fiery orange outer flame mane enveloping whole top/sides/back
+                GLES20.glEnable(GLES20.GL_BLEND)
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                GLES20.glDepthMask(false)
+                GLES20.glUniform1f(wAlpha, 0.72f)
+                GLES20.glUniform3f(wColor, 1.0f, 0.42f, 0.03f)
+                GLES20.glUniform3f(wEmissive, 1.0f, 0.44f, 0.05f)
+                Matrix.translateM(tempMat, 0, newHeroHeadMat, 0, 0f, 0f, 0f)
+                Matrix.rotateM(tempMat, 0, -swayYaw, 0f, 1f, 0f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 1.01f + flicker * 0.03f, 1.02f - flicker * 0.04f, 1.01f)
+                uploadWorldAndDraw(minifigFlameOuter)
+
+                GLES20.glUniform1f(wAlpha, 1f)
+                GLES20.glDepthMask(true)
+                GLES20.glDisable(GLES20.GL_BLEND)
+                GLES20.glUniform3f(wEmissive, emR, emG, emB)
+            }
+            PlayableCharacter.MOON_KNIGHT -> {
+                // Smooth white sculpted hood + silver crescent forehead emblem + flowing cape
+                GLES20.glUniform3f(wColor, 0.96f, 0.97f, 0.99f)
+                System.arraycopy(newHeroHeadMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigHood)
+                // True sculpted silver crescent moon crest embossed onto brow of hood
+                GLES20.glUniform3f(wColor, 0.56f, 0.60f, 0.68f)
+                Matrix.translateM(tempMat, 0, newHeroHeadMat, 0, 0f, 0.195f, 0.258f)
+                Matrix.rotateM(tempMat, 0, -24f, 1f, 0f, 0f)
+                System.arraycopy(tempMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigMoonCrescent)
+                // Flowing pure white cape behind shoulders
+                GLES20.glUniform3f(wColor, 0.95f, 0.96f, 0.99f)
+                Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 1.29f, -0.14f)
+                System.arraycopy(tempMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigCape)
+            }
+            PlayableCharacter.DR_STRANGE -> {
+                // Sleek swept black hair + crisp silver-grey temple streaks matching MultiverseDrStrange.PNG
+                GLES20.glUniform3f(wColor, 0.08f, 0.08f, 0.10f)
+                System.arraycopy(newHeroHeadMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigClassicHair)
+                GLES20.glUniform3f(wColor, 0.74f, 0.76f, 0.80f)
+                for (s in floatArrayOf(-1f, 1f)) {
+                    Matrix.translateM(tempMat, 0, newHeroHeadMat, 0, s * 0.232f, 0.095f, 0.055f)
+                    Matrix.scaleM(modelMat, 0, tempMat, 0, 0.038f, 0.088f, 0.11f)
+                    uploadWorldAndDraw(boxMesh)
+                }
+                // Cloak of Levitation: iconic flared crimson high collar + curved flowing red cape
+                GLES20.glUniform3f(wColor, 0.78f, 0.09f, 0.11f)
+                Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 1.27f, -0.02f)
+                System.arraycopy(tempMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigHighCollar)
+                Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 1.28f, -0.15f)
+                System.arraycopy(tempMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigCape)
+                // Magic Shield mandala ring when active
+                if (strangeShield) {
+                    GLES20.glEnable(GLES20.GL_BLEND)
+                    GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                    GLES20.glDepthMask(false)
+                    GLES20.glUniform1f(wAlpha, 0.56f)
+                    if (strangeSup) {
+                        GLES20.glUniform3f(wColor, 0.62f, 0.24f, 1.0f)
+                        GLES20.glUniform3f(wEmissive, 0.52f, 0.20f, 1.0f)
+                    } else {
+                        GLES20.glUniform3f(wColor, 1.0f, 0.64f, 0.14f)
+                        GLES20.glUniform3f(wEmissive, 1.0f, 0.48f, 0.08f)
+                    }
+                    Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 1.12f, 0.62f)
+                    Matrix.rotateM(tempMat, 0, engine.timeSeconds * 110f, 0f, 0f, 1f)
+                    Matrix.scaleM(modelMat, 0, tempMat, 0, 0.85f, 0.85f, 0.06f)
+                    uploadWorldAndDraw(torusRingMesh)
+                    GLES20.glUniform1f(wAlpha, 1f)
+                    GLES20.glDepthMask(true)
+                    GLES20.glDisable(GLES20.GL_BLEND)
+                    GLES20.glUniform3f(wEmissive, emR, emG, emB)
+                }
+            }
+            PlayableCharacter.KANG -> {
+                // Rounded magenta helmet shell tightly framing blue face + ear nodes + top stud
+                GLES20.glUniform3f(wColor, 0.66f, 0.15f, 0.54f)
+                System.arraycopy(newHeroHeadMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigKangHelmet)
+                for (s in floatArrayOf(-1f, 1f)) {
+                    Matrix.translateM(tempMat, 0, newHeroHeadMat, 0, s * 0.255f, 0.02f, -0.02f)
+                    Matrix.scaleM(modelMat, 0, tempMat, 0, 0.055f, 0.13f, 0.11f)
+                    uploadWorldAndDraw(boxMesh)
+                }
+                Matrix.translateM(tempMat, 0, newHeroHeadMat, 0, 0f, 0.24f, 0f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.22f, 0.14f, 0.22f)
+                uploadWorldAndDraw(limbMesh)
+                // Glowing cyan temporal orbit ring around torso
+                GLES20.glUniform3f(wEmissive, 0.18f, 0.85f, 1.0f)
+                GLES20.glUniform3f(wColor, 0.30f, 0.92f, 1.0f)
+                Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 1.02f, 0f)
+                Matrix.rotateM(tempMat, 0, 90f, 1f, 0f, 0f)
+                Matrix.rotateM(tempMat, 0, engine.timeSeconds * 65f, 0f, 0f, 1f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.72f, 0.72f, 0.06f)
+                uploadWorldAndDraw(torusRingMesh)
+                GLES20.glUniform3f(wEmissive, emR, emG, emB)
+            }
+            PlayableCharacter.NIGHTCRAWLER -> {
+                // Dark grey swept hair + pointed blue elf ears flush on head + curved tail from waist
+                GLES20.glUniform3f(wColor, 0.36f, 0.38f, 0.42f)
+                System.arraycopy(newHeroHeadMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigClassicHair)
+                GLES20.glUniform3f(wColor, 0.09f, 0.42f, 0.82f)
+                for (s in floatArrayOf(-1f, 1f)) {
+                    Matrix.translateM(tempMat, 0, newHeroHeadMat, 0, s * 0.205f, 0.02f, 0.0f)
+                    Matrix.rotateM(tempMat, 0, s * -72f, 0f, 0f, 1f)
+                    Matrix.rotateM(tempMat, 0, -14f, 1f, 0f, 0f)
+                    Matrix.scaleM(modelMat, 0, tempMat, 0, 0.105f, 0.155f, 0.088f)
+                    uploadWorldAndDraw(coneMesh)
+                }
+                // Connected curved blue tail emerging cleanly from back of waist with spade arrow tip
+                Matrix.translateM(tempMat, 0, playerMat, 0, 0.0f, 0.70f, -0.28f)
+                Matrix.rotateM(tempMat, 0, -72f, 1f, 0f, 0f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.060f, 0.38f, 0.060f)
+                uploadWorldAndDraw(limbMesh)
+                Matrix.translateM(tempMat, 0, playerMat, 0, 0.04f, 0.85f, -0.52f)
+                Matrix.rotateM(tempMat, 0, -34f, 1f, 0f, 0f)
+                Matrix.rotateM(tempMat, 0, -16f, 0f, 0f, 1f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.052f, 0.32f, 0.052f)
+                uploadWorldAndDraw(limbMesh)
+                Matrix.translateM(tempMat, 0, playerMat, 0, 0.09f, 0.98f, -0.60f)
+                Matrix.rotateM(tempMat, 0, -24f, 1f, 0f, 0f)
+                Matrix.rotateM(tempMat, 0, -18f, 0f, 0f, 1f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.11f, 0.18f, 0.06f)
+                uploadWorldAndDraw(coneMesh)
+            }
+            PlayableCharacter.MYSTIQUE -> {
+                // Flowing wavy auburn hair framing blue spotted face & skull tiara
+                GLES20.glUniform3f(wColor, 0.78f, 0.24f, 0.08f)
+                System.arraycopy(newHeroHeadMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigWavyHair)
+            }
+            PlayableCharacter.SHURI -> {
+                // Sleek Black Panther helmet ears seated flush into crown dome
+                GLES20.glUniform3f(wColor, 0.07f, 0.08f, 0.10f)
+                for (s in floatArrayOf(-1f, 1f)) {
+                    Matrix.translateM(tempMat, 0, newHeroHeadMat, 0, s * 0.135f, 0.155f, 0.0f)
+                    Matrix.rotateM(tempMat, 0, s * -16f, 0f, 0f, 1f)
+                    Matrix.scaleM(modelMat, 0, tempMat, 0, 0.145f, 0.165f, 0.125f)
+                    uploadWorldAndDraw(coneMesh)
+                }
+                if (shuriSurge) {
+                    GLES20.glEnable(GLES20.GL_BLEND)
+                    GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                    GLES20.glDepthMask(false)
+                    GLES20.glUniform1f(wAlpha, 0.38f)
+                    GLES20.glUniform3f(wColor, 0.74f, 0.26f, 1.0f)
+                    GLES20.glUniform3f(wEmissive, 0.65f, 0.20f, 1.0f)
+                    Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 1.05f, 0f)
+                    Matrix.scaleM(modelMat, 0, tempMat, 0, 0.78f, 1.05f, 0.66f)
+                    uploadWorldAndDraw(sphereLo)
+                    GLES20.glUniform1f(wAlpha, 1f)
+                    GLES20.glDepthMask(true)
+                    GLES20.glDisable(GLES20.GL_BLEND)
+                    GLES20.glUniform3f(wEmissive, emR, emG, emB)
+                }
+            }
+            else -> Unit
         }
-        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glUniform1f(wAlpha, 1f)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
     }
 
     private fun drawNpcMinifig(character: PlayableCharacter, skin: Int, x: Float, y: Float, z: Float, yaw: Float, bobY: Float) {
@@ -5209,69 +6115,36 @@ class GameRenderer(
         GLES20.glUniform3f(wColor, 1f, 1f, 1f)
     }
 
-    /** Chunky glossy orange rock big-fig Ben Grimm ("La Mole") matching the user reference! */
+    /** Redesigned authentic LEGO Marvel BigFig LA MOLE (Thing): sculpted orange rock plates, heavy brow & FF blue trunks! */
     private fun drawThingBigFig(pose: PlayerRenderPose, skin: Int) {
-        val sqY = pose.squashY.coerceIn(0.76f, 1.22f)
-        val sqXZ = 1f / sqrt(sqY)
-        val rTint = if (skin == 1) 1.0f else 0.98f
-        val gTint = if (skin == 1) 0.74f else 0.88f
-        val bTint = if (skin == 1) 0.58f else 0.80f
-
-        GLES20.glUniform1f(wUseTex, 1f)
-        GLES20.glUniform2f(wUvScale, 1f, 1f)
-        GLES20.glUniform1f(wSpecStr, 0.72f)
-        GLES20.glUniform1f(wSpecPow, 30f)
-        GLES20.glUniform3f(wColor, rTint, gTint, bTint)
-        GLES20.glUniform3f(wEmissive, pose.hitFlash * 0.9f, pose.hitFlash * 0.18f, pose.hitFlash * 0.12f)
-
-        Matrix.setIdentityM(playerMat, 0)
-        Matrix.translateM(playerMat, 0, pose.x, pose.y, pose.z)
-        Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
-        Matrix.scaleM(playerMat, 0, 1.38f * sqXZ, 1.28f * sqY, 1.34f * sqXZ)
-
-        // Blue FF trunks waist
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texThingShorts)
-        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 0.72f, 0f)
-        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.72f, 0.28f, 0.38f)
-        uploadWorldAndDraw(boxMesh)
-        // Wide rocky orange legs + blue shorts thighs
-        for (s in floatArrayOf(-1f, 1f)) {
-            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.24f, 0.62f, 0f)
-            Matrix.rotateM(torsoMat, 0, if (s < 0) pose.leftLegPitch else pose.rightLegPitch, 1f, 0f, 0f)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texThingShorts)
-            Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, -0.18f, 0f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.28f, 0.32f, 0.32f)
+        val sr = if (skin == 1) 0.90f else 0.94f
+        val sg = if (skin == 1) 0.40f else 0.50f
+        val sb = if (skin == 1) 0.12f else 0.15f
+        drawLegoBigFigBody(
+            pose = pose,
+            skinR = sr, skinG = sg, skinB = sb,
+            legTex = 0,
+            chestTex = texThingBigChest,
+            faceTex = texThingBigFace,
+            shortsTex = texThingBigShorts,
+            shortsR = 0.09f, shortsG = 0.36f, shortsB = 0.75f,
+            specStr = 0.80f, specPow = 36f,
+            scaleX = 1.56f, scaleY = 1.56f, scaleZ = 1.56f
+        ) { root, headMat ->
+            GLES20.glUniform1f(wUseTex, 0f)
+            GLES20.glUniform3f(wColor, sr * 0.95f, sg * 0.92f, sb * 0.90f)
+            // Signature overhanging sculpted rocky brow ridge hugging bigFigHeadMesh!
+            Matrix.translateM(tempMat, 0, headMat, 0, 0f, 0.10f, 0.21f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.34f, 0.085f, 0.11f)
             uploadWorldAndDraw(boxMesh)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texThingRock)
-            Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, -0.46f, 0.04f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.30f, 0.28f, 0.38f)
-            uploadWorldAndDraw(boxMesh)
+            // Subtle rocky shoulder plates hugging flat shoulders
+            for (s in floatArrayOf(-1f, 1f)) {
+                Matrix.translateM(tempMat, 0, root, 0, s * 0.54f, 1.48f, -0.04f)
+                Matrix.rotateM(tempMat, 0, s * -16f, 0f, 0f, 1f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 0.24f, 0.10f, 0.32f)
+                uploadWorldAndDraw(sphereLo)
+            }
         }
-        // Massive broad barrel rock torso
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texThingRock)
-        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.18f, 0f)
-        Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.96f, 0.76f, 0.54f)
-        uploadWorldAndDraw(boxMesh)
-        // Big rocky head with heavy brow & scowl
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texThingFace)
-        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.72f + pose.headBobY, 0.08f)
-        Matrix.scaleM(modelMat, 0, torsoMat, 0, 1.16f, 1.08f, 1.16f)
-        uploadWorldAndDraw(figHeadMesh)
-        // Giant chunky rocky arms & fists!
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texThingRock)
-        for (s in floatArrayOf(-1f, 1f)) {
-            Matrix.translateM(torsoMat, 0, playerMat, 0, s * 0.56f, 1.38f, 0f)
-            Matrix.rotateM(torsoMat, 0, if (s < 0) pose.leftArmPitch else pose.rightArmPitch, 1f, 0f, 0f)
-            Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.26f, 0.26f, 0.26f)
-            uploadWorldAndDraw(sphereLo)
-            Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, -0.34f, 0.05f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.34f, 0.68f, 0.34f)
-            uploadWorldAndDraw(boxMesh)
-            Matrix.translateM(tempMat, 0, torsoMat, 0, 0f, -0.78f, 0.08f)
-            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.40f, 0.32f, 0.40f)
-            uploadWorldAndDraw(boxMesh)
-        }
-        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
     }
 
     /** Faithful toy-brick Dr. Doom minifigure matching 6BF2C4C4-0204-4712-AA47-CD6ED1218C85.png! */
@@ -5640,6 +6513,143 @@ class GameRenderer(
                 uploadWorldAndDraw(sphereLo)
             }
         }
+        // Draw Hulk / Red Hulk / Maestro 100% glowing radial ground cracks!
+        if (engine.groundCrackPatches.isNotEmpty() && texGroundCrack != 0) {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texGroundCrack)
+            GLES20.glUniform1f(wUseTex, 1f)
+            GLES20.glUniform2f(wUvScale, 1f, 1f)
+            for (cp in engine.groundCrackPatches) {
+                val fade = (cp.life / cp.maxLife).coerceIn(0f, 1f)
+                val sz = cp.radius * 2f
+                if (cp.isRed) {
+                    GLES20.glUniform3f(wColor, 1.0f, 0.24f, 0.14f)
+                    GLES20.glUniform3f(wEmissive, 0.85f * fade, 0.14f * fade, 0.06f * fade)
+                } else {
+                    GLES20.glUniform3f(wColor, 0.24f, 1.0f, 0.34f)
+                    GLES20.glUniform3f(wEmissive, 0.16f * fade, 0.90f * fade, 0.22f * fade)
+                }
+                GLES20.glUniform1f(wAlpha, fade * 0.92f)
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, cp.x, cp.y, cp.z)
+                Matrix.rotateM(modelMat, 0, cp.yawDeg, 0f, 1f, 0f)
+                Matrix.scaleM(modelMat, 0, sz, 1f, sz)
+                uploadWorldAndDraw(groundMesh)
+            }
+            GLES20.glUniform1f(wAlpha, 1f)
+            GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
+        // Draw Ghost Rider ground fire trail patches!
+        if (engine.fireTrailPatches.isNotEmpty()) {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            GLES20.glUniform1f(wUseTex, 0f)
+            for (fp in engine.fireTrailPatches) {
+                val fade = (fp.life / fp.maxLife).coerceIn(0f, 1f)
+                val s = fp.scale * (0.7f + 0.5f * fade)
+                GLES20.glUniform1f(wAlpha, fade * 0.76f)
+                GLES20.glUniform3f(wColor, 1.0f, 0.44f + 0.28f * fade, 0.06f)
+                GLES20.glUniform3f(wEmissive, 1.0f * fade, 0.38f * fade, 0.04f)
+                Matrix.setIdentityM(tempMat, 0)
+                Matrix.translateM(tempMat, 0, fp.x, fp.y, fp.z)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, s * 1.4f, 0.12f, s * 1.4f)
+                uploadWorldAndDraw(sphereLo)
+            }
+            GLES20.glUniform1f(wAlpha, 1f)
+            GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
+        // Draw Ghost Rider spinning Fire Tornadoes!
+        if (engine.fireTornadoes.isNotEmpty()) {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            GLES20.glUniform1f(wUseTex, 0f)
+            val tSec = engine.timeSeconds
+            for (tn in engine.fireTornadoes) {
+                val fade = (tn.life / 5.5f).coerceIn(0.2f, 1f)
+                GLES20.glUniform1f(wAlpha, fade * 0.62f)
+                for (i in 0..7) {
+                    val f = i / 7f
+                    val r = 1.4f + f * 4.4f
+                    val h = 0.6f + f * 10.5f
+                    val wobX = sin(tSec * 12f + i * 1.1f) * 0.45f
+                    val wobZ = cos(tSec * 12f + i * 1.1f) * 0.45f
+                    GLES20.glUniform3f(wColor, 1.0f, 0.28f + f * 0.56f, 0.06f)
+                    GLES20.glUniform3f(wEmissive, 1.0f, 0.36f + f * 0.42f, 0.08f)
+                    Matrix.setIdentityM(tempMat, 0)
+                    Matrix.translateM(tempMat, 0, tn.x + wobX, tn.y + h, tn.z + wobZ)
+                    Matrix.rotateM(tempMat, 0, 90f, 1f, 0f, 0f)
+                    Matrix.rotateM(tempMat, 0, tSec * (260f + i * 40f), 0f, 0f, 1f)
+                    Matrix.scaleM(modelMat, 0, tempMat, 0, r, r, 0.55f)
+                    uploadWorldAndDraw(torusRingMesh)
+                }
+            }
+            GLES20.glUniform1f(wAlpha, 1f)
+            GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
+        // Draw active Multiverse Portal (Loki yellow rectangular TVA door OR Dr. Strange orange/purple circular Sling-Ring!)
+        val ap = engine.activePortal
+        if (ap != null) {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            GLES20.glUniform1f(wUseTex, 0f)
+            Matrix.setIdentityM(tempMat, 0)
+            Matrix.translateM(tempMat, 0, ap.x, ap.y + 2.2f, ap.z)
+            Matrix.rotateM(tempMat, 0, ap.yawDeg, 0f, 1f, 0f)
+            if (ap.isTvaYellow) {
+                // Standing bright yellow-amber TVA rectangular doorway
+                GLES20.glUniform1f(wAlpha, 0.72f)
+                GLES20.glUniform3f(wColor, 1.0f, 0.76f, 0.14f)
+                GLES20.glUniform3f(wEmissive, 1.0f, 0.68f, 0.10f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 2.4f, 4.2f, 0.14f)
+                uploadWorldAndDraw(boxMesh)
+                // Bright golden doorway border
+                GLES20.glUniform1f(wAlpha, 0.96f)
+                GLES20.glUniform3f(wColor, 1.0f, 0.92f, 0.34f)
+                GLES20.glUniform3f(wEmissive, 1.0f, 0.88f, 0.24f)
+                for (s in floatArrayOf(-1f, 1f)) {
+                    Matrix.translateM(torsoMat, 0, tempMat, 0, s * 1.24f, 0f, 0f)
+                    Matrix.scaleM(modelMat, 0, torsoMat, 0, 0.18f, 4.4f, 0.22f)
+                    uploadWorldAndDraw(boxMesh)
+                }
+                Matrix.translateM(torsoMat, 0, tempMat, 0, 0f, 2.15f, 0f)
+                Matrix.scaleM(modelMat, 0, torsoMat, 0, 2.66f, 0.18f, 0.22f)
+                uploadWorldAndDraw(boxMesh)
+            } else {
+                // Dr. Strange spinning circular Sling-Ring portal (purple-blue in Supreme mode!)
+                val sup = engine.isStrangeSupreme
+                GLES20.glUniform1f(wAlpha, 0.56f)
+                if (sup) {
+                    GLES20.glUniform3f(wColor, 0.52f, 0.22f, 1.0f)
+                    GLES20.glUniform3f(wEmissive, 0.42f, 0.16f, 1.0f)
+                } else {
+                    GLES20.glUniform3f(wColor, 1.0f, 0.56f, 0.10f)
+                    GLES20.glUniform3f(wEmissive, 1.0f, 0.48f, 0.08f)
+                }
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 2.2f, 2.2f, 0.12f)
+                uploadWorldAndDraw(sphereLo)
+                GLES20.glUniform1f(wAlpha, 0.95f)
+                GLES20.glUniform3f(wColor, if (sup) 0.72f else 1.0f, if (sup) 0.50f else 0.78f, if (sup) 1.0f else 0.22f)
+                Matrix.rotateM(tempMat, 0, engine.timeSeconds * 160f, 0f, 0f, 1f)
+                Matrix.scaleM(modelMat, 0, tempMat, 0, 2.55f, 2.55f, 0.22f)
+                uploadWorldAndDraw(torusRingMesh)
+            }
+            GLES20.glUniform1f(wAlpha, 1f)
+            GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
         // Draw Namor's massive sweeping 3D ocean Tsunami wave!
         if (engine.tsunamiWave.active) {
             val w = engine.tsunamiWave
@@ -5682,6 +6692,31 @@ class GameRenderer(
     private fun drawHeroPowerEffects() {
         val px = engine.pose.x; val py = engine.pose.y; val pz = engine.pose.z
         val t = engine.timeSeconds
+        // Car explosion fireballs & expanding fiery shockwaves!
+        for (i in 0 until engine.carExplosions.size) {
+            val ex = engine.carExplosions[i]
+            val p = 1f - (ex.life / ex.maxLife).coerceIn(0f, 1f)
+            val rad = ex.maxRadius * (0.35f + p * 0.95f)
+            val alpha = (1f - p).coerceIn(0f, 1f)
+            drawBillboard(ex.x, ex.y + 1.0f + p * 2.2f, ex.z, rad * 1.45f, 1.0f, 0.42f, 0.08f, alpha * 0.85f, 1f)
+            drawBillboard(ex.x, ex.y + 1.3f + p * 1.6f, ex.z, rad * 0.95f, 1.0f, 0.90f, 0.28f, alpha * 0.92f, 1f)
+            drawBillboard(ex.x, ex.y + 0.55f, ex.z, rad * 1.95f, 1.0f, 0.65f, 0.16f, alpha * 0.62f, 2f)
+        }
+        // Sentry Void shadow dissolve puffs when an NPC vanishes!
+        for (i in 0 until engine.voidDissolves.size) {
+            val vd = engine.voidDissolves[i]
+            val p = 1f - (vd.life / vd.maxLife).coerceIn(0f, 1f)
+            val alpha = (1f - p).coerceIn(0f, 1f)
+            drawBillboard(vd.x, vd.y + p * 1.4f, vd.z, (2.2f + p * 3.8f), 0.05f, 0.02f, 0.10f, alpha * 0.88f, 1f)
+            drawBillboard(vd.x, vd.y + 0.3f + p * 1.1f, vd.z, (2.8f + p * 2.6f), 0.34f, 0.12f, 0.52f, alpha * 0.55f, 2f)
+        }
+        // Target Lock-On glowing reticle ring around focused enemy!
+        val lt = engine.resolveLockOnTarget()
+        if (lt != null) {
+            val pulse = 1.0f + 0.12f * sin(t * 10f)
+            drawBillboard(lt.x, lt.y + 0.15f, lt.z, 3.3f * pulse, 1.0f, 0.24f, 0.24f, 0.90f, 2f)
+            drawBillboard(lt.x, lt.y + 0.15f, lt.z, 1.8f * pulse, 1.0f, 0.92f, 0.28f, 0.72f, 2f)
+        }
         if (engine.selectedCharacter == PlayableCharacter.JOHNNY_STORM && engine.isFlameOn) {
             val pulse = 0.88f + 0.18f * sin(t * 14f)
             drawBillboard(px, py + 1.15f, pz, 3.6f * pulse, 1.0f, 0.50f, 0.08f, 0.58f, 1f)
@@ -6764,12 +7799,11 @@ class GameRenderer(
         val activePath = engine.activeGlbFilePath
         val model = if (activePath != null) glbCache[activePath] else null
         val s = (engine.customScaleCurrent * engine.customGlbBaseScale).coerceIn(0.05f, 4.5f)
-        val sqY = pose.squashY.coerceIn(0.76f, 1.24f)
-        val sqXZ = 1f / sqrt(sqY)
+        // Strict rigid LEGO scale: no rubbery squash & stretch on imported LEGO .glb models!
         val flash = if (pose.hitFlash > 0.05f) 0.5f else 0f
         val t = engine.timeSeconds
 
-        // Derive live locomotion/combat state for full-body skeletal retargeting
+        // Derive live locomotion/combat state for rigid LEGO animation
         val horizSpeed = kotlin.math.hypot(engine.velX, engine.velZ)
         val moveAmt = (horizSpeed / 14f).coerceIn(0f, 1.25f)
         val isAirborne = (pose.y - pose.shadowY) > 0.42f && !engine.isSwimming
@@ -6785,11 +7819,11 @@ class GameRenderer(
         Matrix.translateM(
             playerMat, 0,
             pose.x,
-            pose.y + pose.headBobY * 0.25f * s + swimLiftY,
+            pose.y + swimLiftY,
             pose.z
         )
         Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
-        Matrix.scaleM(playerMat, 0, s * sqXZ, s * sqY, s * sqXZ)
+        Matrix.scaleM(playerMat, 0, s, s, s)
 
         GLES20.glUniform1f(wSpecStr, 0.44f)
         GLES20.glUniform1f(wSpecPow, 28f)
@@ -8653,6 +9687,176 @@ class GameRenderer(
         GLES20.glDepthMask(true)
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    private fun drawCitizensAndBattleFighters() {
+        val hasCitizens = engine.citizens.isNotEmpty()
+        val hasFighters = engine.battleState == BattleMatchState.FIGHTING && engine.battleFighters.isNotEmpty()
+        if (!hasCitizens && !hasFighters) return
+
+        worldShader.use()
+        GLES20.glUniform3f(wSunDir, 0.45f, 0.74f, 0.48f)
+        GLES20.glUniform3f(wSunColor, 1.0f, 0.96f, 0.90f)
+        GLES20.glUniform3f(wRimColor, 0.56f, 0.68f, 0.92f)
+        GLES20.glUniform3f(wSkyAmb, 0.42f, 0.46f, 0.56f)
+        GLES20.glUniform3f(wGroundAmb, 0.26f, 0.24f, 0.22f)
+        GLES20.glUniform3f(wFogColor, 0.36f, 0.40f, 0.50f)
+        GLES20.glUniform3f(wCamPos, engine.camPosX, engine.camPosY, engine.camPosZ)
+        GLES20.glUniform1f(wFogDens, if (engine.activeZone == GameZone.BATTLEWORLD_SURFACE) 0.00055f else 0.0018f)
+        GLES20.glUniform2f(wUvScale, 1f, 1f)
+        GLES20.glUniform1f(wAlpha, 1f)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDepthMask(true)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+
+        if (hasFighters) {
+            for (i in 0 until engine.battleFighters.size) {
+                val bf = engine.battleFighters[i]
+                if (bf.defeated) continue
+                drawPlayableHero(bf.pose, bf.character, bf.skinIndex)
+            }
+        }
+        if (hasCitizens) {
+            val cx = engine.camPosX; val cz = engine.camPosZ
+            for (i in 0 until engine.citizens.size) {
+                val npc = engine.citizens[i]
+                if (npc.defeated) continue
+                val dx = npc.x - cx; val dz = npc.z - cz
+                if (dx * dx + dz * dz > 145f * 145f) continue
+                drawCitizenMinifig(npc)
+            }
+        }
+    }
+
+    private fun drawCitizenMinifig(npc: CitizenNpc) {
+        val pose = npc.pose
+        val faceTex: Int; val bodyTex: Int; val legTex: Int
+        val hipR: Float; val hipG: Float; val hipB: Float
+        val armR: Float; val armG: Float; val armB: Float
+        val handR: Float; val handG: Float; val handB: Float
+        when (npc.kind) {
+            CitizenKind.RAGLAN_GUY -> {
+                faceTex = texCitGuyFace; bodyTex = texCitGuyBody; legTex = texCitGuyLegs
+                hipR = 0.09f; hipG = 0.14f; hipB = 0.28f
+                armR = 0.16f; armG = 0.34f; armB = 0.68f // Royal blue raglan sleeves
+                handR = 0.92f; handG = 0.77f; handB = 0.63f // Flesh hands
+            }
+            CitizenKind.YELLOW_CAP_GIRL -> {
+                faceTex = texCitGirlFace; bodyTex = texCitGirlBody; legTex = texCitGirlLegs
+                hipR = 0.10f; hipG = 0.11f; hipB = 0.13f
+                armR = 0.92f; armG = 0.76f; armB = 0.61f // Bare flesh arms
+                handR = 0.11f; handG = 0.11f; handB = 0.13f // Black gloves matching photo!
+            }
+            CitizenKind.POLICE_OFFICER -> {
+                faceTex = texCitCopFace; bodyTex = texCitCopBody; legTex = texCitCopLegs
+                hipR = 0.08f; hipG = 0.09f; hipB = 0.11f
+                armR = 0.38f; armG = 0.61f; armB = 0.87f // Sky-blue police shirt sleeves
+                handR = 0.99f; handG = 0.84f; handB = 0.14f // Classic yellow LEGO hands
+            }
+        }
+
+        val flash = npc.hitFlash * 0.55f
+        val hostileGlow = if (npc.hostile) 0.18f else 0f
+        Matrix.setIdentityM(playerMat, 0)
+        Matrix.translateM(playerMat, 0, pose.x, pose.y, pose.z)
+        Matrix.rotateM(playerMat, 0, pose.yawDeg, 0f, 1f, 0f)
+        Matrix.scaleM(playerMat, 0, 1.0f, 1.0f, 1.0f)
+
+        GLES20.glUniform1f(wSpecStr, 0.78f)
+        GLES20.glUniform1f(wSpecPow, 42f)
+        GLES20.glUniform3f(wEmissive, flash + hostileGlow, flash * 0.45f, flash * 0.25f)
+
+        // 1. Pelvis / hip bar
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glUniform3f(wColor, hipR, hipG, hipB)
+        Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 0.72f, 0f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.50f, 0.16f, 0.27f)
+        uploadWorldAndDraw(boxMesh)
+        Matrix.translateM(tempMat, 0, playerMat, 0, 0f, 0.56f, 0f)
+        Matrix.scaleM(modelMat, 0, tempMat, 0, 0.048f, 0.20f, 0.24f)
+        uploadWorldAndDraw(boxMesh)
+
+        // 2. Classic LEGO legs with animated walking cycle
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, legTex)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        for (side in floatArrayOf(-1f, 1f)) {
+            val pitch = if (side < 0f) pose.leftLegPitch else pose.rightLegPitch
+            Matrix.translateM(tempMat, 0, playerMat, 0, side * 0.148f, 0.62f, 0f)
+            Matrix.rotateM(tempMat, 0, pitch, 1f, 0f, 0f)
+            System.arraycopy(tempMat, 0, modelMat, 0, 16)
+            uploadWorldAndDraw(figLegMesh)
+        }
+
+        // 3. Beveled trapezoid torso
+        Matrix.translateM(torsoMat, 0, playerMat, 0, 0f, 1.03f, 0f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bodyTex)
+        GLES20.glUniform1f(wUseTex, 1f)
+        System.arraycopy(torsoMat, 0, modelMat, 0, 16)
+        uploadWorldAndDraw(figTorsoMesh)
+
+        // 4. Bent tubular LEGO arms & C-grip hands
+        GLES20.glUniform1f(wUseTex, 0f)
+        for (side in floatArrayOf(-1f, 1f)) {
+            val pitch = if (side < 0f) pose.leftArmPitch else pose.rightArmPitch
+            Matrix.translateM(newHeroArmMat, 0, playerMat, 0, side * 0.252f, 1.225f, 0f)
+            Matrix.rotateM(newHeroArmMat, 0, side * 10f, 0f, 0f, 1f)
+            Matrix.rotateM(newHeroArmMat, 0, pitch, 1f, 0f, 0f)
+            GLES20.glUniform3f(wColor, armR, armG, armB)
+            System.arraycopy(newHeroArmMat, 0, modelMat, 0, 16)
+            uploadWorldAndDraw(if (side < 0f) minifigArmL else minifigArmR)
+
+            GLES20.glUniform3f(wColor, handR, handG, handB)
+            Matrix.translateM(tempMat, 0, newHeroArmMat, 0, side * 0.098f, -0.445f, 0.078f)
+            Matrix.rotateM(tempMat, 0, -18f, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.088f, 0.095f, 0.088f)
+            uploadWorldAndDraw(limbMesh)
+
+            Matrix.translateM(tempMat, 0, newHeroArmMat, 0, side * 0.098f, -0.525f, 0.115f)
+            Matrix.rotateM(tempMat, 0, -22f, 1f, 0f, 0f)
+            Matrix.scaleM(modelMat, 0, tempMat, 0, 0.96f, 0.96f, 0.96f)
+            uploadWorldAndDraw(figHandMesh)
+        }
+
+        // 5. Cylindrical LEGO head
+        Matrix.translateM(newHeroHeadMat, 0, playerMat, 0, 0f, 1.545f + pose.headBobY, 0f)
+        Matrix.scaleM(newHeroHeadMat, 0, 1.05f, 1.04f, 1.05f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, faceTex)
+        GLES20.glUniform1f(wUseTex, 1f)
+        GLES20.glUniform3f(wColor, 1f, 1f, 1f)
+        System.arraycopy(newHeroHeadMat, 0, modelMat, 0, 16)
+        uploadWorldAndDraw(figHeadMesh)
+
+        // 6. Hair / cap / braids matching all 3 uploaded citizen photos!
+        GLES20.glUniform1f(wUseTex, 0f)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        when (npc.kind) {
+            CitizenKind.RAGLAN_GUY -> {
+                GLES20.glUniform3f(wColor, 0.36f, 0.22f, 0.13f) // Warm brown messy hair
+                Matrix.translateM(tempMat, 0, newHeroHeadMat, 0, 0f, 0.0f, 0f)
+                System.arraycopy(tempMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigWavyHair)
+            }
+            CitizenKind.YELLOW_CAP_GIRL -> {
+                // Backwards yellow baseball cap
+                GLES20.glUniform3f(wColor, 0.98f, 0.78f, 0.12f)
+                System.arraycopy(newHeroHeadMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigBackwardCap)
+                // Warm chestnut brown twin braided pigtails draping over shoulders
+                GLES20.glUniform3f(wColor, 0.56f, 0.28f, 0.11f)
+                System.arraycopy(newHeroHeadMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigBraidsL)
+                uploadWorldAndDraw(minifigBraidsR)
+            }
+            CitizenKind.POLICE_OFFICER -> {
+                GLES20.glUniform3f(wColor, 0.54f, 0.42f, 0.26f) // Tan-brown swept hair
+                System.arraycopy(newHeroHeadMat, 0, modelMat, 0, 16)
+                uploadWorldAndDraw(minifigClassicHair)
+            }
+        }
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glUniform3f(wEmissive, 0f, 0f, 0f)
     }
 }
 

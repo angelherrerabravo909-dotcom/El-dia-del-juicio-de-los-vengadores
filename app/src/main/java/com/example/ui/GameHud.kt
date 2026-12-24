@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.FrontHand
+import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MeetingRoom
@@ -58,6 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +86,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.game.BattleMatchState
 import com.example.game.CustomPower
 import com.example.game.GameEngine
 import com.example.game.GameHudState
@@ -140,49 +144,56 @@ fun GameHudOverlay(
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                 ) {
-                    when (hud.phase) {
-                        GamePhase.MENU -> MenuOverlay(hud = hud, engine = engine)
-                        GamePhase.WORLD_SELECT -> WorldSelectOverlay(hud = hud, engine = engine)
-                        GamePhase.PLAYING, GamePhase.FREE_ROAM -> if (!hud.act4CutsceneActive) {
-                            ActiveGameplayHud(hud = hud, engine = engine)
+                    if (hud.battleState != BattleMatchState.SETUP) {
+                        when (hud.phase) {
+                            GamePhase.MENU -> MenuOverlay(hud = hud, engine = engine)
+                            GamePhase.WORLD_SELECT -> WorldSelectOverlay(hud = hud, engine = engine)
+                            GamePhase.PLAYING, GamePhase.FREE_ROAM -> if (!hud.act4CutsceneActive && hud.battleState != BattleMatchState.VICTORY && hud.battleState != BattleMatchState.DEFEAT) {
+                                ActiveGameplayHud(hud = hud, engine = engine)
+                            }
+                            GamePhase.PAUSED -> PauseOverlay(hud = hud, engine = engine)
+                            GamePhase.VICTORY -> EndOverlay(
+                                title = stringResource(
+                                    when {
+                                        hud.victoryIsAct4 -> R.string.victory_act4_title
+                                        hud.victoryIsAct3 -> R.string.victory_act3_title
+                                        hud.victoryIsDoomAct -> R.string.victory_doom_title
+                                        else -> R.string.victory_title
+                                    }
+                                ),
+                                subtitle = stringResource(
+                                    when {
+                                        hud.victoryIsAct4 -> R.string.victory_act4_subtitle
+                                        hud.victoryIsAct3 -> R.string.victory_act3_subtitle
+                                        hud.victoryIsDoomAct -> R.string.victory_doom_subtitle
+                                        else -> R.string.victory_subtitle
+                                    }
+                                ),
+                                accent = when {
+                                    hud.victoryIsAct4 -> Color(0xFF4CC9FF)
+                                    hud.victoryIsAct3 -> MoltenGold
+                                    else -> IncursionEmerald
+                                },
+                                hud = hud,
+                                engine = engine
+                            )
+                            GamePhase.DEFEAT -> EndOverlay(
+                                title = stringResource(R.string.defeat_title),
+                                subtitle = stringResource(R.string.defeat_subtitle),
+                                accent = WarningCoral,
+                                hud = hud,
+                                engine = engine
+                            )
+                            GamePhase.INTRO_VIDEO, GamePhase.BOMB_CUTSCENE -> Unit
                         }
-                        GamePhase.PAUSED -> PauseOverlay(hud = hud, engine = engine)
-                        GamePhase.VICTORY -> EndOverlay(
-                            title = stringResource(
-                                when {
-                                    hud.victoryIsAct4 -> R.string.victory_act4_title
-                                    hud.victoryIsAct3 -> R.string.victory_act3_title
-                                    hud.victoryIsDoomAct -> R.string.victory_doom_title
-                                    else -> R.string.victory_title
-                                }
-                            ),
-                            subtitle = stringResource(
-                                when {
-                                    hud.victoryIsAct4 -> R.string.victory_act4_subtitle
-                                    hud.victoryIsAct3 -> R.string.victory_act3_subtitle
-                                    hud.victoryIsDoomAct -> R.string.victory_doom_subtitle
-                                    else -> R.string.victory_subtitle
-                                }
-                            ),
-                            accent = when {
-                                hud.victoryIsAct4 -> Color(0xFF4CC9FF)
-                                hud.victoryIsAct3 -> MoltenGold
-                                else -> IncursionEmerald
-                            },
-                            hud = hud,
-                            engine = engine
-                        )
-                        GamePhase.DEFEAT -> EndOverlay(
-                            title = stringResource(R.string.defeat_title),
-                            subtitle = stringResource(R.string.defeat_subtitle),
-                            accent = WarningCoral,
-                            hud = hud,
-                            engine = engine
-                        )
-                        GamePhase.INTRO_VIDEO, GamePhase.BOMB_CUTSCENE -> Unit
                     }
                 }
             }
+        }
+
+        // Full Battle Mode setup (with live 3D close-up preview), combat bar & Victory/Defeat card
+        if (hud.battleState != BattleMatchState.NONE) {
+            BattleModeOverlay(hud = hud, engine = engine)
         }
 
         // In-game Character Selector ("Acá los personajes / Acá la skin o modelo")
@@ -204,6 +215,16 @@ fun GameHudOverlay(
                 hud.activeZone == GameZone.SENTINEL_ZONE
             ) 1 else 0
             TravelPickerOverlay(engine = engine, mode = safeMode)
+        }
+
+        // Loki TVA & Dr. Strange Sling-Ring Unrestricted Multiverse Portal Menu (incl. Battleworld!)
+        if (hud.showPortalMenu) {
+            MultiversePortalOverlay(engine = engine)
+        }
+
+        // Mystique Disguise Picker (copies BOTH appearance AND powers!)
+        if (hud.showMystiqueMenu) {
+            MystiqueDisguiseOverlay(hud = hud, engine = engine)
         }
 
         // Peggy Carter / Steve Rogers farewell dialogue card (Act 3 Step 5)
@@ -706,42 +727,72 @@ private fun MenuOverlay(hud: GameHudState, engine: GameEngine) {
                 }
             }
 
-            // Upcoming sections requested: Batallas & Tutorial (Próximamente)
+            // Active Batallas button + Tutorial placeholder
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(
-                    Pair(R.string.btn_battles, "menu_battles_soon"),
-                    Pair(R.string.btn_tutorial, "menu_tutorial_soon")
-                ).forEach { (titleRes, tag) ->
-                    Surface(
-                        color = Color(0x550D1320),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .border(1.dp, SoftBorder, RoundedCornerShape(12.dp))
-                            .testTag(tag)
+                Surface(
+                    color = Color(0xDD8C1B2A),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .border(1.3.dp, MoltenGold.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
+                        .clickable { engine.openBattleSetup() }
+                        .testTag("menu_battles_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                tint = MutedAsh,
-                                modifier = Modifier.size(14.dp)
+                        Icon(
+                            imageVector = Icons.Rounded.SportsMartialArts,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.btn_battles),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color.White
                             )
-                            Column {
-                                Text(
-                                    text = stringResource(titleRes),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = SilverWeb.copy(alpha = 0.78f)
-                                )
-                                Text(
-                                    text = stringResource(R.string.world_coming_soon),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
-                                    color = MutedAsh
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.menu_battles_sub),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                color = MoltenGold
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    color = Color(0x550D1320),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .border(1.dp, SoftBorder, RoundedCornerShape(12.dp))
+                        .testTag("menu_tutorial_soon")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = MutedAsh,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.btn_tutorial),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = SilverWeb.copy(alpha = 0.78f)
+                            )
+                            Text(
+                                text = stringResource(R.string.world_coming_soon),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                color = MutedAsh
+                            )
                         }
                     }
                 }
@@ -1498,6 +1549,159 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
 
         val isVehicleFlight = hud.isFlyingFantasticar || hud.isPilotingRocket
         val isAnyVehicle = isVehicleFlight || hud.isDrivingVehicle
+        val effChar = if (hud.selectedCharacter == PlayableCharacter.MYSTIQUE && hud.mystiqueDisguise != null) {
+            hud.mystiqueDisguise
+        } else {
+            hud.selectedCharacter
+        }
+
+        // Quick action pill for Loki/Dr. Strange portal spawn/travel OR Mystique re-disguise (bottom center)
+        if (!isAnyVehicle && (effChar == PlayableCharacter.LOKI || effChar == PlayableCharacter.DR_STRANGE || hud.selectedCharacter == PlayableCharacter.MYSTIQUE)) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (hud.speedKmh >= 24) 40.dp else 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (effChar == PlayableCharacter.LOKI || effChar == PlayableCharacter.DR_STRANGE) {
+                    val isTva = effChar == PlayableCharacter.LOKI
+                    val accent = if (isTva) Color(0xFFFFC12E) else if (hud.isStrangeSupreme) Color(0xFF9C4DFF) else Color(0xFFFF881E)
+                    Surface(
+                        color = Color(0xCC0D1422),
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .border(1.5.dp, accent, RoundedCornerShape(24.dp))
+                            .clickable {
+                                if (hud.hasActivePortal) engine.openPortalTravelMenu()
+                                else engine.spawnMultiversePortal(isTvaYellow = isTva)
+                            }
+                            .testTag("portal_quick_button")
+                    ) {
+                        Text(
+                            text = stringResource(if (hud.hasActivePortal) R.string.action_open_portal else R.string.action_portal),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
+                    if (effChar == PlayableCharacter.DR_STRANGE) {
+                        val sColor = if (hud.isStrangeShield) Color(0xFF5CE1FF) else Color(0xFFFFA533)
+                        Surface(
+                            color = Color(0xCC0D1422),
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .border(1.5.dp, sColor, RoundedCornerShape(24.dp))
+                                .clickable {
+                                    engine.isStrangeShield = !engine.isStrangeShield
+                                }
+                                .testTag("strange_shield_button")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_strange_shield),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = sColor,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                }
+                if (hud.selectedCharacter == PlayableCharacter.MYSTIQUE) {
+                    Surface(
+                        color = Color(0xCC0D1422),
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .border(1.5.dp, Color(0xFF3A9BFF), RoundedCornerShape(24.dp))
+                            .clickable { engine.openMystiqueMenu() }
+                            .testTag("mystique_copy_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_mystique_copy),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = Color(0xFF66B8FF),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Thanos 6-Infinity-Stone selector strip (bottom center, accessible 48dp touch targets)
+        if (!isAnyVehicle && hud.selectedCharacter == PlayableCharacter.THANOS) {
+            val stoneColors = listOf(
+                Color(0xFFB832FF), // Poder
+                Color(0xFF2E9BFF), // Espacio
+                Color(0xFFFF2B3A), // Realidad
+                Color(0xFFFF9420), // Alma
+                Color(0xFF24FF6E), // Tiempo
+                Color(0xFFFFE030)  // Mente
+            )
+            val stoneLabels = listOf(
+                stringResource(R.string.stone_power),
+                stringResource(R.string.stone_space),
+                stringResource(R.string.stone_reality),
+                stringResource(R.string.stone_soul),
+                stringResource(R.string.stone_time),
+                stringResource(R.string.stone_mind)
+            )
+            val stoneDesc = stringResource(R.string.desc_infinity_stone)
+            Surface(
+                color = Color(0xBB0A0E18),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (hud.speedKmh >= 24) 40.dp else 10.dp)
+                    .border(1.dp, Color(0x66D6B04C), RoundedCornerShape(28.dp))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    stoneColors.forEachIndexed { idx, gemColor ->
+                        val selected = hud.selectedInfinityStone == idx
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) gemColor.copy(alpha = 0.34f) else Color(0x44161B2A)
+                                )
+                                .border(
+                                    width = if (selected) 2.2.dp else 1.dp,
+                                    color = if (selected) Color.White else gemColor.copy(alpha = 0.72f),
+                                    shape = CircleShape
+                                )
+                                .semantics { contentDescription = "$stoneDesc: ${stoneLabels[idx]}" }
+                                .clickable { engine.activateInfinityStone(idx) }
+                                .testTag("infinity_stone_$idx"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .clip(CircleShape)
+                                        .background(gemColor)
+                                )
+                                Text(
+                                    text = stoneLabels[idx],
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        color = if (selected) Color.White else gemColor
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // BOTTOM RIGHT: Ergonomic 5-button Spider-Man Action Cluster with dedicated GOLPE button!
         Box(
@@ -1518,15 +1722,35 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                 modifier = Modifier.align(Alignment.BottomEnd)
             )
 
-            // Large HOLD button: ONLY shown for Spider-Man, flying heroes, Dr. Doom, flying vehicles, and custom GLB with FLIGHT/WEB_SWING
+            // Target Lock-On button (ENFOCAR) — aims powers, web shots & punches accurately!
+            if (!isVehicleFlight) {
+                TapActionButton(
+                    label = stringResource(R.string.action_lock_on),
+                    icon = Icons.Rounded.GpsFixed,
+                    accentColor = if (hud.hasLockOnTarget) MoltenGold else Color(0xFF9FB4D4),
+                    size = 48.dp,
+                    description = stringResource(R.string.desc_lock_on),
+                    testTag = "lock_on_button",
+                    onTap = { engine.toggleLockOnTarget() },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 102.dp, top = 2.dp)
+                )
+            }
+
+            // Large HOLD button: ALL 4 Spider-Men (Tobey, Tom, Andrew, Miles!), flying heroes, Dr. Doom, flying vehicles, and custom GLB with FLIGHT/WEB_SWING
             val isCustomGlb = hud.selectedCharacter == PlayableCharacter.CUSTOM_GLB
             val customHasFlight = isCustomGlb && hud.customPowers.contains(CustomPower.FLIGHT)
             val customHasSwing = isCustomGlb && hud.customPowers.contains(CustomPower.WEB_SWING)
+            val isAnySpider = effChar == PlayableCharacter.SPIDER_MAN ||
+                effChar == PlayableCharacter.SPIDER_TOM ||
+                effChar == PlayableCharacter.SPIDER_ANDREW ||
+                effChar == PlayableCharacter.SPIDER_MILES
             val showHoldAction = !hud.isDrivingVehicle && (
                 isVehicleFlight ||
                     hud.isFlyingHero ||
-                    hud.selectedCharacter == PlayableCharacter.SPIDER_MAN ||
-                    hud.selectedCharacter == PlayableCharacter.DR_DOOM ||
+                    isAnySpider ||
+                    effChar == PlayableCharacter.DR_DOOM ||
                     customHasFlight || customHasSwing
                 )
             if (showHoldAction) {
@@ -1581,8 +1805,19 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
 
             // Secondary tap button: Ranged Power / Weapon
             if (!isVehicleFlight) {
+                val infinityColors = listOf(
+                    Color(0xFFB832FF),
+                    Color(0xFF2E9BFF),
+                    Color(0xFFFF2B3A),
+                    Color(0xFFFF9420),
+                    Color(0xFF24FF6E),
+                    Color(0xFFFFE030)
+                )
+                val activeStoneColor = infinityColors.getOrElse(hud.selectedInfinityStone) { Color(0xFFB832FF) }
                 val rangedLabel = when {
                     isCustomGlb -> when {
+                        hud.customPowers.contains(CustomPower.INFINITY_GAUNTLET) -> stringResource(R.string.action_gauntlet)
+                        hud.customPowers.contains(CustomPower.TIME_REWIND) -> stringResource(R.string.action_time_rewind)
                         hud.customPowers.contains(CustomPower.OPTIC_BLAST) -> stringResource(R.string.action_optic)
                         hud.customPowers.contains(CustomPower.FIRE_BLAST) -> stringResource(R.string.action_fireball)
                         hud.customPowers.contains(CustomPower.LIGHTNING) -> stringResource(R.string.action_lightning)
@@ -1595,28 +1830,50 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                         hud.customPowers.contains(CustomPower.VOID_SHADOW) -> stringResource(R.string.action_void_blast)
                         hud.customPowers.contains(CustomPower.INVIS_DOME) -> stringResource(R.string.action_force_blast)
                         hud.customPowers.contains(CustomPower.SHIELD_THROW) -> stringResource(R.string.action_shield)
+                        hud.customPowers.contains(CustomPower.GAMMA_100) ||
+                            hud.customPowers.contains(CustomPower.RED_GAMMA_100) -> stringResource(R.string.action_smash)
+                        hud.customPowers.contains(CustomPower.SYMBIOTE_SPEED) -> stringResource(R.string.action_web)
                         else -> stringResource(R.string.action_web)
                     }
-                    hud.selectedCharacter == PlayableCharacter.CYCLOPS -> stringResource(R.string.action_optic)
-                    hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM -> stringResource(R.string.action_fireball)
-                    hud.selectedCharacter == PlayableCharacter.DEADPOOL ||
-                        hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN ||
-                        hud.selectedCharacter == PlayableCharacter.BUCKY ||
-                        hud.selectedCharacter == PlayableCharacter.AVA_STARR ||
-                        hud.selectedCharacter == PlayableCharacter.YELENA -> stringResource(R.string.action_shoot)
-                    hud.selectedCharacter == PlayableCharacter.SUE_STORM -> stringResource(R.string.action_force_blast)
-                    hud.selectedCharacter == PlayableCharacter.MAGNETO -> stringResource(R.string.action_magnet_pulse)
-                    hud.selectedCharacter == PlayableCharacter.DR_DOOM -> stringResource(R.string.action_energy)
-                    hud.selectedCharacter == PlayableCharacter.SENTRY -> stringResource(if (hud.isVoidForm) R.string.action_void_blast else R.string.action_energy)
-                    hud.selectedCharacter == PlayableCharacter.THOR || hud.selectedCharacter == PlayableCharacter.STEVE_ROGERS -> stringResource(R.string.action_lightning)
-                    hud.selectedCharacter == PlayableCharacter.PROFESSOR_X -> stringResource(R.string.action_psychic)
-                    hud.selectedCharacter == PlayableCharacter.SAM_WILSON -> stringResource(if (hud.isShieldOut) R.string.action_shield_out else R.string.action_shield)
-                    hud.selectedCharacter == PlayableCharacter.SHANG_CHI -> stringResource(R.string.action_rings)
-                    hud.selectedCharacter == PlayableCharacter.NAMOR -> stringResource(R.string.action_water)
+                    effChar == PlayableCharacter.THANOS -> stringResource(R.string.action_gauntlet)
+                    effChar == PlayableCharacter.HULK ||
+                        effChar == PlayableCharacter.RED_HULK ||
+                        effChar == PlayableCharacter.HULK_MAESTRO -> stringResource(R.string.action_smash)
+                    effChar == PlayableCharacter.VENOM -> stringResource(R.string.action_web)
+                    effChar == PlayableCharacter.LOKI -> stringResource(R.string.action_energy)
+                    effChar == PlayableCharacter.GHOST_RIDER -> stringResource(R.string.action_fireball)
+                    effChar == PlayableCharacter.MOON_KNIGHT -> stringResource(R.string.action_moon_wave)
+                    effChar == PlayableCharacter.SPIDER_TOM ||
+                        effChar == PlayableCharacter.SPIDER_ANDREW ||
+                        effChar == PlayableCharacter.SPIDER_MILES -> stringResource(R.string.action_web)
+                    effChar == PlayableCharacter.DR_STRANGE -> stringResource(R.string.action_energy)
+                    effChar == PlayableCharacter.KANG -> stringResource(R.string.action_quantum)
+                    effChar == PlayableCharacter.SHURI -> stringResource(R.string.action_sonic)
+                    effChar == PlayableCharacter.CYCLOPS -> stringResource(R.string.action_optic)
+                    effChar == PlayableCharacter.JOHNNY_STORM -> stringResource(R.string.action_fireball)
+                    effChar == PlayableCharacter.DEADPOOL ||
+                        effChar == PlayableCharacter.RED_GUARDIAN ||
+                        effChar == PlayableCharacter.BUCKY ||
+                        effChar == PlayableCharacter.AVA_STARR ||
+                        effChar == PlayableCharacter.YELENA -> stringResource(R.string.action_shoot)
+                    effChar == PlayableCharacter.SUE_STORM -> stringResource(R.string.action_force_blast)
+                    effChar == PlayableCharacter.MAGNETO -> stringResource(R.string.action_magnet_pulse)
+                    effChar == PlayableCharacter.DR_DOOM -> stringResource(R.string.action_energy)
+                    effChar == PlayableCharacter.SENTRY -> stringResource(if (hud.isVoidForm) R.string.action_void_blast else R.string.action_energy)
+                    effChar == PlayableCharacter.THOR || effChar == PlayableCharacter.STEVE_ROGERS -> stringResource(R.string.action_lightning)
+                    effChar == PlayableCharacter.PROFESSOR_X -> stringResource(R.string.action_psychic)
+                    effChar == PlayableCharacter.SAM_WILSON -> stringResource(if (hud.isShieldOut) R.string.action_shield_out else R.string.action_shield)
+                    effChar == PlayableCharacter.SHANG_CHI -> stringResource(R.string.action_rings)
+                    effChar == PlayableCharacter.NAMOR -> stringResource(R.string.action_water)
                     else -> stringResource(R.string.action_web)
                 }
                 val rangedAccent = when {
                     isCustomGlb -> when {
+                        hud.customPowers.contains(CustomPower.INFINITY_GAUNTLET) -> activeStoneColor
+                        hud.customPowers.contains(CustomPower.TIME_REWIND) -> Color(0xFF24FF6E)
+                        hud.customPowers.contains(CustomPower.GAMMA_100) -> Color(0xFF42FF4C)
+                        hud.customPowers.contains(CustomPower.RED_GAMMA_100) -> Color(0xFFFF2F24)
+                        hud.customPowers.contains(CustomPower.SYMBIOTE_SPEED) -> Color(0xFFE6ECF5)
                         hud.customPowers.contains(CustomPower.OPTIC_BLAST) -> Color(0xFFFF2424)
                         hud.customPowers.contains(CustomPower.FIRE_BLAST) -> Color(0xFFFF8822)
                         hud.customPowers.contains(CustomPower.LIGHTNING) -> Color(0xFF5CE1FF)
@@ -1631,22 +1888,37 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                         hud.customPowers.contains(CustomPower.SHIELD_THROW) -> SpiderCrimson
                         else -> SilverWeb
                     }
-                    hud.selectedCharacter == PlayableCharacter.CYCLOPS -> Color(0xFFFF2424)
-                    hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM -> Color(0xFFFF8822)
-                    hud.selectedCharacter == PlayableCharacter.DEADPOOL -> MoltenGold
-                    hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN || hud.selectedCharacter == PlayableCharacter.BUCKY -> Color(0xFFFF6D5A)
-                    hud.selectedCharacter == PlayableCharacter.AVA_STARR -> Color(0xFFE6282E)
-                    hud.selectedCharacter == PlayableCharacter.YELENA -> Color(0xFF4CC9FF)
-                    hud.selectedCharacter == PlayableCharacter.SUE_STORM -> Color(0xFF5CE1FF)
-                    hud.selectedCharacter == PlayableCharacter.MAGNETO -> Color(0xFFC06CFF)
-                    hud.selectedCharacter == PlayableCharacter.DR_DOOM -> IncursionEmerald
-                    hud.selectedCharacter == PlayableCharacter.SENTRY -> if (hud.isVoidForm) Color(0xFF8C96AA) else MoltenGold
-                    hud.selectedCharacter == PlayableCharacter.THOR -> if (hud.isOdinPower) Color(0xFFFFD84D) else Color(0xFF5CE1FF)
-                    hud.selectedCharacter == PlayableCharacter.STEVE_ROGERS -> Color(0xFF5CE1FF)
-                    hud.selectedCharacter == PlayableCharacter.PROFESSOR_X -> Color(0xFFFFE066)
-                    hud.selectedCharacter == PlayableCharacter.SAM_WILSON -> if (hud.isShieldOut) WarningCoral else SpiderCrimson
-                    hud.selectedCharacter == PlayableCharacter.SHANG_CHI -> Color(0xFFFFC928)
-                    hud.selectedCharacter == PlayableCharacter.NAMOR -> Color(0xFF28D2E8)
+                    effChar == PlayableCharacter.THANOS -> activeStoneColor
+                    effChar == PlayableCharacter.HULK || effChar == PlayableCharacter.HULK_MAESTRO -> Color(0xFF42FF4C)
+                    effChar == PlayableCharacter.RED_HULK -> Color(0xFFFF2F24)
+                    effChar == PlayableCharacter.VENOM -> Color(0xFFE6ECF5)
+                    effChar == PlayableCharacter.LOKI -> if (hud.isLokiGolden) Color(0xFFFFD83B) else Color(0xFF28E068)
+                    effChar == PlayableCharacter.GHOST_RIDER -> Color(0xFFFF6D12)
+                    effChar == PlayableCharacter.MOON_KNIGHT -> Color(0xFFE6EEF8)
+                    effChar == PlayableCharacter.SPIDER_TOM -> Color(0xFFE6282E)
+                    effChar == PlayableCharacter.SPIDER_ANDREW -> Color(0xFF3E8BFF)
+                    effChar == PlayableCharacter.SPIDER_MILES -> Color(0xFFFF3A3A)
+                    effChar == PlayableCharacter.DR_STRANGE -> if (hud.isStrangeSupreme) Color(0xFF9C4DFF) else Color(0xFFFF881E)
+                    effChar == PlayableCharacter.KANG -> Color(0xFF3CE6FF)
+                    effChar == PlayableCharacter.NIGHTCRAWLER -> Color(0xFFB54CFF)
+                    effChar == PlayableCharacter.MYSTIQUE -> Color(0xFF3A9BFF)
+                    effChar == PlayableCharacter.SHURI -> Color(0xFFB24CFF)
+                    effChar == PlayableCharacter.CYCLOPS -> Color(0xFFFF2424)
+                    effChar == PlayableCharacter.JOHNNY_STORM -> Color(0xFFFF8822)
+                    effChar == PlayableCharacter.DEADPOOL -> MoltenGold
+                    effChar == PlayableCharacter.RED_GUARDIAN || effChar == PlayableCharacter.BUCKY -> Color(0xFFFF6D5A)
+                    effChar == PlayableCharacter.AVA_STARR -> Color(0xFFE6282E)
+                    effChar == PlayableCharacter.YELENA -> Color(0xFF4CC9FF)
+                    effChar == PlayableCharacter.SUE_STORM -> Color(0xFF5CE1FF)
+                    effChar == PlayableCharacter.MAGNETO -> Color(0xFFC06CFF)
+                    effChar == PlayableCharacter.DR_DOOM -> IncursionEmerald
+                    effChar == PlayableCharacter.SENTRY -> if (hud.isVoidForm) Color(0xFF8C96AA) else MoltenGold
+                    effChar == PlayableCharacter.THOR -> if (hud.isOdinPower) Color(0xFFFFD84D) else Color(0xFF5CE1FF)
+                    effChar == PlayableCharacter.STEVE_ROGERS -> Color(0xFF5CE1FF)
+                    effChar == PlayableCharacter.PROFESSOR_X -> Color(0xFFFFE066)
+                    effChar == PlayableCharacter.SAM_WILSON -> if (hud.isShieldOut) WarningCoral else SpiderCrimson
+                    effChar == PlayableCharacter.SHANG_CHI -> Color(0xFFFFC928)
+                    effChar == PlayableCharacter.NAMOR -> Color(0xFF28D2E8)
                     else -> SilverWeb
                 }
                 TapActionButton(
@@ -1688,7 +1960,12 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                 val showSpecialButton = hud.selectedCharacter != PlayableCharacter.STEVE_ROGERS
                 if (showSpecialButton) {
                     val customHasSpecial = isCustomGlb && (
-                        hud.customPowers.contains(CustomPower.SIZE_SHIFT) ||
+                        hud.customPowers.contains(CustomPower.GAMMA_100) ||
+                            hud.customPowers.contains(CustomPower.RED_GAMMA_100) ||
+                            hud.customPowers.contains(CustomPower.INFINITY_GAUNTLET) ||
+                            hud.customPowers.contains(CustomPower.TIME_REWIND) ||
+                            hud.customPowers.contains(CustomPower.SYMBIOTE_SPEED) ||
+                            hud.customPowers.contains(CustomPower.SIZE_SHIFT) ||
                             hud.customPowers.contains(CustomPower.OPTIC_MEGA) ||
                             hud.customPowers.contains(CustomPower.FLAME_ON) ||
                             hud.customPowers.contains(CustomPower.ODIN_FORCE) ||
@@ -1707,26 +1984,47 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                             hud.customPowers.contains(CustomPower.DOOM_ENERGY)
                         )
                     val hasSpecial = customHasSpecial ||
-                        hud.selectedCharacter == PlayableCharacter.CYCLOPS ||
-                        hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM ||
-                        hud.selectedCharacter == PlayableCharacter.SUE_STORM ||
-                        hud.selectedCharacter == PlayableCharacter.MAGNETO ||
-                        hud.selectedCharacter == PlayableCharacter.BEN_GRIMM ||
-                        hud.selectedCharacter == PlayableCharacter.DR_DOOM ||
-                        hud.selectedCharacter == PlayableCharacter.SENTRY ||
-                        hud.selectedCharacter == PlayableCharacter.THOR ||
-                        hud.selectedCharacter == PlayableCharacter.PROFESSOR_X ||
-                        hud.selectedCharacter == PlayableCharacter.SAM_WILSON ||
-                        hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN ||
-                        hud.selectedCharacter == PlayableCharacter.SHANG_CHI ||
-                        hud.selectedCharacter == PlayableCharacter.NAMOR ||
-                        hud.selectedCharacter == PlayableCharacter.BEAST ||
-                        hud.selectedCharacter == PlayableCharacter.ANT_MAN ||
-                        hud.selectedCharacter == PlayableCharacter.BUCKY ||
-                        hud.selectedCharacter == PlayableCharacter.AVA_STARR ||
-                        hud.selectedCharacter == PlayableCharacter.YELENA
+                        effChar == PlayableCharacter.THANOS ||
+                        effChar == PlayableCharacter.HULK ||
+                        effChar == PlayableCharacter.RED_HULK ||
+                        effChar == PlayableCharacter.HULK_MAESTRO ||
+                        effChar == PlayableCharacter.VENOM ||
+                        effChar == PlayableCharacter.LOKI ||
+                        effChar == PlayableCharacter.GHOST_RIDER ||
+                        effChar == PlayableCharacter.MOON_KNIGHT ||
+                        effChar == PlayableCharacter.SPIDER_TOM ||
+                        effChar == PlayableCharacter.SPIDER_ANDREW ||
+                        effChar == PlayableCharacter.SPIDER_MILES ||
+                        effChar == PlayableCharacter.DR_STRANGE ||
+                        effChar == PlayableCharacter.KANG ||
+                        effChar == PlayableCharacter.NIGHTCRAWLER ||
+                        effChar == PlayableCharacter.MYSTIQUE ||
+                        effChar == PlayableCharacter.SHURI ||
+                        effChar == PlayableCharacter.CYCLOPS ||
+                        effChar == PlayableCharacter.JOHNNY_STORM ||
+                        effChar == PlayableCharacter.SUE_STORM ||
+                        effChar == PlayableCharacter.MAGNETO ||
+                        effChar == PlayableCharacter.BEN_GRIMM ||
+                        effChar == PlayableCharacter.DR_DOOM ||
+                        effChar == PlayableCharacter.SENTRY ||
+                        effChar == PlayableCharacter.THOR ||
+                        effChar == PlayableCharacter.PROFESSOR_X ||
+                        effChar == PlayableCharacter.SAM_WILSON ||
+                        effChar == PlayableCharacter.RED_GUARDIAN ||
+                        effChar == PlayableCharacter.SHANG_CHI ||
+                        effChar == PlayableCharacter.NAMOR ||
+                        effChar == PlayableCharacter.BEAST ||
+                        effChar == PlayableCharacter.ANT_MAN ||
+                        effChar == PlayableCharacter.BUCKY ||
+                        effChar == PlayableCharacter.AVA_STARR ||
+                        effChar == PlayableCharacter.YELENA
                     val specialLabel = when {
                         isCustomGlb -> when {
+                            hud.customPowers.contains(CustomPower.GAMMA_100) -> stringResource(if (hud.isHulk100) R.string.action_gamma_off else R.string.action_gamma_100)
+                            hud.customPowers.contains(CustomPower.RED_GAMMA_100) -> stringResource(if (hud.isHulk100) R.string.action_gamma_off else R.string.action_gamma_100)
+                            hud.customPowers.contains(CustomPower.TIME_REWIND) -> stringResource(R.string.action_time_rewind)
+                            hud.customPowers.contains(CustomPower.INFINITY_GAUNTLET) -> stringResource(R.string.action_gauntlet)
+                            hud.customPowers.contains(CustomPower.SYMBIOTE_SPEED) -> stringResource(if (hud.isVenomSpeedBoost) R.string.action_speed_off else R.string.action_symbiote_speed)
                             hud.customPowers.contains(CustomPower.SIZE_SHIFT) -> when {
                                 hud.customSizeMode < 0 -> "1 CM"
                                 hud.customSizeMode > 0 -> "3 M"
@@ -1750,32 +2048,53 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                             hud.customPowers.contains(CustomPower.DOOM_ENERGY) -> stringResource(R.string.action_energy)
                             else -> stringResource(R.string.action_zip)
                         }
-                        hud.selectedCharacter == PlayableCharacter.CYCLOPS -> stringResource(R.string.action_optic_mega)
-                        hud.selectedCharacter == PlayableCharacter.ANT_MAN -> when {
+                        effChar == PlayableCharacter.HULK ||
+                            effChar == PlayableCharacter.RED_HULK ||
+                            effChar == PlayableCharacter.HULK_MAESTRO -> stringResource(if (hud.isHulk100) R.string.action_gamma_off else R.string.action_gamma_100)
+                        effChar == PlayableCharacter.VENOM -> stringResource(if (hud.isVenomSpeedBoost) R.string.action_speed_off else R.string.action_symbiote_speed)
+                        effChar == PlayableCharacter.THANOS -> stringResource(R.string.action_gauntlet)
+                        effChar == PlayableCharacter.LOKI -> stringResource(if (hud.isLokiGolden) R.string.action_loki_normal else R.string.action_loki_gold)
+                        effChar == PlayableCharacter.GHOST_RIDER -> stringResource(R.string.action_tornado)
+                        effChar == PlayableCharacter.MOON_KNIGHT -> stringResource(R.string.action_moon_wave)
+                        effChar == PlayableCharacter.SPIDER_TOM -> stringResource(R.string.action_spider_boost)
+                        effChar == PlayableCharacter.SPIDER_ANDREW -> stringResource(R.string.action_spider_agility)
+                        effChar == PlayableCharacter.SPIDER_MILES -> stringResource(R.string.action_venom_blast)
+                        effChar == PlayableCharacter.DR_STRANGE -> stringResource(if (hud.isStrangeSupreme) R.string.action_strange_normal else R.string.action_strange_supreme)
+                        effChar == PlayableCharacter.KANG -> stringResource(R.string.action_time_freeze)
+                        effChar == PlayableCharacter.NIGHTCRAWLER -> stringResource(R.string.action_teleport)
+                        effChar == PlayableCharacter.MYSTIQUE -> stringResource(R.string.action_mystique_copy)
+                        effChar == PlayableCharacter.SHURI -> stringResource(R.string.action_shuri_surge)
+                        effChar == PlayableCharacter.CYCLOPS -> stringResource(R.string.action_optic_mega)
+                        effChar == PlayableCharacter.ANT_MAN -> when {
                             hud.customSizeMode < 0 -> "1 CM"
                             hud.customSizeMode > 0 -> "3 M"
                             else -> stringResource(R.string.action_size_shift)
                         }
-                        hud.selectedCharacter == PlayableCharacter.AVA_STARR -> stringResource(if (hud.isInvisible) R.string.action_phase else R.string.action_invis)
-                        hud.selectedCharacter == PlayableCharacter.YELENA -> stringResource(R.string.action_combo)
-                        hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM -> stringResource(if (hud.isFlameOn) R.string.action_flame_off else R.string.action_flame_on)
-                        hud.selectedCharacter == PlayableCharacter.SUE_STORM -> stringResource(R.string.action_force_dome)
-                        hud.selectedCharacter == PlayableCharacter.MAGNETO -> stringResource(if (hud.hasGrabbedCar) R.string.action_magnet_throw else R.string.action_magnet_grab)
-                        hud.selectedCharacter == PlayableCharacter.BEN_GRIMM ||
-                            hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN ||
-                            hud.selectedCharacter == PlayableCharacter.BUCKY ||
-                            hud.selectedCharacter == PlayableCharacter.BEAST -> stringResource(R.string.action_smash)
-                        hud.selectedCharacter == PlayableCharacter.DR_DOOM -> stringResource(R.string.action_energy)
-                        hud.selectedCharacter == PlayableCharacter.SENTRY -> stringResource(if (hud.isVoidForm) R.string.action_void_off else R.string.action_void_on)
-                        hud.selectedCharacter == PlayableCharacter.THOR -> stringResource(if (hud.isOdinPower) R.string.action_odin_off else R.string.action_odin_on)
-                        hud.selectedCharacter == PlayableCharacter.PROFESSOR_X -> stringResource(R.string.action_mind_pulse)
-                        hud.selectedCharacter == PlayableCharacter.SAM_WILSON -> stringResource(R.string.action_force_blast)
-                        hud.selectedCharacter == PlayableCharacter.SHANG_CHI -> stringResource(R.string.action_ring_burst)
-                        hud.selectedCharacter == PlayableCharacter.NAMOR -> stringResource(R.string.action_tsunami)
+                        effChar == PlayableCharacter.AVA_STARR -> stringResource(if (hud.isInvisible) R.string.action_phase else R.string.action_invis)
+                        effChar == PlayableCharacter.YELENA -> stringResource(R.string.action_combo)
+                        effChar == PlayableCharacter.JOHNNY_STORM -> stringResource(if (hud.isFlameOn) R.string.action_flame_off else R.string.action_flame_on)
+                        effChar == PlayableCharacter.SUE_STORM -> stringResource(R.string.action_force_dome)
+                        effChar == PlayableCharacter.MAGNETO -> stringResource(if (hud.hasGrabbedCar) R.string.action_magnet_throw else R.string.action_magnet_grab)
+                        effChar == PlayableCharacter.BEN_GRIMM ||
+                            effChar == PlayableCharacter.RED_GUARDIAN ||
+                            effChar == PlayableCharacter.BUCKY ||
+                            effChar == PlayableCharacter.BEAST -> stringResource(R.string.action_smash)
+                        effChar == PlayableCharacter.DR_DOOM -> stringResource(R.string.action_energy)
+                        effChar == PlayableCharacter.SENTRY -> stringResource(if (hud.isVoidForm) R.string.action_void_off else R.string.action_void_on)
+                        effChar == PlayableCharacter.THOR -> stringResource(if (hud.isOdinPower) R.string.action_odin_off else R.string.action_odin_on)
+                        effChar == PlayableCharacter.PROFESSOR_X -> stringResource(R.string.action_mind_pulse)
+                        effChar == PlayableCharacter.SAM_WILSON -> stringResource(R.string.action_force_blast)
+                        effChar == PlayableCharacter.SHANG_CHI -> stringResource(R.string.action_ring_burst)
+                        effChar == PlayableCharacter.NAMOR -> stringResource(R.string.action_tsunami)
                         else -> stringResource(R.string.action_zip)
                     }
                     val specialAccent = when {
                         isCustomGlb -> when {
+                            hud.customPowers.contains(CustomPower.GAMMA_100) -> if (hud.isHulk100) WarningCoral else Color(0xFF42FF4C)
+                            hud.customPowers.contains(CustomPower.RED_GAMMA_100) -> if (hud.isHulk100) MoltenGold else Color(0xFFFF2F24)
+                            hud.customPowers.contains(CustomPower.TIME_REWIND) -> Color(0xFF24FF6E)
+                            hud.customPowers.contains(CustomPower.INFINITY_GAUNTLET) -> activeStoneColor
+                            hud.customPowers.contains(CustomPower.SYMBIOTE_SPEED) -> if (hud.isVenomSpeedBoost) Color(0xFF7CF4FF) else Color(0xFFE6ECF5)
                             hud.customPowers.contains(CustomPower.SIZE_SHIFT) -> Color(0xFFE84CFF)
                             hud.customPowers.contains(CustomPower.OPTIC_MEGA) -> Color(0xFFFF4D2E)
                             hud.customPowers.contains(CustomPower.FLAME_ON) -> if (hud.isFlameOn) WarningCoral else Color(0xFFFF8822)
@@ -1795,27 +2114,44 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                             hud.customPowers.contains(CustomPower.DOOM_ENERGY) -> IncursionEmerald
                             else -> IncursionEmerald
                         }
-                        hud.selectedCharacter == PlayableCharacter.CYCLOPS -> Color(0xFFFF4D2E)
-                        hud.selectedCharacter == PlayableCharacter.ANT_MAN -> Color(0xFFE84CFF)
-                        hud.selectedCharacter == PlayableCharacter.BUCKY -> Color(0xFFB8C4CE)
-                        hud.selectedCharacter == PlayableCharacter.AVA_STARR -> if (hud.isInvisible) Color(0xFFE6282E) else Color(0xFFDCE2E8)
-                        hud.selectedCharacter == PlayableCharacter.YELENA -> Color(0xFFF0D46E)
-                        hud.selectedCharacter == PlayableCharacter.JOHNNY_STORM -> if (hud.isFlameOn) WarningCoral else Color(0xFFFF8822)
-                        hud.selectedCharacter == PlayableCharacter.SUE_STORM -> if (hud.hasActiveDome || hud.forceShieldActive || hud.isInvisible) Color(0xFF5CE1FF) else SilverWeb
-                        hud.selectedCharacter == PlayableCharacter.MAGNETO -> if (hud.hasGrabbedCar) WarningCoral else Color(0xFFC06CFF)
-                        hud.selectedCharacter == PlayableCharacter.BEN_GRIMM -> Color(0xFFFF9032)
-                        hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN -> Color(0xFFD94A38)
-                        hud.selectedCharacter == PlayableCharacter.DR_DOOM -> IncursionEmerald
-                        hud.selectedCharacter == PlayableCharacter.SENTRY -> if (hud.isVoidForm) MoltenGold else Color(0xFF7D869A)
-                        hud.selectedCharacter == PlayableCharacter.THOR -> if (hud.isOdinPower) Color(0xFF5CE1FF) else Color(0xFFFFD84D)
-                        hud.selectedCharacter == PlayableCharacter.PROFESSOR_X -> Color(0xFFFFE066)
-                        hud.selectedCharacter == PlayableCharacter.SAM_WILSON -> Color(0xFF4BA6FF)
-                        hud.selectedCharacter == PlayableCharacter.SHANG_CHI -> Color(0xFFFFC928)
-                        hud.selectedCharacter == PlayableCharacter.NAMOR -> if (hud.isTsunamiActive) Color(0xFF7CF4FF) else Color(0xFF1BB8E0)
-                        hud.selectedCharacter == PlayableCharacter.BEAST -> Color(0xFF3E84E8)
+                        effChar == PlayableCharacter.HULK ||
+                            effChar == PlayableCharacter.HULK_MAESTRO -> if (hud.isHulk100) WarningCoral else Color(0xFF42FF4C)
+                        effChar == PlayableCharacter.RED_HULK -> if (hud.isHulk100) MoltenGold else Color(0xFFFF2F24)
+                        effChar == PlayableCharacter.VENOM -> if (hud.isVenomSpeedBoost) Color(0xFF7CF4FF) else Color(0xFFE6ECF5)
+                        effChar == PlayableCharacter.THANOS -> activeStoneColor
+                        effChar == PlayableCharacter.LOKI -> if (hud.isLokiGolden) Color(0xFFFFD83B) else Color(0xFF28E068)
+                        effChar == PlayableCharacter.GHOST_RIDER -> Color(0xFFFF6D12)
+                        effChar == PlayableCharacter.MOON_KNIGHT -> Color(0xFFE6EEF8)
+                        effChar == PlayableCharacter.SPIDER_TOM -> if (hud.isSpiderBoost) MoltenGold else Color(0xFFE6282E)
+                        effChar == PlayableCharacter.SPIDER_ANDREW -> if (hud.isSpiderBoost) Color(0xFF5CE1FF) else Color(0xFF3E8BFF)
+                        effChar == PlayableCharacter.SPIDER_MILES -> Color(0xFFFFD426)
+                        effChar == PlayableCharacter.DR_STRANGE -> if (hud.isStrangeSupreme) Color(0xFF9C4DFF) else Color(0xFFFF881E)
+                        effChar == PlayableCharacter.KANG -> Color(0xFF3CE6FF)
+                        effChar == PlayableCharacter.NIGHTCRAWLER -> Color(0xFFB54CFF)
+                        effChar == PlayableCharacter.MYSTIQUE -> Color(0xFF3A9BFF)
+                        effChar == PlayableCharacter.SHURI -> if (hud.isShuriSurge) Color(0xFFFFD426) else Color(0xFFB24CFF)
+                        effChar == PlayableCharacter.CYCLOPS -> Color(0xFFFF4D2E)
+                        effChar == PlayableCharacter.ANT_MAN -> Color(0xFFE84CFF)
+                        effChar == PlayableCharacter.BUCKY -> Color(0xFFB8C4CE)
+                        effChar == PlayableCharacter.AVA_STARR -> if (hud.isInvisible) Color(0xFFE6282E) else Color(0xFFDCE2E8)
+                        effChar == PlayableCharacter.YELENA -> Color(0xFFF0D46E)
+                        effChar == PlayableCharacter.JOHNNY_STORM -> if (hud.isFlameOn) WarningCoral else Color(0xFFFF8822)
+                        effChar == PlayableCharacter.SUE_STORM -> if (hud.hasActiveDome || hud.forceShieldActive || hud.isInvisible) Color(0xFF5CE1FF) else SilverWeb
+                        effChar == PlayableCharacter.MAGNETO -> if (hud.hasGrabbedCar) WarningCoral else Color(0xFFC06CFF)
+                        effChar == PlayableCharacter.BEN_GRIMM -> Color(0xFFFF9032)
+                        effChar == PlayableCharacter.RED_GUARDIAN -> Color(0xFFD94A38)
+                        effChar == PlayableCharacter.DR_DOOM -> IncursionEmerald
+                        effChar == PlayableCharacter.SENTRY -> if (hud.isVoidForm) MoltenGold else Color(0xFF7D869A)
+                        effChar == PlayableCharacter.THOR -> if (hud.isOdinPower) Color(0xFF5CE1FF) else Color(0xFFFFD84D)
+                        effChar == PlayableCharacter.PROFESSOR_X -> Color(0xFFFFE066)
+                        effChar == PlayableCharacter.SAM_WILSON -> Color(0xFF4BA6FF)
+                        effChar == PlayableCharacter.SHANG_CHI -> Color(0xFFFFC928)
+                        effChar == PlayableCharacter.NAMOR -> if (hud.isTsunamiActive) Color(0xFF7CF4FF) else Color(0xFF1BB8E0)
+                        effChar == PlayableCharacter.BEAST -> Color(0xFF3E84E8)
                         else -> IncursionEmerald
                     }
                     val showSpecialCooldown = hud.selectedCharacter == PlayableCharacter.CYCLOPS ||
+                        hud.selectedCharacter == PlayableCharacter.THANOS ||
                         hud.selectedCharacter == PlayableCharacter.BEN_GRIMM ||
                         hud.selectedCharacter == PlayableCharacter.RED_GUARDIAN ||
                         hud.selectedCharacter == PlayableCharacter.BUCKY ||
@@ -1842,6 +2178,208 @@ private fun ActiveGameplayHud(hud: GameHudState, engine: GameEngine) {
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = 6.dp, end = 12.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MultiversePortalOverlay(engine: GameEngine) {
+    val destinations = listOf(
+        GameZone.EARTH_828_CITY to R.string.portal_dest_baxter,
+        GameZone.LATVERIA_CITY to R.string.portal_dest_latveria,
+        GameZone.BAXTER_GARAGE to R.string.portal_dest_garage,
+        GameZone.BATTLEWORLD_SURFACE to R.string.portal_dest_battleworld,
+        GameZone.EARTH_616_CITY to R.string.portal_dest_616,
+        GameZone.EARTH_10005_MANSION to R.string.portal_dest_mansion,
+        GameZone.SENTINEL_ZONE to R.string.portal_dest_sentinels,
+        GameZone.EARTH_1127_CITY to R.string.portal_dest_1127
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xAA060812))
+            .clickable { engine.dismissPortalTravelMenu() },
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            color = Color(0xF0101728),
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(0.92f)
+                .border(2.dp, Color(0xFFFFB82E), RoundedCornerShape(22.dp))
+                .clickable(enabled = false) { }
+                .testTag("multiverse_portal_menu")
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.portal_menu_title),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
+                    color = Color(0xFFFFD054)
+                )
+                Text(
+                    text = stringResource(R.string.portal_menu_subtitle),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFB5C4DF)
+                )
+                destinations.forEach { (zone, labelRes) ->
+                    Surface(
+                        color = Color(0xFF1A2540),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .border(1.dp, Color(0x66FFC43D), RoundedCornerShape(12.dp))
+                            .clickable { engine.teleportViaPortal(zone) }
+                            .testTag("portal_dest_${zone.name.lowercase()}")
+                    ) {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                        )
+                    }
+                }
+                Surface(
+                    color = Color(0xFF281A22),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clickable { engine.dismissPortalTravelMenu() }
+                        .testTag("portal_menu_cancel")
+                ) {
+                    Text(
+                        text = stringResource(R.string.travel_cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = WarningCoral,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MystiqueDisguiseOverlay(hud: GameHudState, engine: GameEngine) {
+    val options = listOf(
+        PlayableCharacter.YELENA,
+        PlayableCharacter.BUCKY,
+        PlayableCharacter.SHURI,
+        PlayableCharacter.SPIDER_MAN,
+        PlayableCharacter.SPIDER_TOM,
+        PlayableCharacter.SPIDER_ANDREW,
+        PlayableCharacter.SPIDER_MILES,
+        PlayableCharacter.WOLVERINE,
+        PlayableCharacter.CYCLOPS,
+        PlayableCharacter.DEADPOOL,
+        PlayableCharacter.STEVE_ROGERS,
+        PlayableCharacter.RED_GUARDIAN,
+        PlayableCharacter.DR_STRANGE,
+        PlayableCharacter.LOKI,
+        PlayableCharacter.GHOST_RIDER,
+        PlayableCharacter.MOON_KNIGHT,
+        PlayableCharacter.KANG,
+        PlayableCharacter.NIGHTCRAWLER
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xAA060812))
+            .clickable { engine.dismissMystiqueMenu() },
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            color = Color(0xF0101728),
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(0.92f)
+                .heightIn(max = 440.dp)
+                .border(2.dp, Color(0xFF3A9BFF), RoundedCornerShape(22.dp))
+                .clickable(enabled = false) { }
+                .testTag("mystique_disguise_menu")
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.mystique_menu_title),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
+                    color = Color(0xFF66B8FF)
+                )
+                Text(
+                    text = stringResource(R.string.mystique_menu_subtitle),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFB5C4DF)
+                )
+                androidx.compose.foundation.lazy.LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    item {
+                        val isOrig = hud.mystiqueDisguise == null
+                        Surface(
+                            color = if (isOrig) Color(0xFF1E4C8A) else Color(0xFF1A2540),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clickable { engine.applyMystiqueDisguise(null) }
+                                .testTag("mystique_orig_btn")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.mystique_original),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                            )
+                        }
+                    }
+                    items(options.size) { idx ->
+                        val c = options[idx]
+                        val selected = hud.mystiqueDisguise == c
+                        Surface(
+                            color = if (selected) Color(0xFF1E4C8A) else Color(0xFF1A2540),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clickable { engine.applyMystiqueDisguise(c) }
+                                .testTag("mystique_pick_${c.name.lowercase()}")
+                        ) {
+                            Text(
+                                text = c.displayName.uppercase(),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    color = Color(0xFF281A22),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clickable { engine.dismissMystiqueMenu() }
+                        .testTag("mystique_menu_cancel")
+                ) {
+                    Text(
+                        text = stringResource(R.string.travel_cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = WarningCoral,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 }
             }

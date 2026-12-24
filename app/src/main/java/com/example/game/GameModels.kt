@@ -94,6 +94,22 @@ enum class PlayableCharacter(
     AVA_STARR("Ava Starr", "Fantasma", 0xFFDCE2E8, 0xFFE6282E, listOf("Sigilo", "Fase")),
     YELENA("Yelena", "Viuda Negra", 0xFF4F6138, 0xFFF0D46E, listOf("Táctico", "Blanco")),
     CYCLOPS("Cíclope", "X-Men • Rayo Óptico", 0xFF1C6EE0, 0xFFFFD828, listOf("Clásico 90s", "Óptico Máx.")),
+    THANOS("Thanos", "Titán Loco • 6 Gemas", 0xFFD9B02E, 0xFF7B3CE0, listOf("Armadura Dorada", "Guantelete"), isBigFig = true),
+    HULK("Hulk", "Fuerza Gamma • 100%", 0xFF7D9238, 0xFF5D2FA0, listOf("Clásico", "Gamma 100%"), isBigFig = true),
+    RED_HULK("Red Hulk", "Furia Roja • 100%", 0xFFD6241E, 0xFF1C1C22, listOf("Clásico", "Calor 100%"), isBigFig = true),
+    HULK_MAESTRO("Hulk Maestro", "Gamma Supremo • 100%", 0xFF5B8C4B, 0xFFD8AF32, listOf("Maestro", "Supremo 100%"), isBigFig = true),
+    VENOM("Venom", "Simbionte Letal", 0xFF17181E, 0xFFEAF0F8, listOf("Clásico", "Letal"), isBigFig = true),
+    LOKI("Loki", "Dios de las Historias • TVA", 0xFF19522E, 0xFFFFD84D, listOf("TVA Verde", "Dios Dorado")),
+    GHOST_RIDER("Ghost Rider", "Espíritu de Venganza", 0xFF1A1B20, 0xFFFF7A18, listOf("Clásico", "Fuego Intenso")),
+    MOON_KNIGHT("Moon Knight", "Puño de Khonshu", 0xFFF2F5F8, 0xFFD4AC3E, listOf("Clásico", "Lunar")),
+    SPIDER_TOM("Spider-Man", "Tom Holland • Stark", 0xFFD61E1C, 0xFF163274, listOf("Homecoming", "Fuerza")),
+    SPIDER_ANDREW("Spider-Man", "Andrew Garfield • TASM2", 0xFFC41A1E, 0xFF10244E, listOf("TASM2", "Ágil")),
+    SPIDER_MILES("Miles Morales", "Spider-Man • Bio-Rayo", 0xFF16171C, 0xFFD62220, listOf("Clásico", "Venom")),
+    DR_STRANGE("Dr. Strange", "Hechicero Supremo", 0xFF144286, 0xFFC82824, listOf("Clásico", "Supremo")),
+    KANG("Kang", "El Conquistador • Cuántico", 0xFF16A638, 0xFFA82686, listOf("Clásico", "Cuántico")),
+    NIGHTCRAWLER("Nightcrawler", "X-Men • Teletransporte", 0xFF166CCE, 0xFFD82424, listOf("X-Men", "Clásico")),
+    MYSTIQUE("Mistic", "X-Men • Metamorfosis", 0xFF166CCA, 0xFFE86A1C, listOf("Base", "Camuflaje")),
+    SHURI("Shuri", "Pantera Negra • Vibranium", 0xFF181920, 0xFFDAB648, listOf("Clásico", "Vibranium")),
     CUSTOM_GLB("GLB Propio", "Modelo 3D Importado", 0xFF14D4A0, 0xFFFFD84D, listOf("Personalizado"))
 }
 
@@ -129,7 +145,12 @@ enum class CustomPower(
     PHASE_SHIFT("Fase Cuántica • Fantasma", "FASE", 0xFFE6282E),
     RAPID_COMBO("Combo Relámpago • Yelena", "COMBO", 0xFFF0D46E),
     CLAW_DASH("Salto Bestial • Wolverine/Bestia", "GARRA", 0xFFE8B916),
-    STRETCH_STRIKE("Golpe Elástico • Reed", "ELÁST.", 0xFF4CA8FF)
+    STRETCH_STRIKE("Golpe Elástico • Reed", "ELÁST.", 0xFF4CA8FF),
+    GAMMA_100("Modo 100% • Hulk/Maestro", "100%", 0xFF42FF4C),
+    RED_GAMMA_100("Modo 100% Rojo • Red Hulk", "100% R", 0xFFFF2F24),
+    INFINITY_GAUNTLET("Guantelete • 6 Gemas", "GEMAS", 0xFF9C4DFF),
+    TIME_REWIND("Gema del Tiempo • Retroceder", "TIEMPO", 0xFF18E674),
+    SYMBIOTE_SPEED("Carrera Simbionte • Venom", "VELOC.", 0xFFE6ECF5)
 }
 
 data class CustomGlbProfile(
@@ -226,7 +247,10 @@ class TrafficCar(
     val vehicleKind: VehicleKind = VehicleKind.CLASSIC_CAR,
     var skinIndex: Int = 0,
     var yawOverrideDeg: Float? = null,
-    var isPlayerParked: Boolean = false
+    var isPlayerParked: Boolean = false,
+    var damage: Float = 0f,
+    var exploded: Boolean = false,
+    var respawnTimer: Float = 0f
 )
 
 data class GameHudState(
@@ -319,7 +343,80 @@ data class GameHudState(
     val showGuideArrow: Boolean = false,
     val isSwimming: Boolean = false,
     val battleworldDomain: String? = null,
-    val cyclopsBeamActive: Boolean = false
+    val cyclopsBeamActive: Boolean = false,
+    val isHulk100: Boolean = false,
+    val selectedInfinityStone: Int = 0,
+    val isVenomSpeedBoost: Boolean = false,
+    val isLokiGolden: Boolean = false,
+    val isStrangeSupreme: Boolean = false,
+    val isStrangeShield: Boolean = false,
+    val isSpiderBoost: Boolean = false,
+    val isShuriSurge: Boolean = false,
+    val mystiqueDisguise: PlayableCharacter? = null,
+    val showPortalMenu: Boolean = false,
+    val showMystiqueMenu: Boolean = false,
+    val hasActivePortal: Boolean = false,
+    // Battle Mode & Target Lock-On state
+    val battleState: BattleMatchState = BattleMatchState.NONE,
+    val battleSetupStep: BattleSetupStep = BattleSetupStep.SELECT_PLAYER,
+    val battlePlayerChar: PlayableCharacter = PlayableCharacter.SPIDER_MAN,
+    val battlePlayerSkin: Int = 0,
+    val battleOpponentPool: List<PlayableCharacter> = listOf(PlayableCharacter.DR_DOOM),
+    val battleOpponentCount: Int = 1,
+    val battleWorld: WorldId = WorldId.EARTH_616,
+    val battleAliveCount: Int = 0,
+    val battleTotalCount: Int = 0,
+    val hasLockOnTarget: Boolean = false,
+    val lockTargetName: String? = null,
+    val lockTargetHp: Float = 0f,
+    val lockTargetMaxHp: Float = 100f,
+    val activeCitizenCount: Int = 0
+)
+
+data class PortalInstance(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var yawDeg: Float,
+    var isTvaYellow: Boolean,
+    var life: Float = 24f
+)
+
+data class FireTrailPatch(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var life: Float = 3.2f,
+    var maxLife: Float = 3.2f,
+    var scale: Float = 1.0f
+)
+
+data class FireTornado(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var vx: Float,
+    var vz: Float,
+    var life: Float = 5.5f,
+    var radius: Float = 7.5f
+)
+
+data class GroundCrackPatch(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var radius: Float,
+    var yawDeg: Float,
+    var isRed: Boolean,
+    var life: Float,
+    val maxLife: Float
+)
+
+data class TimeRewindSample(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val yawDeg: Float
 )
 
 data class VoidShadowPatch(

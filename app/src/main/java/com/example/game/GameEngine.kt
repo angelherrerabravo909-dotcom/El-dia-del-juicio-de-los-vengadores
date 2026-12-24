@@ -197,6 +197,28 @@ class GameEngine(private val audio: GameAudio) {
     var specialCooldown = 0f
     var isVoidForm = false
     var isOdinPower = false
+    @Volatile var isHulk100 = false
+    @Volatile var selectedInfinityStone = 0 // 0=Power, 1=Space, 2=Reality, 3=Soul, 4=Time, 5=Mind
+    @Volatile var isVenomSpeedBoost = false
+    @Volatile var isLokiGolden = false
+    @Volatile var isStrangeSupreme = false
+    @Volatile var isStrangeShield = false
+    @Volatile var isSpiderBoost = false
+    @Volatile var isShuriSurge = false
+    @Volatile var mystiqueDisguise: PlayableCharacter? = null
+    @Volatile var showPortalMenu = false
+    @Volatile var showMystiqueMenu = false
+    @Volatile var activePortal: PortalInstance? = null
+    val fireTrailPatches = ArrayList<FireTrailPatch>(48)
+    val fireTornadoes = ArrayList<FireTornado>(6)
+    private var ghostFireTrailAccum = 0f
+    private var swingReleaseCooldown = 0f
+    private var swingDuration = 0f
+    private var portalIgnoreTimer = 0f
+    val groundCrackPatches = ArrayList<GroundCrackPatch>(48)
+    private var groundCrackAccum = 0f
+    private val timeHistory = ArrayList<TimeRewindSample>(28)
+    private var timeSampleAccum = 0f
     val voidTrailPatches = ArrayList<VoidShadowPatch>(40)
     val lightningStrikes = ArrayList<LightningStrike>(12)
     val forceDome = ForceDome()
@@ -208,6 +230,15 @@ class GameEngine(private val audio: GameAudio) {
     private var regenAccum = 0f
     private var flameTrailAccum = 0f
     private var regenActiveNow = false
+
+    fun effectiveChar(): PlayableCharacter =
+        if (selectedCharacter == PlayableCharacter.MYSTIQUE && mystiqueDisguise != null) mystiqueDisguise!! else selectedCharacter
+
+    private fun isSpiderHero(c: PlayableCharacter): Boolean =
+        c == PlayableCharacter.SPIDER_MAN ||
+            c == PlayableCharacter.SPIDER_TOM ||
+            c == PlayableCharacter.SPIDER_ANDREW ||
+            c == PlayableCharacter.SPIDER_MILES
 
     // Web-swing pendulum state
     var isSwinging = false
@@ -277,6 +308,36 @@ class GameEngine(private val audio: GameAudio) {
     val pose = PlayerRenderPose()
     private val rng = Random(42)
     private var prevSwingHeld = false
+
+    // --- BATTLE MODE, CITIZEN NPCs, LOCK-ON & EXPLOSIONS ---
+    val citizens = ArrayList<CitizenNpc>(36)
+    val battleFighters = ArrayList<BattleFighter>(8)
+    val carExplosions = ArrayList<CarExplosionFx>(12)
+    val voidDissolves = ArrayList<VoidDissolveFx>(20)
+    @Volatile var battleState: BattleMatchState = BattleMatchState.NONE
+        private set
+    @Volatile var battleSetupStep: BattleSetupStep = BattleSetupStep.SELECT_PLAYER
+        private set
+    @Volatile var battlePlayerChar: PlayableCharacter = PlayableCharacter.SPIDER_MAN
+        private set
+    @Volatile var battlePlayerSkin: Int = 0
+        private set
+    @Volatile var battleOpponentPool: List<PlayableCharacter> = listOf(PlayableCharacter.DR_DOOM)
+        private set
+    @Volatile var battleOpponentCount: Int = 1
+        private set
+    @Volatile var battleWorld: WorldId = WorldId.EARTH_616
+        private set
+    @Volatile var lockOnKind: Int = 0 // 0=none, 1=boss, 2=battleFighter, 3=citizen
+    @Volatile var lockOnId: Int = -1
+    private var battlePrevWorld: WorldId = WorldId.EARTH_1127
+    private var battlePrevZone: GameZone = GameZone.EARTH_1127_CITY
+    private var battlePrevChar: PlayableCharacter = PlayableCharacter.SPIDER_MAN
+    private var battlePrevSkin: Int = 0
+    private var battleShowcaseAngle = 180f
+    private var nextCitizenId = 1
+    private var nextBattleFighterId = 1
+    private var citizensZoneSpawned: GameZone? = null
     private var lastPlayMode: GamePhase = GamePhase.PLAYING
 
     init {
@@ -547,6 +608,13 @@ class GameEngine(private val audio: GameAudio) {
         transitionStartAct4Cutscene = false
         transitionStartAct4Victory = false
         avaPhaseTimer = 0f
+        battleState = BattleMatchState.NONE
+        battleFighters.clear()
+        citizens.clear()
+        citizensZoneSpawned = null
+        carExplosions.clear()
+        voidDissolves.clear()
+        lockOnKind = 0; lockOnId = -1
         resetWorld(GamePhase.MENU)
     }
 
@@ -737,6 +805,19 @@ class GameEngine(private val audio: GameAudio) {
         selectedSkinIndex = skinIndex.coerceIn(0, (character.skinLabels.size - 1).coerceAtLeast(0))
         isVoidForm = (character == PlayableCharacter.SENTRY && selectedSkinIndex == 1)
         isOdinPower = (character == PlayableCharacter.THOR && selectedSkinIndex == 1)
+        isHulk100 = (character == PlayableCharacter.HULK || character == PlayableCharacter.RED_HULK || character == PlayableCharacter.HULK_MAESTRO) && selectedSkinIndex == 1
+        isVenomSpeedBoost = false
+        selectedInfinityStone = 0
+        isLokiGolden = false
+        isStrangeSupreme = false
+        isStrangeShield = false
+        isSpiderBoost = false
+        isShuriSurge = false
+        mystiqueDisguise = null
+        showPortalMenu = false
+        showMystiqueMenu = false
+        swingReleaseCooldown = 0f
+        swingDuration = 0f
         avaPhaseTimer = 0f
         cyclopsBeamTimer = 0f
         if (character != PlayableCharacter.CUSTOM_GLB && character != PlayableCharacter.ANT_MAN) {
@@ -839,6 +920,19 @@ class GameEngine(private val audio: GameAudio) {
         shieldBoomerang.active = false
         selectedCharacter = PlayableCharacter.CUSTOM_GLB
         selectedSkinIndex = 0
+        isHulk100 = false
+        isVenomSpeedBoost = false
+        selectedInfinityStone = 0
+        isLokiGolden = false
+        isStrangeSupreme = false
+        isStrangeShield = false
+        isSpiderBoost = false
+        isShuriSurge = false
+        mystiqueDisguise = null
+        showPortalMenu = false
+        showMystiqueMenu = false
+        swingReleaseCooldown = 0f
+        swingDuration = 0f
         characterSelectorOpen = false
         appContext?.let { ctx ->
             GlbStorage.saveLastSelection(ctx, PlayableCharacter.CUSTOM_GLB, 0, profile.id)
@@ -880,6 +974,19 @@ class GameEngine(private val audio: GameAudio) {
             selectedSkinIndex = 0
             isVoidForm = false
             isOdinPower = false
+            isHulk100 = false
+            isVenomSpeedBoost = false
+            selectedInfinityStone = 0
+            isLokiGolden = false
+            isStrangeSupreme = false
+            isStrangeShield = false
+            isSpiderBoost = false
+            isShuriSurge = false
+            mystiqueDisguise = null
+            showPortalMenu = false
+            showMystiqueMenu = false
+            swingReleaseCooldown = 0f
+            swingDuration = 0f
             cyclopsBeamTimer = 0f
             customSizeMode = 0
             customScaleCurrent = 1.0f
@@ -915,8 +1022,9 @@ class GameEngine(private val audio: GameAudio) {
     private fun hasCustomPower(p: CustomPower): Boolean =
         selectedCharacter == PlayableCharacter.CUSTOM_GLB && customPowers.contains(p)
 
-    private fun canPlayerSwingNow(): Boolean =
-        (selectedCharacter == PlayableCharacter.SPIDER_MAN || hasCustomPower(CustomPower.WEB_SWING)) &&
+    private fun canPlayerSwingNow(): Boolean {
+        val eff = effectiveChar()
+        return (isSpiderHero(eff) || hasCustomPower(CustomPower.WEB_SWING)) &&
             !inBaxterInterior &&
             activeZone != GameZone.BAXTER_GARAGE &&
             activeZone != GameZone.DOOM_CASTLE_INTERIOR &&
@@ -924,6 +1032,102 @@ class GameEngine(private val audio: GameAudio) {
             activeZone != GameZone.X_MANSION_INTERIOR &&
             activeZone != GameZone.STEVE_HOUSE_INTERIOR &&
             activeZone != GameZone.BIG_SHIP_INTERIOR
+    }
+
+    // --- MULTIVERSE PORTALS (LOKI TVA & DR. STRANGE SLING-RING) ---
+    fun spawnMultiversePortal(isTvaYellow: Boolean) {
+        val fwdX = Math3D.sinD(camYaw)
+        val fwdZ = Math3D.cosD(camYaw)
+        val px = playerX + fwdX * 5.2f
+        val pz = playerZ + fwdZ * 5.2f
+        val py = when (activeZone) {
+            GameZone.BATTLEWORLD_SURFACE -> maxOf(BattleworldLayout.getGroundHeight(px, pz), BattleworldLayout.WATER_Y)
+            GameZone.LATVERIA_CITY -> LatveriaLayout.getExteriorFloorY(px, pz)
+            else -> playerY
+        }
+        activePortal = PortalInstance(
+            x = px,
+            y = py,
+            z = pz,
+            yawDeg = Math3D.normalizeAngleDeg(camYaw + 180f),
+            isTvaYellow = isTvaYellow,
+            life = 28f
+        )
+        portalIgnoreTimer = 0.8f
+        audio.playZip()
+        val pr = if (isTvaYellow) 1.0f else 1.0f
+        val pg = if (isTvaYellow) 0.82f else if (isStrangeSupreme) 0.30f else 0.56f
+        val pb = if (isTvaYellow) 0.16f else if (isStrangeSupreme) 1.0f else 0.12f
+        spawnBurst(px, py + 1.8f, pz, pr, pg, pb, 24, 9f)
+        showBanner(if (isTvaYellow) "PORTAL TVA ABIERTO — CRÚZALO" else "PORTAL MÍSTICO ABIERTO — CRÚZALO", 2.2f)
+        emitHud()
+    }
+
+    fun openPortalTravelMenu() {
+        if (transitionState != 0) return
+        showPortalMenu = true
+        emitHud()
+    }
+
+    fun dismissPortalTravelMenu() {
+        showPortalMenu = false
+        portalIgnoreTimer = 1.6f
+        emitHud()
+    }
+
+    /** Unrestricted multiverse travel via Loki's TVA portal or Dr. Strange's sling-ring portal. */
+    fun teleportViaPortal(target: GameZone) {
+        showPortalMenu = false
+        activePortal = null
+        portalIgnoreTimer = 1.5f
+        val banner = when (target) {
+            GameZone.EARTH_828_CITY -> "PORTAL • TIERRA-828 — TORRE BAXTER"
+            GameZone.LATVERIA_CITY -> "PORTAL • LATVERIA — CASTILLO DE DOOM"
+            GameZone.BAXTER_GARAGE -> "PORTAL • TORRE BAXTER — GARAJE"
+            GameZone.EARTH_616_CITY -> "PORTAL • TIERRA-616 — NUEVA YORK"
+            GameZone.EARTH_10005_MANSION -> "PORTAL • TIERRA-10005 — MANSIÓN X"
+            GameZone.SENTINEL_ZONE -> "PORTAL • ZONA DE LOS CENTINELAS"
+            GameZone.EARTH_1127_CITY -> "PORTAL • TIERRA-1127"
+            GameZone.BATTLEWORLD_SURFACE -> "PORTAL • BATTLEWORLD"
+            else -> "PORTAL MULTIVERSAL"
+        }
+        startZoneTransition(target, fly = false, banner = banner, fromSpace = false, enterRocket = false)
+        emitHud()
+    }
+
+    // --- MYSTIQUE DISGUISE SYSTEM ---
+    fun openMystiqueMenu() {
+        if (selectedCharacter != PlayableCharacter.MYSTIQUE) return
+        showMystiqueMenu = true
+        emitHud()
+    }
+
+    fun dismissMystiqueMenu() {
+        showMystiqueMenu = false
+        emitHud()
+    }
+
+    fun applyMystiqueDisguise(target: PlayableCharacter?) {
+        showMystiqueMenu = false
+        isSwinging = false
+        swingHeld = false
+        prevSwingHeld = false
+        isLokiGolden = false
+        isStrangeSupreme = false
+        isStrangeShield = false
+        isSpiderBoost = false
+        isShuriSurge = false
+        isFlameOn = false
+        isInvisible = false
+        isHulk100 = false
+        isVenomSpeedBoost = false
+        mystiqueDisguise = if (target == PlayableCharacter.MYSTIQUE || target == PlayableCharacter.CUSTOM_GLB) null else target
+        audio.playZip()
+        spawnBurst(playerX, playerY + 1.2f, playerZ, 0.25f, 0.58f, 1.0f, 22, 8f)
+        val label = mystiqueDisguise?.displayName?.uppercase() ?: "MISTIC ORIGINAL"
+        showBanner("DISFRAZ: $label", 2.0f)
+        emitHud()
+    }
 
     // --- FREE ROAM WORLD-EDGE TRAVEL PICKER ---
     fun closeTravelPicker() {
@@ -1218,21 +1422,28 @@ class GameEngine(private val audio: GameAudio) {
         grabbedCarIndex = -1
     }
 
-    private fun isFlyingHeroActive(): Boolean = !isFlyingFantasticar && !inBaxterInterior &&
-        activeZone != GameZone.BAXTER_GARAGE && activeZone != GameZone.DOOM_CASTLE_INTERIOR &&
-        activeZone != GameZone.AVENGERS_INTERIOR && activeZone != GameZone.X_MANSION_INTERIOR &&
-        activeZone != GameZone.STEVE_HOUSE_INTERIOR && activeZone != GameZone.BIG_SHIP_INTERIOR && (
-        activeZone == GameZone.SPACE ||
-            (selectedCharacter == PlayableCharacter.JOHNNY_STORM && isFlameOn) ||
-            selectedCharacter == PlayableCharacter.MAGNETO ||
-            selectedCharacter == PlayableCharacter.SENTRY ||
-            selectedCharacter == PlayableCharacter.THOR ||
-            selectedCharacter == PlayableCharacter.STEVE_ROGERS ||
-            selectedCharacter == PlayableCharacter.SAM_WILSON ||
-            selectedCharacter == PlayableCharacter.PROFESSOR_X ||
-            hasCustomPower(CustomPower.FLIGHT) ||
-            hasCustomPower(CustomPower.SPEED_GLIDE)
-        )
+    private fun isFlyingHeroActive(): Boolean {
+        val eff = effectiveChar()
+        return !isFlyingFantasticar && !inBaxterInterior &&
+            activeZone != GameZone.BAXTER_GARAGE && activeZone != GameZone.DOOM_CASTLE_INTERIOR &&
+            activeZone != GameZone.AVENGERS_INTERIOR && activeZone != GameZone.X_MANSION_INTERIOR &&
+            activeZone != GameZone.STEVE_HOUSE_INTERIOR && activeZone != GameZone.BIG_SHIP_INTERIOR && (
+            activeZone == GameZone.SPACE ||
+                (eff == PlayableCharacter.JOHNNY_STORM && isFlameOn) ||
+                eff == PlayableCharacter.MAGNETO ||
+                eff == PlayableCharacter.SENTRY ||
+                eff == PlayableCharacter.THOR ||
+                eff == PlayableCharacter.STEVE_ROGERS ||
+                eff == PlayableCharacter.SAM_WILSON ||
+                eff == PlayableCharacter.PROFESSOR_X ||
+                eff == PlayableCharacter.LOKI ||
+                eff == PlayableCharacter.MOON_KNIGHT ||
+                eff == PlayableCharacter.DR_STRANGE ||
+                eff == PlayableCharacter.KANG ||
+                hasCustomPower(CustomPower.FLIGHT) ||
+                hasCustomPower(CustomPower.SPEED_GLIDE)
+            )
+    }
 
     fun addCameraDrag(dxPx: Float, dyPx: Float) {
         camDeltaYaw -= dxPx * 0.25f
@@ -1379,6 +1590,15 @@ class GameEngine(private val audio: GameAudio) {
 
         for (p in projectiles) p.active = false
         for (pt in particles) pt.active = false
+        carExplosions.clear()
+        voidDissolves.clear()
+        lockOnKind = 0; lockOnId = -1
+        if (newPhase == GamePhase.FREE_ROAM && battleState != BattleMatchState.FIGHTING) {
+            spawnCitizensForZone(activeZone)
+        } else if (newPhase != GamePhase.FREE_ROAM) {
+            citizens.clear()
+            citizensZoneSpawned = null
+        }
         eventBanner = null; eventBannerTimer = 0f
         updateCameraInstant()
         updatePose(0.016f)
@@ -1408,6 +1628,29 @@ class GameEngine(private val audio: GameAudio) {
         }
 
         if (phase == GamePhase.PAUSED || phase == GamePhase.INTRO_VIDEO || phase == GamePhase.BOMB_CUTSCENE) return
+
+        // Battle Mode Setup: freeze gameplay physics and show crisp rotating close-up 3D hero beside the left menu!
+        if (battleState == BattleMatchState.SETUP) {
+            selectedCharacter = battlePlayerChar
+            selectedSkinIndex = battlePlayerSkin
+            battleShowcaseAngle += dt * 30f
+            updateParticles(dt)
+            val heroY = playerY + 1.15f
+            val dist = if (isBigFigChar(battlePlayerChar)) 5.0f else 3.45f
+            camPosX = playerX - 1.15f
+            camPosY = heroY + 0.45f
+            camPosZ = playerZ + dist
+            camTargetX = playerX - 1.05f
+            camTargetY = heroY + 0.12f
+            camTargetZ = playerZ
+            camFov = Math3D.damp(camFov, 44f, 6f, dt)
+            updateShowcasePose(battleShowcaseAngle)
+            hudEmitAccum += dt
+            if (hudEmitAccum >= 0.18f) {
+                hudEmitAccum = 0f; emitHud()
+            }
+            return
+        }
 
         // Freeze gameplay physics cleanly while Character/Vehicle Selector or Travel Picker is open
         if (characterSelectorOpen || vehicleSelectorOpen || travelPickerOpen) {
@@ -1469,6 +1712,8 @@ class GameEngine(private val audio: GameAudio) {
         if (landingCrouch > 0f) landingCrouch = (landingCrouch - dt * 3.5f).coerceAtLeast(0f)
         if (camShake > 0f) camShake = (camShake - dt * 2.8f).coerceAtLeast(0f)
         if (specialCooldown > 0f) specialCooldown = (specialCooldown - dt).coerceAtLeast(0f)
+        if (swingReleaseCooldown > 0f) swingReleaseCooldown = (swingReleaseCooldown - dt).coerceAtLeast(0f)
+        if (portalIgnoreTimer > 0f) portalIgnoreTimer = (portalIgnoreTimer - dt).coerceAtLeast(0f)
         if (avaPhaseTimer > 0f) {
             avaPhaseTimer = (avaPhaseTimer - dt).coerceAtLeast(0f)
             if (avaPhaseTimer <= 0f && selectedCharacter == PlayableCharacter.AVA_STARR) {
@@ -1493,12 +1738,30 @@ class GameEngine(private val audio: GameAudio) {
                 }
             }
             for (c in activeTrafficCars()) {
-                if (c.grabbed) continue
+                if (c.grabbed || c.exploded) continue
                 val tx = c.x - playerX; val tz = c.z - playerZ
                 val proj = tx * bx + tz * bz
                 val perp = abs(tx * (-bz) + tz * bx)
                 if (proj in 0f..bLen && perp < 3.6f) {
-                    c.thrownVx = bx * 26f; c.thrownVy = 7f; c.thrownVz = bz * 26f; c.thrownTimer = 1.6f
+                    damageTrafficCar(c, 95f * dt, bx, bz, 26f)
+                }
+            }
+            for (bf in battleFighters) {
+                if (bf.defeated) continue
+                val tx = bf.x - playerX; val tz = bf.z - playerZ
+                val proj = tx * bx + tz * bz
+                val perp = abs(tx * (-bz) + tz * bx)
+                if (proj in 0f..bLen && perp < 2.8f) {
+                    damageBattleFighter(bf, 44f * dt, bx, bz, 12f * dt)
+                }
+            }
+            for (npc in citizens) {
+                if (npc.defeated) continue
+                val tx = npc.x - playerX; val tz = npc.z - playerZ
+                val proj = tx * bx + tz * bz
+                val perp = abs(tx * (-bz) + tz * bx)
+                if (proj in 0f..bLen && perp < 2.6f) {
+                    damageCitizen(npc, 40f * dt, bx, bz)
                 }
             }
         }
@@ -1506,7 +1769,7 @@ class GameEngine(private val audio: GameAudio) {
             forceShieldTimer = (forceShieldTimer - dt).coerceAtLeast(0f)
             // Sue Storm's cyan force field pushes nearby cars & enemies safely away
             for (c in activeTrafficCars()) {
-                if (c.grabbed) continue
+                if (c.grabbed || c.exploded) continue
                 val d = Math3D.dist(playerX, playerY + 1f, playerZ, c.x, c.y, c.z)
                 if (d < 6.5f && d > 0.05f) {
                     val nx = (c.x - playerX) / d; val nz = (c.z - playerZ) / d
@@ -1607,9 +1870,15 @@ class GameEngine(private val audio: GameAudio) {
         if (reedAllyActive && activeZone == GameZone.DOOM_CASTLE_INTERIOR && missionAct == 3 && storyStep == 1) {
             updateReedAllyFollow(dt)
         }
-        // Projectiles & hero powers run everywhere across ALL zones!
+        // Projectiles, hero powers, citizens, Battle Mode AI & explosion FX run cleanly!
         updateProjectiles(dt)
         updateHeroPowerEntities(dt)
+        if (battleState == BattleMatchState.FIGHTING) {
+            updateBattleFighters(dt)
+        } else if (phase == GamePhase.FREE_ROAM) {
+            updateCitizens(dt)
+        }
+        updateExplosionsAndVoidFx(dt)
         updateParticles(dt)
         updateCamera(dt)
         updatePose(dt)
@@ -1931,6 +2200,18 @@ class GameEngine(private val audio: GameAudio) {
         val holdZ = playerZ + Math3D.cosD(playerYaw) * 9.5f
         for (i in cars.indices) {
             val c = cars[i]
+            if (c.exploded) {
+                c.respawnTimer -= dt
+                if (c.respawnTimer <= 0f) {
+                    c.exploded = false
+                    c.damage = 0f
+                    c.y = c.baseY
+                    c.thrownVx = 0f; c.thrownVy = 0f; c.thrownVz = 0f; c.thrownTimer = 0f
+                    c.grabbed = false
+                    if (c.axisX) c.x = -c.dir * (c.limit * 0.85f) else c.z = -c.dir * (c.limit * 0.85f)
+                }
+                continue
+            }
             if (c.isPlayerParked) continue
             if (c.grabbed) {
                 if (selectedCharacter != PlayableCharacter.MAGNETO) {
@@ -2065,6 +2346,7 @@ class GameEngine(private val audio: GameAudio) {
                             playerYaw = 128f; camYaw = 128f; camPitch = 10f
                         }
                         GameZone.EARTH_828_CITY -> {
+                            activeWorld = WorldId.EARTH_828
                             travelPickerMode = 0
                             val pad = SpaceLayout.rocketPads[GameZone.EARTH_828_CITY]!!
                             if (dropFromSky) {
@@ -2108,6 +2390,7 @@ class GameEngine(private val audio: GameAudio) {
                             }
                         }
                         GameZone.LATVERIA_CITY -> {
+                            activeWorld = WorldId.EARTH_828
                             travelPickerMode = 0
                             if (isFlyingFantasticar) {
                                 playerX = LatveriaLayout.LAT_FLY_SPAWN_X
@@ -2136,6 +2419,7 @@ class GameEngine(private val audio: GameAudio) {
                             }
                         }
                         GameZone.EARTH_1127_CITY -> {
+                            activeWorld = WorldId.EARTH_1127
                             val pad = SpaceLayout.rocketPads[GameZone.EARTH_1127_CITY]!!
                             if (dropFromSky) {
                                 playerX = 0f; playerY = 74f; playerZ = 18f; velY = -6f; grounded = false
@@ -2149,6 +2433,7 @@ class GameEngine(private val audio: GameAudio) {
                             }
                         }
                         GameZone.EARTH_616_CITY -> {
+                            activeWorld = WorldId.EARTH_616
                             val pad = SpaceLayout.rocketPads[GameZone.EARTH_616_CITY]!!
                             if (dropFromSky) {
                                 playerX = Earth616Layout.SPAWN_X; playerY = 98f; playerZ = Earth616Layout.SPAWN_Z; velY = -6f; grounded = false
@@ -2162,6 +2447,7 @@ class GameEngine(private val audio: GameAudio) {
                             }
                         }
                         GameZone.AVENGERS_INTERIOR -> {
+                            activeWorld = WorldId.EARTH_616
                             playerX = AvengersInteriorLayout.SPAWN_X
                             playerY = 0f
                             playerZ = AvengersInteriorLayout.SPAWN_Z
@@ -2169,6 +2455,7 @@ class GameEngine(private val audio: GameAudio) {
                             camYaw = AvengersInteriorLayout.SPAWN_YAW; camPitch = 8f
                         }
                         GameZone.EARTH_10005_MANSION -> {
+                            activeWorld = WorldId.EARTH_10005
                             travelPickerMode = 1
                             val pad = SpaceLayout.rocketPads[GameZone.EARTH_10005_MANSION]!!
                             if (dropFromSky) {
@@ -2220,6 +2507,13 @@ class GameEngine(private val audio: GameAudio) {
                     transitionFromSpace = false
                     transitionTargetBanner?.let { showBanner(it, 3.6f) }
                     doorCooldown = 1.6f
+                    lockOnKind = 0; lockOnId = -1
+                    if (phase == GamePhase.FREE_ROAM && battleState != BattleMatchState.FIGHTING) {
+                        spawnCitizensForZone(transitionTargetZone)
+                    } else if (battleState != BattleMatchState.FIGHTING) {
+                        citizens.clear()
+                        citizensZoneSpawned = null
+                    }
                     updateCameraInstant()
                     updatePose(0.016f)
                     emitHud()
@@ -2556,13 +2850,20 @@ class GameEngine(private val audio: GameAudio) {
             GameZone.LATVERIA_CITY -> LatveriaLayout.anchors
             GameZone.EARTH_10005_MANSION -> Earth10005Layout.mansionAnchors
             GameZone.SENTINEL_ZONE -> Earth10005Layout.sentinelAnchors
+            GameZone.BATTLEWORLD_SURFACE -> emptyList()
             else -> WorldLayout.anchors
         }
-        val arenaHalf = when (activeZone) {
+        val arenaHalfX = when (activeZone) {
             GameZone.EARTH_616_CITY -> Earth616Layout.ARENA_HALF
+            GameZone.LATVERIA_CITY -> LatveriaLayout.ARENA_HALF
             GameZone.EARTH_10005_MANSION -> Earth10005Layout.MANSION_ARENA_HALF
             GameZone.SENTINEL_ZONE -> Earth10005Layout.SENTINEL_ARENA_HALF
+            GameZone.BATTLEWORLD_SURFACE -> BattleworldLayout.HALF_X - 24f
             else -> Earth828Layout.ARENA_HALF
+        }
+        val arenaHalfZ = when (activeZone) {
+            GameZone.BATTLEWORLD_SURFACE -> BattleworldLayout.HALF_Z - 24f
+            else -> arenaHalfX
         }
         val fwdX = Math3D.sinD(camYaw)
         val fwdZ = Math3D.cosD(camYaw)
@@ -2585,9 +2886,9 @@ class GameEngine(private val audio: GameAudio) {
             previewAnchorX = found.x; previewAnchorY = found.y; previewAnchorZ = found.z
         } else {
             previewAnchorValid = true
-            previewAnchorX = Math3D.clamp(playerX + fwdX * 14f, -arenaHalf + 8f, arenaHalf - 8f)
-            previewAnchorY = playerY + 22f
-            previewAnchorZ = Math3D.clamp(playerZ + fwdZ * 14f, -arenaHalf + 8f, arenaHalf - 8f)
+            previewAnchorX = Math3D.clamp(playerX + fwdX * 14f, -arenaHalfX + 8f, arenaHalfX - 8f)
+            previewAnchorY = (playerY + 20f).coerceAtMost(60f)
+            previewAnchorZ = Math3D.clamp(playerZ + fwdZ * 14f, -arenaHalfZ + 8f, arenaHalfZ - 8f)
         }
     }
 
@@ -2633,10 +2934,15 @@ class GameEngine(private val audio: GameAudio) {
                 spawnBurst(playerX, playerY + 0.5f, playerZ, pr, pg, pb, 7, 5f)
             }
             if (!grounded && !swingHeld) flyClimb = if (selectedCharacter == PlayableCharacter.PROFESSOR_X) 0f else -1.2f
-            val flySpeed = when (selectedCharacter) {
+            val effFly = effectiveChar()
+            val flySpeed = when (effFly) {
                 PlayableCharacter.SENTRY -> if (isVoidForm) 33f else 31f
                 PlayableCharacter.JOHNNY_STORM -> 29f
                 PlayableCharacter.THOR -> if (isOdinPower) 32f else 28f
+                PlayableCharacter.DR_STRANGE -> if (isStrangeSupreme) 33f else 28f
+                PlayableCharacter.LOKI -> if (isLokiGolden) 32f else 26f
+                PlayableCharacter.MOON_KNIGHT -> 27f
+                PlayableCharacter.KANG -> 29f
                 PlayableCharacter.SAM_WILSON -> 28f
                 PlayableCharacter.STEVE_ROGERS -> 25f
                 PlayableCharacter.PROFESSOR_X -> 17.5f
@@ -2668,27 +2974,42 @@ class GameEngine(private val audio: GameAudio) {
                 }
             }
         } else {
-            // Spider-Man AND any imported GLB with WEB_SWING power can web-swing!
-            if (canPlayerSwingNow() && swingHeld && !prevSwingHeld) {
+            // Fixed web-swing for ALL 4 Spider-Men + GLB WEB_SWING:
+            // - Uses swingReleaseCooldown so tapping/spamming can NEVER fly
+            // - Tracks swingDuration and only grants modest upward arc release after a real swing
+            val effSwing = effectiveChar()
+            val isMiles = effSwing == PlayableCharacter.SPIDER_MILES
+            if (canPlayerSwingNow() && swingHeld && !prevSwingHeld && swingReleaseCooldown <= 0f) {
                 isSwinging = true
+                swingDuration = 0f
                 swingAnchorX = previewAnchorX; swingAnchorY = previewAnchorY; swingAnchorZ = previewAnchorZ
                 val d = Math3D.dist(playerX, playerY + 1.2f, playerZ, swingAnchorX, swingAnchorY, swingAnchorZ)
-                swingRopeLen = Math3D.clamp(d * 0.90f, 8.5f, 38f)
-                if (grounded) { grounded = false; velY = 10.5f }
+                swingRopeLen = Math3D.clamp(d * 0.90f, 8.5f, 34f)
+                if (grounded) { grounded = false; velY = 5.5f }
                 val boostDirX = if (moveMag > 0.1f) normMoveX else fwdX
                 val boostDirZ = if (moveMag > 0.1f) normMoveZ else fwdZ
-                velX += boostDirX * 8.0f; velZ += boostDirZ * 8.0f
+                val initImpulse = if (isMiles) 11.5f else 7.2f
+                velX += boostDirX * initImpulse; velZ += boostDirZ * initImpulse
                 squashY = 1.12f; squashVelY = 0.4f
                 audio.playThwip()
                 spawnBurst(playerX, playerY + 1.4f, playerZ, 0.88f, 0.93f, 1f, 7, 4.5f)
             } else if (!swingHeld && prevSwingHeld && isSwinging) {
                 isSwinging = false
-                velY = (velY + 9.0f).coerceAtLeast(11.5f)
-                velX *= 1.14f; velZ *= 1.14f
-                flipTimer = 0.65f; jumpsLeft = 1
-                squashY = 1.18f; squashVelY = 0.6f
-                audio.playJump()
-            } else if (selectedCharacter == PlayableCharacter.DR_DOOM && swingHeld && !grounded && velY < -2.2f) {
+                swingReleaseCooldown = 0.42f
+                val horizSp = sqrt(velX * velX + velZ * velZ)
+                if (swingDuration >= 0.24f && horizSp >= 7.0f) {
+                    velY = velY.coerceIn(2.0f, 8.5f)
+                    val mult = if (isMiles) 1.16f else 1.08f
+                    velX *= mult; velZ *= mult
+                    flipTimer = 0.55f
+                    audio.playJump()
+                } else {
+                    velY = velY.coerceAtMost(4.5f)
+                }
+                swingDuration = 0f
+                jumpsLeft = 1
+                squashY = 1.14f; squashVelY = 0.45f
+            } else if (effSwing == PlayableCharacter.DR_DOOM && swingHeld && !grounded && velY < -2.2f) {
                 // Dr. Doom mystic cape glide!
                 velY = -2.2f
             } else if (!canPlayerSwingNow()) {
@@ -2699,18 +3020,34 @@ class GameEngine(private val audio: GameAudio) {
                 pendingJump = false
                 val hasSuperJump = hasCustomPower(CustomPower.SUPER_JUMP) ||
                     ((selectedCharacter == PlayableCharacter.CUSTOM_GLB || selectedCharacter == PlayableCharacter.ANT_MAN) && customSizeMode == 1)
+                val effJump = effectiveChar()
                 val baseJump = when {
                     hasSuperJump -> 23.5f
-                    selectedCharacter == PlayableCharacter.BEAST -> 23.8f
-                    selectedCharacter == PlayableCharacter.SHANG_CHI -> 22.8f
-                    selectedCharacter == PlayableCharacter.YELENA -> 18.6f
-                    selectedCharacter == PlayableCharacter.BEN_GRIMM -> 19.2f // Moderate super-jump for The Thing
-                    selectedCharacter == PlayableCharacter.RED_GUARDIAN || selectedCharacter == PlayableCharacter.BUCKY -> 16.5f // Super-soldier leap
-                    selectedCharacter == PlayableCharacter.REED_RICHARDS -> 16.8f // Bouncy elastic leap
+                    effJump == PlayableCharacter.HULK_MAESTRO -> if (isHulk100) 32.5f else 27.0f
+                    effJump == PlayableCharacter.HULK -> if (isHulk100) 30.8f else 25.5f
+                    effJump == PlayableCharacter.RED_HULK -> if (isHulk100) 28.4f else 23.5f
+                    effJump == PlayableCharacter.VENOM -> 25.0f
+                    effJump == PlayableCharacter.THANOS -> 23.0f
+                    effJump == PlayableCharacter.BEAST -> 23.8f
+                    effJump == PlayableCharacter.SHANG_CHI -> 22.8f
+                    effJump == PlayableCharacter.SHURI -> if (isShuriSurge) 22.5f else 18.8f
+                    effJump == PlayableCharacter.NIGHTCRAWLER -> 20.4f
+                    effJump == PlayableCharacter.SPIDER_ANDREW -> if (isSpiderBoost) 21.5f else 18.2f
+                    effJump == PlayableCharacter.SPIDER_TOM || effJump == PlayableCharacter.SPIDER_MILES -> if (isSpiderBoost) 20.5f else 17.6f
+                    effJump == PlayableCharacter.MYSTIQUE -> 17.8f
+                    effJump == PlayableCharacter.YELENA -> 18.6f
+                    effJump == PlayableCharacter.BEN_GRIMM -> 19.2f // Moderate super-jump for The Thing
+                    effJump == PlayableCharacter.RED_GUARDIAN || effJump == PlayableCharacter.BUCKY -> 16.5f // Super-soldier leap
+                    effJump == PlayableCharacter.REED_RICHARDS -> 16.8f // Bouncy elastic leap
                     else -> 14.2f
                 }
                 val doubleJumpImpulse = when {
                     hasSuperJump -> 21.0f
+                    selectedCharacter == PlayableCharacter.HULK_MAESTRO -> if (isHulk100) 28.5f else 24.0f
+                    selectedCharacter == PlayableCharacter.HULK -> if (isHulk100) 26.8f else 22.8f
+                    selectedCharacter == PlayableCharacter.RED_HULK -> if (isHulk100) 24.6f else 21.0f
+                    selectedCharacter == PlayableCharacter.VENOM -> 22.4f
+                    selectedCharacter == PlayableCharacter.THANOS -> 20.5f
                     selectedCharacter == PlayableCharacter.BEAST -> 21.2f
                     selectedCharacter == PlayableCharacter.SHANG_CHI -> 20.5f
                     selectedCharacter == PlayableCharacter.YELENA -> 17.6f
@@ -2746,13 +3083,25 @@ class GameEngine(private val audio: GameAudio) {
             if (punchCooldown <= 0f) performPunch(fwdX, fwdZ)
         }
 
-        // Web-Zip / Lightning Sky Strike (for Thor & Steve Rogers!) / Quick Dash
+        // Web-Zip / Lightning Sky Strike / Multiverse Portals (Loki & Strange) / Quick Dash
         if (pendingZip) {
             pendingZip = false
-            if (selectedCharacter == PlayableCharacter.THOR || selectedCharacter == PlayableCharacter.STEVE_ROGERS) {
+            val effZip = effectiveChar()
+            if (effZip == PlayableCharacter.LOKI) {
+                if (zipCooldown <= 0f) {
+                    zipCooldown = 1.1f
+                    spawnMultiversePortal(isTvaYellow = true)
+                }
+            } else if (effZip == PlayableCharacter.DR_STRANGE) {
+                if (zipCooldown <= 0f) {
+                    zipCooldown = 0.9f
+                    isStrangeShield = !isStrangeShield
+                    spawnMultiversePortal(isTvaYellow = false)
+                }
+            } else if (effZip == PlayableCharacter.THOR || effZip == PlayableCharacter.STEVE_ROGERS) {
                 if (zipCooldown <= 0f) {
                     zipCooldown = 1.0f
-                    val isGold = (selectedCharacter == PlayableCharacter.THOR && isOdinPower)
+                    val isGold = (effZip == PlayableCharacter.THOR && isOdinPower)
                     val boss = activeBoss()
                     val tx: Float; val tz: Float; val ty: Float
                     if (boss != null && distPlayer(boss.x, boss.y, boss.z) < 42f) {
@@ -2827,10 +3176,13 @@ class GameEngine(private val audio: GameAudio) {
 
         if (!heroFlies) {
             if (isSwinging) {
-                velY += -22f * dt
+                swingDuration += dt
+                val isMilesSwing = effectiveChar() == PlayableCharacter.SPIDER_MILES
+                velY += -23f * dt
                 val tx = if (moveMag > 0.1f) normMoveX else fwdX * 0.65f
                 val tz = if (moveMag > 0.1f) normMoveZ else fwdZ * 0.65f
-                velX += tx * 20f * dt; velZ += tz * 20f * dt
+                val push = if (isMilesSwing) 27f else 20f
+                velX += tx * push * dt; velZ += tz * push * dt
                 playerX += velX * dt; playerY += velY * dt; playerZ += velZ * dt
 
                 val rx = playerX - swingAnchorX; val ry = playerY + 1.4f - swingAnchorY; val rz = playerZ - swingAnchorZ
@@ -2845,20 +3197,35 @@ class GameEngine(private val audio: GameAudio) {
                 }
                 if (playerY < 2.2f && swingRopeLen > 7f) {
                     swingRopeLen -= dt * 6f
-                    if (velY < 3f) velY += 18f * dt
+                    if (velY < 3f) velY += 16f * dt
                 }
+                val maxSwingSp = if (isMilesSwing) 42f else 33f
                 val sp = sqrt(velX * velX + velY * velY + velZ * velZ)
-                if (sp > 34f) {
-                    val s = 34f / sp; velX *= s; velY *= s; velZ *= s
+                if (sp > maxSwingSp) {
+                    val s = maxSwingSp / sp; velX *= s; velY *= s; velZ *= s
                 }
                 if (sp > 2.5f) playerYaw = Math3D.lerpAngleDeg(playerYaw, Math3D.yawFromDir(velX, velZ), dt * 9f)
             } else {
-                val baseSpeed = when (selectedCharacter) {
+                val effSpd = effectiveChar()
+                val baseSpeed = when (effSpd) {
+                    PlayableCharacter.VENOM -> if (isVenomSpeedBoost) 25.5f else 19.6f
+                    PlayableCharacter.HULK_MAESTRO -> if (isHulk100) 22.4f else 16.8f
+                    PlayableCharacter.HULK -> if (isHulk100) 21.2f else 16.0f
+                    PlayableCharacter.RED_HULK -> if (isHulk100) 20.2f else 15.4f
+                    PlayableCharacter.THANOS -> 16.0f
+                    PlayableCharacter.NIGHTCRAWLER -> 22.8f
+                    PlayableCharacter.SHURI -> if (isShuriSurge) 23.4f else 18.8f
+                    PlayableCharacter.SPIDER_MILES -> if (isSpiderBoost) 21.4f else 17.8f
+                    PlayableCharacter.SPIDER_ANDREW -> if (isSpiderBoost) 22.0f else 17.4f
+                    PlayableCharacter.SPIDER_TOM -> if (isSpiderBoost) 20.0f else 16.6f
+                    PlayableCharacter.MYSTIQUE -> 17.6f
+                    PlayableCharacter.GHOST_RIDER -> 17.2f
                     PlayableCharacter.YELENA -> 17.6f
                     PlayableCharacter.AVA_STARR -> if (isInvisible) 17.2f else 15.8f
                     PlayableCharacter.BUCKY -> 15.8f
                     PlayableCharacter.ANT_MAN -> if (customSizeMode > 0) 17.0f else if (customSizeMode < 0) 11.5f else 15.2f
                     PlayableCharacter.CYCLOPS -> 16.0f
+                    PlayableCharacter.CUSTOM_GLB -> if (hasCustomPower(CustomPower.SYMBIOTE_SPEED) && isVenomSpeedBoost) 24.5f else 15.2f
                     else -> 15.2f
                 }
                 val targetSpeed = (if (isSwimming) baseSpeed * 0.72f else baseSpeed) * moveMag
@@ -3036,6 +3403,20 @@ class GameEngine(private val audio: GameAudio) {
                 landingCrouch = 1f
                 camShake = (camShake + 0.3f).coerceAtMost(0.65f)
                 spawnBurst(playerX, playerY + 0.1f, playerZ, 0.72f, 0.68f, 0.64f, 12, 6.2f)
+                val isHeavyHulk = selectedCharacter == PlayableCharacter.HULK ||
+                    selectedCharacter == PlayableCharacter.RED_HULK ||
+                    selectedCharacter == PlayableCharacter.HULK_MAESTRO ||
+                    (selectedCharacter == PlayableCharacter.CUSTOM_GLB && (hasCustomPower(CustomPower.GAMMA_100) || hasCustomPower(CustomPower.RED_GAMMA_100)))
+                if (isHeavyHulk && activeZone != GameZone.SPACE) {
+                    val isRed = selectedCharacter == PlayableCharacter.RED_HULK ||
+                        (selectedCharacter == PlayableCharacter.CUSTOM_GLB && hasCustomPower(CustomPower.RED_GAMMA_100))
+                    val rad = if (isHulk100) 4.4f else 2.8f
+                    groundCrackPatches.add(GroundCrackPatch(playerX, playerY + 0.05f, playerZ, rad, rng.nextFloat() * 360f, isRed, 11.0f, 11.0f))
+                    if (groundCrackPatches.size > 44) groundCrackPatches.removeAt(0)
+                    camShake = (camShake + if (isHulk100) 0.45f else 0.25f).coerceAtMost(0.85f)
+                    if (isRed) spawnBurst(playerX, playerY + 0.2f, playerZ, 1.0f, 0.20f, 0.12f, 16, 8f)
+                    else spawnBurst(playerX, playerY + 0.2f, playerZ, 0.22f, 1.0f, 0.34f, 16, 8f)
+                }
             }
         }
         if (grounded && sqrt(velX * velX + velZ * velZ) > 0.6f) {
@@ -3317,6 +3698,163 @@ class GameEngine(private val audio: GameAudio) {
                 showBanner("¡RÁFAGA ÓPTICA MÁXIMA!", 1.5f)
                 emitHud()
             }
+            PlayableCharacter.HULK, PlayableCharacter.RED_HULK, PlayableCharacter.HULK_MAESTRO -> {
+                isHulk100 = !isHulk100
+                selectedSkinIndex = if (isHulk100) 1 else 0
+                val isRed = selectedCharacter == PlayableCharacter.RED_HULK
+                camShake = if (isHulk100) 0.72f else 0.25f
+                audio.playBossDefeated()
+                if (isHulk100) {
+                    val cr = if (isRed) 1.0f else 0.24f
+                    val cg = if (isRed) 0.20f else 1.0f
+                    val cb = if (isRed) 0.12f else 0.32f
+                    spawnBurst(playerX, playerY + 1.4f, playerZ, cr, cg, cb, 30, 14f)
+                    if (activeZone != GameZone.SPACE) {
+                        groundCrackPatches.add(GroundCrackPatch(playerX, playerY + 0.05f, playerZ, 4.8f, rng.nextFloat() * 360f, isRed, 13f, 13f))
+                        if (groundCrackPatches.size > 44) groundCrackPatches.removeAt(0)
+                    }
+                    showBanner(
+                        when (selectedCharacter) {
+                            PlayableCharacter.RED_HULK -> "¡100% FURIA ROJA!"
+                            PlayableCharacter.HULK_MAESTRO -> "¡100% MAESTRO SUPREMO!"
+                            else -> "¡100% PODER GAMMA!"
+                        },
+                        2.1f
+                    )
+                } else {
+                    showBanner("MODO NORMAL", 1.3f)
+                }
+                emitHud()
+            }
+            PlayableCharacter.VENOM -> {
+                isVenomSpeedBoost = !isVenomSpeedBoost
+                audio.playZip()
+                spawnBurst(playerX, playerY + 1.3f, playerZ, 0.12f, 0.12f, 0.16f, 18, 9f)
+                spawnBurst(playerX, playerY + 1.3f, playerZ, 0.92f, 0.95f, 1.0f, 12, 8f)
+                showBanner(if (isVenomSpeedBoost) "¡CARRERA SIMBIONTE ACTIVA!" else "VELOCIDAD NORMAL", 1.7f)
+                emitHud()
+            }
+            PlayableCharacter.THANOS -> {
+                activateInfinityStone(selectedInfinityStone)
+            }
+            PlayableCharacter.LOKI -> {
+                isLokiGolden = !isLokiGolden
+                audio.playBossDefeated()
+                spawnBurst(playerX, playerY + 1.3f, playerZ, if (isLokiGolden) 1.0f else 0.16f, if (isLokiGolden) 0.84f else 0.96f, if (isLokiGolden) 0.18f else 0.40f, 26, 11f)
+                showBanner(if (isLokiGolden) "¡LOKI DORADO — INMORTAL!" else "MODO DIOS DEL ENGAÑO", 2.1f)
+                emitHud()
+            }
+            PlayableCharacter.GHOST_RIDER -> {
+                if (specialCooldown > 0f) return
+                specialCooldown = 2.0f
+                camShake = 0.50f
+                audio.playBossDefeated()
+                val dirX = Math3D.sinD(camYaw)
+                val dirZ = Math3D.cosD(camYaw)
+                fireTornadoes.add(FireTornado(playerX + dirX * 4.5f, playerY, playerZ + dirZ * 4.5f, dirX * 15f, dirZ * 15f, life = 5.5f, radius = 8.5f))
+                if (fireTornadoes.size > 4) fireTornadoes.removeAt(0)
+                spawnBurst(playerX + dirX * 3f, playerY + 1.2f, playerZ + dirZ * 3f, 1.0f, 0.48f, 0.08f, 26, 11f)
+                showBanner("¡REMOLINO DE FUEGO!", 1.8f)
+                emitHud()
+            }
+            PlayableCharacter.MOON_KNIGHT -> {
+                if (specialCooldown > 0f) return
+                specialCooldown = 1.6f
+                camShake = 0.42f
+                audio.playBossDefeated()
+                spawnBurst(playerX, playerY + 1.2f, playerZ, 0.92f, 0.96f, 1.0f, 28, 12f)
+                val boss = activeBoss()
+                if (boss != null && distPlayer(boss.x, boss.y, boss.z) < 16f) {
+                    val dx = boss.x - playerX; val dz = boss.z - playerZ
+                    val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+                    damageBoss(boss, 30f, dx / d, dz / d, knockback = 14f)
+                }
+                showBanner("¡BENDICIÓN DE KHONSHU!", 1.8f)
+                emitHud()
+            }
+            PlayableCharacter.SPIDER_TOM, PlayableCharacter.SPIDER_ANDREW -> {
+                isSpiderBoost = !isSpiderBoost
+                audio.playZip()
+                spawnBurst(playerX, playerY + 1.2f, playerZ, 0.96f, 0.24f, 0.24f, 20, 8f)
+                showBanner(
+                    if (isSpiderBoost) {
+                        if (selectedCharacter == PlayableCharacter.SPIDER_ANDREW) "¡AGILIDAD Y FUERZA MÁXIMA!" else "¡MODO STARK — FUERZA ACTIVA!"
+                    } else "MODO NORMAL",
+                    1.8f
+                )
+                emitHud()
+            }
+            PlayableCharacter.SPIDER_MILES -> {
+                if (specialCooldown > 0f) return
+                specialCooldown = 1.6f
+                camShake = 0.46f
+                audio.playBossDefeated()
+                spawnBurst(playerX, playerY + 1.2f, playerZ, 1.0f, 0.78f, 0.14f, 26, 12f)
+                spawnBurst(playerX, playerY + 1.2f, playerZ, 1.0f, 0.20f, 0.16f, 14, 9f)
+                val boss = activeBoss()
+                if (boss != null && distPlayer(boss.x, boss.y, boss.z) < 14f) {
+                    val dx = boss.x - playerX; val dz = boss.z - playerZ
+                    val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+                    damageBoss(boss, 34f, dx / d, dz / d, knockback = 16f)
+                    boss.stunTimer = (boss.stunTimer + 1.0f).coerceAtMost(2.2f)
+                }
+                showBanner("¡GOLPE VENOM ELÉCTRICO!", 1.8f)
+                emitHud()
+            }
+            PlayableCharacter.DR_STRANGE -> {
+                isStrangeSupreme = !isStrangeSupreme
+                audio.playBossDefeated()
+                val cr = if (isStrangeSupreme) 0.68f else 1.0f
+                val cg = if (isStrangeSupreme) 0.22f else 0.56f
+                val cb = if (isStrangeSupreme) 1.0f else 0.14f
+                spawnBurst(playerX, playerY + 1.3f, playerZ, cr, cg, cb, 28, 12f)
+                showBanner(if (isStrangeSupreme) "¡DOCTOR STRANGE SUPREMO!" else "MODO HECHICERO", 2.0f)
+                emitHud()
+            }
+            PlayableCharacter.KANG -> {
+                if (specialCooldown > 0f) return
+                specialCooldown = 2.0f
+                camShake = 0.36f
+                audio.playZip()
+                spawnBurst(playerX, playerY + 1.3f, playerZ, 0.36f, 0.92f, 1.0f, 24, 11f)
+                val boss = activeBoss()
+                if (boss != null && distPlayer(boss.x, boss.y, boss.z) < 28f) {
+                    boss.stunTimer = (boss.stunTimer + 2.4f).coerceAtMost(3.5f)
+                    val dx = boss.x - playerX; val dz = boss.z - playerZ
+                    val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+                    damageBoss(boss, 24f, dx / d, dz / d, knockback = 8f)
+                }
+                velX = fwdX * 26f; velZ = fwdZ * 26f
+                showBanner("¡CONGELACIÓN TEMPORAL!", 1.8f)
+                emitHud()
+            }
+            PlayableCharacter.NIGHTCRAWLER -> {
+                if (specialCooldown > 0f) return
+                specialCooldown = 0.85f
+                spawnBurst(playerX, playerY + 1.1f, playerZ, 0.62f, 0.18f, 0.88f, 22, 9f)
+                playerX += fwdX * 14f
+                playerZ += fwdZ * 14f
+                if (activeZone == GameZone.BATTLEWORLD_SURFACE) {
+                    playerX = playerX.coerceIn(-(BattleworldLayout.HALF_X - 24f), BattleworldLayout.HALF_X - 24f)
+                    playerZ = playerZ.coerceIn(-(BattleworldLayout.HALF_Z - 24f), BattleworldLayout.HALF_Z - 24f)
+                    playerY = maxOf(BattleworldLayout.getGroundHeight(playerX, playerZ), BattleworldLayout.WATER_Y) + 0.1f
+                }
+                audio.playZip()
+                spawnBurst(playerX, playerY + 1.1f, playerZ, 0.62f, 0.18f, 0.88f, 24, 10f)
+                showBanner("¡BAMF!", 1.1f)
+                emitHud()
+            }
+            PlayableCharacter.MYSTIQUE -> {
+                openMystiqueMenu()
+            }
+            PlayableCharacter.SHURI -> {
+                isShuriSurge = !isShuriSurge
+                audio.playBossDefeated()
+                spawnBurst(playerX, playerY + 1.2f, playerZ, 0.72f, 0.24f, 1.0f, 24, 11f)
+                spawnBurst(playerX, playerY + 1.2f, playerZ, 1.0f, 0.82f, 0.20f, 14, 9f)
+                showBanner(if (isShuriSurge) "¡SURGE DE VIBRANIO!" else "MODO PANTERA", 1.8f)
+                emitHud()
+            }
             PlayableCharacter.CUSTOM_GLB -> {
                 when {
                     hasCustomPower(CustomPower.SIZE_SHIFT) -> cycleCustomSizeMode()
@@ -3418,6 +3956,28 @@ class GameEngine(private val audio: GameAudio) {
                     hasCustomPower(CustomPower.VOID_SHADOW) -> {
                         isVoidForm = !isVoidForm; audio.playZip(); emitHud()
                     }
+                    hasCustomPower(CustomPower.GAMMA_100) || hasCustomPower(CustomPower.RED_GAMMA_100) -> {
+                        isHulk100 = !isHulk100
+                        val isRed = hasCustomPower(CustomPower.RED_GAMMA_100)
+                        camShake = if (isHulk100) 0.65f else 0.22f
+                        audio.playBossDefeated()
+                        spawnBurst(playerX, playerY + 1.4f, playerZ, if (isRed) 1f else 0.24f, if (isRed) 0.2f else 1f, if (isRed) 0.12f else 0.32f, 26, 13f)
+                        showBanner(if (isHulk100) "¡100% ACTIVADO!" else "MODO NORMAL", 1.8f)
+                        emitHud()
+                    }
+                    hasCustomPower(CustomPower.TIME_REWIND) -> {
+                        activateInfinityStone(4)
+                    }
+                    hasCustomPower(CustomPower.INFINITY_GAUNTLET) -> {
+                        selectedInfinityStone = (selectedInfinityStone + 1) % 6
+                        activateInfinityStone(selectedInfinityStone)
+                    }
+                    hasCustomPower(CustomPower.SYMBIOTE_SPEED) -> {
+                        isVenomSpeedBoost = !isVenomSpeedBoost
+                        audio.playZip()
+                        showBanner(if (isVenomSpeedBoost) "¡CARRERA SIMBIONTE!" else "VELOCIDAD NORMAL", 1.5f)
+                        emitHud()
+                    }
                     else -> firePlayerWebShot(fwdX, fwdZ)
                 }
             }
@@ -3441,12 +4001,31 @@ class GameEngine(private val audio: GameAudio) {
         squashY = 1.09f; squashVelY = 0.45f
         audio.playPunch()
 
-        val isThing = selectedCharacter == PlayableCharacter.BEN_GRIMM || selectedCharacter == PlayableCharacter.RED_GUARDIAN || selectedCharacter == PlayableCharacter.BUCKY || selectedCharacter == PlayableCharacter.BEAST
-        val isShangChi = selectedCharacter == PlayableCharacter.SHANG_CHI
-        val isReed = selectedCharacter == PlayableCharacter.REED_RICHARDS
+        val effP = effectiveChar()
+        val isBigHitter = effP == PlayableCharacter.BEN_GRIMM ||
+            effP == PlayableCharacter.RED_GUARDIAN ||
+            effP == PlayableCharacter.BUCKY ||
+            effP == PlayableCharacter.BEAST ||
+            effP == PlayableCharacter.HULK ||
+            effP == PlayableCharacter.RED_HULK ||
+            effP == PlayableCharacter.HULK_MAESTRO ||
+            effP == PlayableCharacter.THANOS ||
+            effP == PlayableCharacter.VENOM ||
+            effP == PlayableCharacter.GHOST_RIDER ||
+            (effP == PlayableCharacter.DR_STRANGE && isStrangeSupreme) ||
+            (effP == PlayableCharacter.SHURI && isShuriSurge) ||
+            ((effP == PlayableCharacter.SPIDER_TOM || effP == PlayableCharacter.SPIDER_ANDREW) && isSpiderBoost)
+        val isShangChi = effP == PlayableCharacter.SHANG_CHI
+        val isReed = effP == PlayableCharacter.REED_RICHARDS
         val boss = activeBoss()
+        val locked = resolveLockOnTarget()
         val lungeDirX: Float; val lungeDirZ: Float
-        if (boss != null && distPlayer(boss.x, boss.y + 1.1f, boss.z) < (if (isReed) 12f else 8.5f)) {
+        if (locked != null && distPlayer(locked.x, locked.y, locked.z) < (if (isReed) 14f else 11.5f)) {
+            val dx = locked.x - playerX; val dz = locked.z - playerZ
+            val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+            lungeDirX = dx / d; lungeDirZ = dz / d
+            playerYaw = Math3D.yawFromDir(dx, dz)
+        } else if (boss != null && distPlayer(boss.x, boss.y + 1.1f, boss.z) < (if (isReed) 12f else 9.2f)) {
             val dx = boss.x - playerX; val dz = boss.z - playerZ
             val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
             lungeDirX = dx / d; lungeDirZ = dz / d
@@ -3454,56 +4033,98 @@ class GameEngine(private val audio: GameAudio) {
         } else {
             lungeDirX = fwdX; lungeDirZ = fwdZ
         }
-        val lungeSpd = if (isReed) 16f else if (isThing) 13f else 11f
+        val lungeSpd = if (isReed) 16f else if (isBigHitter) 14.5f else 11f
         velX = lungeDirX * lungeSpd; velZ = lungeDirZ * lungeSpd
 
-        // Super strength knocks cars flying even on basic punches!
-        if ((isThing || selectedCharacter == PlayableCharacter.SENTRY || selectedCharacter == PlayableCharacter.THOR) &&
-            (activeZone == GameZone.EARTH_828_CITY || activeZone == GameZone.EARTH_616_CITY)
+        // Super strength knocks & damages/explodes cars even on basic punches!
+        if ((isBigHitter || selectedCharacter == PlayableCharacter.SENTRY || selectedCharacter == PlayableCharacter.THOR) &&
+            (activeZone == GameZone.EARTH_828_CITY || activeZone == GameZone.EARTH_616_CITY || activeZone == GameZone.EARTH_1127_CITY)
         ) {
+            val knockRadius = if (isHulk100) 11.5f else 8.8f
+            val knockSpd = if (isHulk100) 36f else 26f
             for (c in activeTrafficCars()) {
-                if (c.grabbed) continue
+                if (c.grabbed || c.exploded) continue
                 val d = Math3D.dist(playerX + lungeDirX * 2.0f, playerY + 1f, playerZ + lungeDirZ * 2.0f, c.x, c.y, c.z)
-                if (d < 8.5f) {
-                    c.thrownVx = lungeDirX * 26f + (rng.nextFloat() - 0.5f) * 6f
-                    c.thrownVy = 11f
-                    c.thrownVz = lungeDirZ * 26f + (rng.nextFloat() - 0.5f) * 6f
-                    c.thrownTimer = 2.2f
-                    camShake = 0.46f
-                    spawnBurst(c.x, c.y, c.z, 1.0f, 0.72f, 0.24f, 12, 8f)
+                if (d < knockRadius) {
+                    damageTrafficCar(c, if (isHulk100) 115f else 62f, lungeDirX, lungeDirZ, knockSpd)
+                    camShake = 0.50f
                 }
             }
         }
 
-        if (boss != null) {
-            val hitRange = when {
-                isReed -> 7.2f
-                isThing -> 6.8f
-                isShangChi -> 5.4f
-                else -> 4.7f
+        val hitRange = when {
+            isReed -> 7.2f
+            isBigHitter -> if (isHulk100) 8.4f else 7.2f
+            isShangChi -> 5.4f
+            else -> 4.9f
+        }
+        val baseDmg = when {
+            selectedCharacter == PlayableCharacter.HULK_MAESTRO -> if (isHulk100) 60f else 40f
+            selectedCharacter == PlayableCharacter.HULK -> if (isHulk100) 52f else 34f
+            selectedCharacter == PlayableCharacter.RED_HULK -> if (isHulk100) 40f else 26f
+            selectedCharacter == PlayableCharacter.THANOS -> 36f
+            selectedCharacter == PlayableCharacter.VENOM -> 30f
+            selectedCharacter == PlayableCharacter.BEAST -> 25f
+            isBigHitter -> 22f
+            selectedCharacter == PlayableCharacter.YELENA -> if (punchComboStep == 3) 23f else 15f
+            isShangChi -> if (punchComboStep == 3) 26f else 18f
+            selectedCharacter == PlayableCharacter.ANT_MAN && customSizeMode > 0 -> 26f
+            punchComboStep == 3 -> 18f
+            else -> 11f
+        }
+        val kb = when {
+            isHulk100 -> 28f
+            isBigHitter -> 20f
+            selectedCharacter == PlayableCharacter.YELENA -> if (punchComboStep == 3) 14f else 8f
+            isShangChi -> 14f
+            punchComboStep == 3 -> 13f
+            else -> 6f
+        }
+
+        // Hit Battle Mode opponents!
+        if (battleState == BattleMatchState.FIGHTING) {
+            var hitAny = false
+            for (bf in battleFighters) {
+                if (bf.defeated) continue
+                val d = Math3D.dist(playerX + lungeDirX * 1.4f, playerY + 1.2f, playerZ + lungeDirZ * 1.4f, bf.x, bf.y + 1.1f, bf.z)
+                if (d < hitRange) {
+                    damageBattleFighter(bf, baseDmg, lungeDirX, lungeDirZ, kb)
+                    spawnBurst(bf.x, bf.y + 1.4f, bf.z, 1.0f, 0.84f, 0.28f, 12, 8.5f)
+                    hitAny = true
+                }
             }
+            if (hitAny) {
+                audio.playHit()
+                camShake = if (isHulk100) 0.65f else if (isBigHitter) 0.48f else 0.28f
+                return
+            }
+        }
+
+        // Hit free-roam LEGO citizen NPCs (30% retaliation chance)!
+        if (citizens.isNotEmpty()) {
+            var hitNpc = false
+            for (npc in citizens) {
+                if (npc.defeated) continue
+                val d = Math3D.dist(playerX + lungeDirX * 1.3f, playerY + 1.1f, playerZ + lungeDirZ * 1.3f, npc.x, npc.y + 1.0f, npc.z)
+                if (d < hitRange) {
+                    damageCitizen(npc, baseDmg, lungeDirX, lungeDirZ)
+                    hitNpc = true
+                }
+            }
+            if (hitNpc) {
+                audio.playHit()
+                camShake = 0.22f
+                return
+            }
+        }
+
+        if (boss != null) {
             val dist = Math3D.dist(playerX + lungeDirX * 1.4f, playerY + 1.2f, playerZ + lungeDirZ * 1.4f, boss.x, boss.y + 1.1f, boss.z)
             if (dist < hitRange) {
-                val baseDmg = when {
-                    selectedCharacter == PlayableCharacter.BEAST -> 25f
-                    isThing -> 22f
-                    selectedCharacter == PlayableCharacter.YELENA -> if (punchComboStep == 3) 23f else 15f
-                    isShangChi -> if (punchComboStep == 3) 26f else 18f
-                    selectedCharacter == PlayableCharacter.ANT_MAN && customSizeMode > 0 -> 26f
-                    punchComboStep == 3 -> 18f
-                    else -> 11f
-                }
-                val kb = when {
-                    isThing -> 19f
-                    selectedCharacter == PlayableCharacter.YELENA -> if (punchComboStep == 3) 14f else 8f
-                    isShangChi -> 14f
-                    punchComboStep == 3 -> 13f
-                    else -> 6f
-                }
                 damageBoss(boss, baseDmg, lungeDirX, lungeDirZ, knockback = kb)
-                spawnBurst(boss.x, boss.y + 1.4f, boss.z, 1.0f, 0.84f, 0.28f, if (isThing || isShangChi || punchComboStep == 3) 16 else 9, 8.5f)
+                spawnBurst(boss.x, boss.y + 1.4f, boss.z, 1.0f, 0.84f, 0.28f, if (isBigHitter || isShangChi || punchComboStep == 3) 16 else 9, 8.5f)
                 audio.playHit()
-                camShake = if (isThing) 0.48f else if (isShangChi || punchComboStep == 3) 0.38f else 0.22f
+                camShake = if (isHulk100) 0.65f else if (isBigHitter) 0.48f else if (isShangChi || punchComboStep == 3) 0.38f else 0.22f
                 return
             }
         }
@@ -3969,31 +4590,52 @@ class GameEngine(private val audio: GameAudio) {
         val slot = projectiles.firstOrNull { !it.active } ?: return
         val startX = playerX; val startY = playerY + 1.45f; val startZ = playerZ
         val boss = activeBoss()
+        val locked = resolveLockOnTarget()
         var dx = fwdX; var dy = 0.04f; var dz = fwdZ
-        if (boss != null && distPlayer(boss.x, boss.y + 1.2f, boss.z) < 42f) {
+        if (locked != null && distPlayer(locked.x, locked.y, locked.z) < 52f) {
+            dx = locked.x - startX; dy = (locked.y + 0.15f) - startY; dz = locked.z - startZ
+        } else if (boss != null && distPlayer(boss.x, boss.y + 1.2f, boss.z) < 42f) {
             dx = boss.x - startX; dy = (boss.y + 1.25f) - startY; dz = boss.z - startZ
         }
-        val kind = when (selectedCharacter) {
+        val effShot = effectiveChar()
+        val kind = when (effShot) {
             PlayableCharacter.JOHNNY_STORM -> 1 // Blazing fireball
+            PlayableCharacter.GHOST_RIDER -> 1  // Hellfire bolt
             PlayableCharacter.DEADPOOL, PlayableCharacter.RED_GUARDIAN, PlayableCharacter.BUCKY, PlayableCharacter.YELENA -> 2 // Tracer bullet
             PlayableCharacter.SUE_STORM, PlayableCharacter.AVA_STARR -> 3    // Cyan/phase force blast
+            PlayableCharacter.KANG -> 3         // Quantum plasma beam
             PlayableCharacter.MAGNETO -> 4      // Violet magnetic pulse
             PlayableCharacter.DR_DOOM -> 5      // Emerald mystic energy bolt
+            PlayableCharacter.LOKI -> if (isLokiGolden) 8 else 5 // Golden god beam OR green mystic bolt
             PlayableCharacter.SENTRY -> if (isVoidForm) 6 else 8 // Void shadow orb OR golden blast
             PlayableCharacter.THOR -> if (isOdinPower) 8 else 7  // Odin golden lightning OR Asgard blue lightning
             PlayableCharacter.STEVE_ROGERS -> 7 // Blue lightning ONLY
+            PlayableCharacter.DR_STRANGE -> if (isStrangeSupreme) 4 else 8 // Purple-blue supreme OR orange mystic bolt
+            PlayableCharacter.MOON_KNIGHT -> 0  // Crescent moon dart
+            PlayableCharacter.SHURI -> 4        // Sonic vibranium blast
             PlayableCharacter.PROFESSOR_X -> 9  // Psychic energy ring
             PlayableCharacter.SHANG_CHI -> 10   // Golden Ten Ring (massive damage!)
             PlayableCharacter.NAMOR -> 11       // High-pressure hydro water blast
             PlayableCharacter.CYCLOPS -> 12     // Ruby quartz optic beam!
+            PlayableCharacter.THANOS -> when (selectedInfinityStone) {
+                0 -> 4   // Power stone purple blast
+                1 -> 3   // Space stone blue pulse
+                2 -> 12  // Reality stone crimson beam
+                3 -> 8   // Soul stone orange/gold pulse
+                4 -> 5   // Time stone green pulse
+                else -> 9 // Mind stone yellow ring
+            }
+            PlayableCharacter.HULK, PlayableCharacter.HULK_MAESTRO -> 5
+            PlayableCharacter.RED_HULK -> 1
+            PlayableCharacter.VENOM -> 6
             PlayableCharacter.CUSTOM_GLB -> when {
                 hasCustomPower(CustomPower.OPTIC_BLAST) || hasCustomPower(CustomPower.OPTIC_MEGA) -> 12
-                hasCustomPower(CustomPower.FIRE_BLAST) || hasCustomPower(CustomPower.FLAME_ON) -> 1
+                hasCustomPower(CustomPower.FIRE_BLAST) || hasCustomPower(CustomPower.FLAME_ON) || hasCustomPower(CustomPower.RED_GAMMA_100) -> 1
                 hasCustomPower(CustomPower.TRACER_GUNS) || hasCustomPower(CustomPower.RAPID_COMBO) -> 2
                 hasCustomPower(CustomPower.INVIS_DOME) || hasCustomPower(CustomPower.PHASE_SHIFT) -> 3
-                hasCustomPower(CustomPower.MAGNETISM) -> 4
-                hasCustomPower(CustomPower.DOOM_ENERGY) -> 5
-                hasCustomPower(CustomPower.VOID_SHADOW) -> 6
+                hasCustomPower(CustomPower.MAGNETISM) || hasCustomPower(CustomPower.INFINITY_GAUNTLET) -> 4
+                hasCustomPower(CustomPower.DOOM_ENERGY) || hasCustomPower(CustomPower.GAMMA_100) || hasCustomPower(CustomPower.TIME_REWIND) -> 5
+                hasCustomPower(CustomPower.VOID_SHADOW) || hasCustomPower(CustomPower.SYMBIOTE_SPEED) -> 6
                 hasCustomPower(CustomPower.ODIN_FORCE) -> 8
                 hasCustomPower(CustomPower.LIGHTNING) -> 7
                 hasCustomPower(CustomPower.PSYCHIC) -> 9
@@ -4052,11 +4694,25 @@ class GameEngine(private val audio: GameAudio) {
             spawnBurst(tx, ty + 1.0f, tz, 0.28f, 0.84f, 1.0f, 22, 11f)
         }
         for (c in activeTrafficCars()) {
-            if (c.grabbed) continue
+            if (c.grabbed || c.exploded) continue
             val d = Math3D.dist(tx, ty, tz, c.x, c.y, c.z)
             if (d < 13f && d > 0.05f) {
                 val nx = (c.x - tx) / d; val nz = (c.z - tz) / d
-                c.thrownVx = nx * 24f; c.thrownVy = 12f; c.thrownVz = nz * 24f; c.thrownTimer = 2.0f
+                damageTrafficCar(c, 120f, nx, nz, 26f)
+            }
+        }
+        for (bf in battleFighters) {
+            if (bf.defeated) continue
+            val d = Math3D.dist(tx, ty, tz, bf.x, bf.y, bf.z)
+            if (d < 11f && d > 0.05f) {
+                damageBattleFighter(bf, 36f, (bf.x - tx) / d, (bf.z - tz) / d, 18f)
+            }
+        }
+        for (npc in citizens) {
+            if (npc.defeated) continue
+            val d = Math3D.dist(tx, ty, tz, npc.x, npc.y, npc.z)
+            if (d < 11f && d > 0.05f) {
+                damageCitizen(npc, 45f, (npc.x - tx) / d, (npc.z - tz) / d)
             }
         }
     }
@@ -4088,6 +4744,125 @@ class GameEngine(private val audio: GameAudio) {
         spawnBurst(shieldBoomerang.x, shieldBoomerang.y, shieldBoomerang.z, 0.92f, 0.24f, 0.26f, 6, 4f)
     }
 
+    /** Activates one of Thanos's 6 Infinity Stones (0=Power, 1=Space, 2=Reality, 3=Soul, 4=Time, 5=Mind). */
+    fun activateInfinityStone(index: Int) {
+        val stone = index.coerceIn(0, 5)
+        selectedInfinityStone = stone
+        val yawRad = playerYaw * Math3D.DEG_TO_RAD
+        val fwdX = sin(yawRad); val fwdZ = cos(yawRad)
+        val boss = activeBoss()
+        when (stone) {
+            0 -> {
+                // POWER STONE (Purple): Massive shockwave smash & launches cars!
+                camShake = 0.72f
+                audio.playBossDefeated()
+                spawnBurst(playerX, playerY + 1.3f, playerZ, 0.76f, 0.18f, 1.0f, 32, 16f)
+                for (c in activeTrafficCars()) {
+                    if (c.grabbed || c.exploded) continue
+                    val d = Math3D.dist(playerX, playerY, playerZ, c.x, c.y, c.z)
+                    if (d < 24f && d > 0.05f) {
+                        val nx = (c.x - playerX) / d; val nz = (c.z - playerZ) / d
+                        damageTrafficCar(c, 150f, nx, nz, 38f)
+                    }
+                }
+                for (bf in battleFighters) {
+                    if (bf.defeated) continue
+                    val d = distPlayer(bf.x, bf.y + 1f, bf.z)
+                    if (d < 16f && d > 0.05f) {
+                        damageBattleFighter(bf, 48f, (bf.x - playerX) / d, (bf.z - playerZ) / d, 28f)
+                    }
+                }
+                for (npc in citizens) {
+                    if (npc.defeated) continue
+                    val d = distPlayer(npc.x, npc.y + 1f, npc.z)
+                    if (d < 16f && d > 0.05f) {
+                        damageCitizen(npc, 50f, (npc.x - playerX) / d, (npc.z - playerZ) / d)
+                    }
+                }
+                if (boss != null && distPlayer(boss.x, boss.y + 1f, boss.z) < 15f) {
+                    val dx = boss.x - playerX; val dz = boss.z - playerZ
+                    val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+                    damageBoss(boss, 46f, dx / d, dz / d, knockback = 28f)
+                }
+                showBanner("GEMA DEL PODER • ¡CHOQUE PÚRPURA!", 1.9f)
+            }
+            1 -> {
+                // SPACE STONE (Blue): Instant short teleport dash forward!
+                spawnBurst(playerX, playerY + 1.2f, playerZ, 0.14f, 0.56f, 1.0f, 22, 10f)
+                playerX += fwdX * 16f
+                playerZ += fwdZ * 16f
+                velX = fwdX * 10f; velZ = fwdZ * 10f
+                resolvePlayerCollisions()
+                spawnBurst(playerX, playerY + 1.2f, playerZ, 0.24f, 0.80f, 1.0f, 22, 10f)
+                audio.playZip()
+                camShake = 0.24f
+                showBanner("GEMA DEL ESPACIO • ¡TELETRANSPORTE!", 1.8f)
+            }
+            2 -> {
+                // REALITY STONE (Red): Crimson reality burst + car levitation/scatter
+                camShake = 0.52f
+                audio.playBossDefeated()
+                spawnBurst(playerX, playerY + 1.4f, playerZ, 1.0f, 0.14f, 0.22f, 28, 13f)
+                firePlayerWebShot(fwdX, fwdZ)
+                if (boss != null && distPlayer(boss.x, boss.y + 1f, boss.z) < 18f) {
+                    val dx = boss.x - playerX; val dz = boss.z - playerZ
+                    val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+                    boss.stunTimer = (boss.stunTimer + 1.6f).coerceAtMost(3.0f)
+                    damageBoss(boss, 28f, dx / d, dz / d, knockback = 12f)
+                }
+                showBanner("GEMA DE LA REALIDAD • ¡DISTORSIÓN!", 1.8f)
+            }
+            3 -> {
+                // SOUL STONE (Orange): Restore +45 HP + radiant amber pulse!
+                health = (health + 45).coerceAtMost(maxHealth)
+                spawnBurst(playerX, playerY + 1.4f, playerZ, 1.0f, 0.58f, 0.08f, 26, 11f)
+                audio.playZip()
+                camShake = 0.26f
+                showBanner("GEMA DEL ALMA • +45 SALUD", 1.9f)
+            }
+            4 -> {
+                // TIME STONE (Green): Rewind player backward to recent saved position!
+                if (timeHistory.size >= 4) {
+                    val targetIdx = (timeHistory.size - 15).coerceAtLeast(0)
+                    val sample = timeHistory[targetIdx]
+                    spawnBurst(playerX, playerY + 1.3f, playerZ, 0.14f, 1.0f, 0.44f, 26, 11f)
+                    playerX = sample.x
+                    playerY = sample.y.coerceAtLeast(0f)
+                    playerZ = sample.z
+                    playerYaw = sample.yawDeg
+                    velX = 0f; velY = 0f; velZ = 0f
+                    resolvePlayerCollisions()
+                    spawnBurst(playerX, playerY + 1.3f, playerZ, 0.20f, 1.0f, 0.52f, 28, 12f)
+                    audio.playZip()
+                    camShake = 0.30f
+                    showBanner("GEMA DEL TIEMPO • ¡RETROCESO!", 2.0f)
+                } else {
+                    playerX -= fwdX * 12f
+                    playerZ -= fwdZ * 12f
+                    resolvePlayerCollisions()
+                    spawnBurst(playerX, playerY + 1.3f, playerZ, 0.20f, 1.0f, 0.52f, 22, 10f)
+                    audio.playZip()
+                    showBanner("GEMA DEL TIEMPO • ¡RETROCESO!", 1.8f)
+                }
+            }
+            else -> {
+                // MIND STONE (Yellow): Psychic yellow beam & heavy boss stun!
+                camShake = 0.42f
+                audio.playBossDefeated()
+                spawnBurst(playerX + fwdX * 2f, playerY + 1.5f, playerZ + fwdZ * 2f, 1.0f, 0.90f, 0.16f, 26, 13f)
+                firePlayerWebShot(fwdX, fwdZ)
+                if (boss != null && distPlayer(boss.x, boss.y + 1f, boss.z) < 28f) {
+                    val dx = boss.x - playerX; val dz = boss.z - playerZ
+                    val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+                    boss.stunTimer = (boss.stunTimer + 2.8f).coerceAtMost(4.0f)
+                    damageBoss(boss, 32f, dx / d, dz / d, knockback = 14f)
+                }
+                showBanner("GEMA DE LA MENTE • ¡ATURDIMIENTO!", 1.8f)
+            }
+        }
+        emitHud()
+    }
+
     private fun updateHeroPowerEntities(dt: Float) {
         // 1. Void Shadow Trail left everywhere The Void passes!
         if (selectedCharacter == PlayableCharacter.SENTRY && isVoidForm && activeZone != GameZone.SPACE) {
@@ -4103,7 +4878,162 @@ class GameEngine(private val audio: GameAudio) {
         while (pit.hasNext()) {
             val p = pit.next()
             p.life -= dt
-            if (p.life <= 0f) pit.remove()
+            if (p.life <= 0f) {
+                pit.remove()
+                continue
+            }
+            // Any citizen NPC touching Sentry's Void black shadow IMMEDIATELY disappears!
+            if (citizens.isNotEmpty()) {
+                val rSq = (p.radius + 0.85f) * (p.radius + 0.85f)
+                val nit = citizens.iterator()
+                while (nit.hasNext()) {
+                    val npc = nit.next()
+                    if (npc.defeated) continue
+                    val dx = npc.x - p.x; val dz = npc.z - p.z
+                    if (dx * dx + dz * dz <= rSq) {
+                        voidDissolves.add(VoidDissolveFx(npc.x, npc.y + 1.0f, npc.z, 1.15f, 1.15f))
+                        if (voidDissolves.size > 24) voidDissolves.removeAt(0)
+                        spawnBurst(npc.x, npc.y + 1.1f, npc.z, 0.06f, 0.03f, 0.10f, 14, 6.5f)
+                        if (lockOnKind == 3 && lockOnId == npc.id) { lockOnKind = 0; lockOnId = -1 }
+                        npc.defeated = true
+                        npc.hostile = false
+                        npc.respawnTimer = 20f
+                    }
+                }
+            }
+        }
+
+        // 1b. Hulk / Red Hulk / Maestro 100% walking ground cracks!
+        val isAnyHulk100 = isHulk100 && (
+            selectedCharacter == PlayableCharacter.HULK ||
+                selectedCharacter == PlayableCharacter.RED_HULK ||
+                selectedCharacter == PlayableCharacter.HULK_MAESTRO ||
+                (selectedCharacter == PlayableCharacter.CUSTOM_GLB && (hasCustomPower(CustomPower.GAMMA_100) || hasCustomPower(CustomPower.RED_GAMMA_100)))
+            )
+        val horizSpeed = sqrt(velX * velX + velZ * velZ)
+        if (isAnyHulk100 && grounded && horizSpeed > 1.2f && activeZone != GameZone.SPACE) {
+            groundCrackAccum += dt
+            if (groundCrackAccum >= 0.24f) {
+                groundCrackAccum = 0f
+                val isRed = selectedCharacter == PlayableCharacter.RED_HULK ||
+                    (selectedCharacter == PlayableCharacter.CUSTOM_GLB && hasCustomPower(CustomPower.RED_GAMMA_100))
+                val rad = if (selectedCharacter == PlayableCharacter.HULK_MAESTRO) 3.4f else if (isRed) 2.5f else 3.0f
+                groundCrackPatches.add(
+                    GroundCrackPatch(playerX, playerY + 0.05f, playerZ, rad + rng.nextFloat() * 0.7f, rng.nextFloat() * 360f, isRed, 10.5f, 10.5f)
+                )
+                if (groundCrackPatches.size > 44) groundCrackPatches.removeAt(0)
+            }
+        }
+        val cit = groundCrackPatches.iterator()
+        while (cit.hasNext()) {
+            val c = cit.next()
+            c.life -= dt
+            if (c.life <= 0f) cit.remove()
+        }
+
+        // 1b2. Ghost Rider fire trail left on the ground wherever he walks!
+        if (effectiveChar() == PlayableCharacter.GHOST_RIDER && grounded && horizSpeed > 0.8f && activeZone != GameZone.SPACE) {
+            ghostFireTrailAccum += dt
+            if (ghostFireTrailAccum >= 0.14f) {
+                ghostFireTrailAccum = 0f
+                val fy = when (activeZone) {
+                    GameZone.BATTLEWORLD_SURFACE -> maxOf(BattleworldLayout.getGroundHeight(playerX, playerZ), BattleworldLayout.WATER_Y) + 0.06f
+                    GameZone.LATVERIA_CITY -> LatveriaLayout.getExteriorFloorY(playerX, playerZ) + 0.06f
+                    else -> playerY + 0.06f
+                }
+                fireTrailPatches.add(FireTrailPatch(playerX, fy, playerZ, life = 3.2f, maxLife = 3.2f, scale = 0.9f + rng.nextFloat() * 0.45f))
+                if (fireTrailPatches.size > 44) fireTrailPatches.removeAt(0)
+            }
+        }
+        val fit = fireTrailPatches.iterator()
+        while (fit.hasNext()) {
+            val f = fit.next()
+            f.life -= dt
+            if (f.life <= 0f) fit.remove()
+        }
+
+        // 1b3. Ghost Rider spinning Fire Tornadoes pulling/dragging cars, motorcycles & enemies!
+        val tnit = fireTornadoes.iterator()
+        while (tnit.hasNext()) {
+            val t = tnit.next()
+            t.life -= dt
+            if (t.life <= 0f) {
+                tnit.remove()
+                continue
+            }
+            t.x += t.vx * dt
+            t.z += t.vz * dt
+            t.y = when (activeZone) {
+                GameZone.BATTLEWORLD_SURFACE -> maxOf(BattleworldLayout.getGroundHeight(t.x, t.z), BattleworldLayout.WATER_Y)
+                GameZone.LATVERIA_CITY -> LatveriaLayout.getExteriorFloorY(t.x, t.z)
+                else -> 0f
+            }
+            for (c in activeTrafficCars()) {
+                if (c.grabbed || c.exploded) continue
+                val dx = t.x - c.x
+                val dz = t.z - c.z
+                val d = sqrt(dx * dx + dz * dz)
+                if (d < t.radius + 5f && d > 0.2f) {
+                    // Tangential swirl + strong inward pull + fire damage that can explode cars!
+                    val nx = dx / d; val nz = dz / d
+                    val tangX = -nz; val tangZ = nx
+                    c.thrownVx = nx * 16f + tangX * 14f
+                    c.thrownVz = nz * 16f + tangZ * 14f
+                    c.thrownVy = 8.5f
+                    c.thrownTimer = 0.6f
+                    damageTrafficCar(c, 50f * dt, nx, nz, 12f)
+                }
+            }
+            for (bf in battleFighters) {
+                if (bf.defeated) continue
+                val dx = t.x - bf.x; val dz = t.z - bf.z
+                val d = sqrt(dx * dx + dz * dz)
+                if (d < t.radius + 1.5f && d > 0.2f) {
+                    damageBattleFighter(bf, 22f * dt, dx / d, dz / d, 8f * dt)
+                }
+            }
+            for (npc in citizens) {
+                if (npc.defeated) continue
+                val dx = t.x - npc.x; val dz = t.z - npc.z
+                val d = sqrt(dx * dx + dz * dz)
+                if (d < t.radius + 1.5f && d > 0.2f) {
+                    damageCitizen(npc, 26f * dt, dx / d, dz / d)
+                }
+            }
+            val boss = activeBoss()
+            if (boss != null) {
+                val dx = t.x - boss.x; val dz = t.z - boss.z
+                val d = sqrt(dx * dx + dz * dz)
+                if (d < t.radius && d > 0.2f) {
+                    val nx = dx / d; val nz = dz / d
+                    damageBoss(boss, 18f * dt, nx, nz, knockback = 4f)
+                    boss.vx += (nx * 14f - nz * 10f) * dt
+                    boss.vz += (nz * 14f + nx * 10f) * dt
+                }
+            }
+        }
+
+        // 1b4. Loki TVA & Dr. Strange Sling-Ring multiverse portals!
+        val portal = activePortal
+        if (portal != null) {
+            portal.life -= dt
+            if (portal.life <= 0f) {
+                activePortal = null
+            } else if (portalIgnoreTimer <= 0f && !showPortalMenu && transitionState == 0) {
+                val d = Math3D.dist(playerX, playerY, playerZ, portal.x, portal.y, portal.z)
+                if (d < 2.6f) {
+                    showPortalMenu = true
+                    emitHud()
+                }
+            }
+        }
+
+        // 1c. Record player position ring buffer for Thanos Time Stone rewind!
+        timeSampleAccum += dt
+        if (timeSampleAccum >= 0.16f) {
+            timeSampleAccum = 0f
+            timeHistory.add(TimeRewindSample(playerX, playerY, playerZ, playerYaw))
+            if (timeHistory.size > 24) timeHistory.removeAt(0)
         }
 
         // 2. Sky-to-ground lightning bolts
@@ -4156,13 +5086,21 @@ class GameEngine(private val audio: GameAudio) {
                     shieldBoomerang.returning = true
                 }
                 for (c in activeTrafficCars()) {
-                    if (c.grabbed) continue
+                    if (c.grabbed || c.exploded) continue
                     if (Math3D.distSq(shieldBoomerang.x, shieldBoomerang.y, shieldBoomerang.z, c.x, c.y, c.z) < 3.2f * 3.2f) {
-                        c.thrownVx = shieldBoomerang.vx * 0.45f
-                        c.thrownVy = 7f
-                        c.thrownVz = shieldBoomerang.vz * 0.45f
-                        c.thrownTimer = 1.6f
+                        val l = sqrt(shieldBoomerang.vx * shieldBoomerang.vx + shieldBoomerang.vz * shieldBoomerang.vz).coerceAtLeast(1f)
+                        damageTrafficCar(c, 55f, shieldBoomerang.vx / l, shieldBoomerang.vz / l, 20f)
                         spawnBurst(shieldBoomerang.x, shieldBoomerang.y, shieldBoomerang.z, 0.96f, 0.28f, 0.28f, 8, 5f)
+                        shieldBoomerang.returning = true
+                        break
+                    }
+                }
+                for (bf in battleFighters) {
+                    if (bf.defeated) continue
+                    if (Math3D.distSq(shieldBoomerang.x, shieldBoomerang.y, shieldBoomerang.z, bf.x, bf.y + 1.2f, bf.z) < 2.6f * 2.6f) {
+                        val l = sqrt(shieldBoomerang.vx * shieldBoomerang.vx + shieldBoomerang.vz * shieldBoomerang.vz).coerceAtLeast(1f)
+                        damageBattleFighter(bf, 22f, shieldBoomerang.vx / l, shieldBoomerang.vz / l, 12f)
+                        audio.playHit()
                         shieldBoomerang.returning = true
                         break
                     }
@@ -4421,21 +5359,45 @@ class GameEngine(private val audio: GameAudio) {
         }
     }
 
-    private fun hurtPlayer(dmg: Int, pushX: Float, pushZ: Float) {
-        if (hurtInvuln > 0f || phase != GamePhase.PLAYING || (selectedCharacter == PlayableCharacter.AVA_STARR && isInvisible)) return
-        val finalDmg = if (forceShieldTimer > 0f) (dmg * 0.30f).toInt().coerceAtLeast(1) else dmg
+    private fun hurtPlayer(dmg: Int, pushX: Float, pushZ: Float, fromCitizen: Boolean = false) {
+        val eff = effectiveChar()
+        val canTake = phase == GamePhase.PLAYING ||
+            battleState == BattleMatchState.FIGHTING ||
+            (fromCitizen && phase == GamePhase.FREE_ROAM)
+        if (hurtInvuln > 0f || !canTake ||
+            (eff == PlayableCharacter.AVA_STARR && isInvisible) ||
+            (eff == PlayableCharacter.LOKI && isLokiGolden) ||
+            eff == PlayableCharacter.MOON_KNIGHT ||
+            (eff == PlayableCharacter.DR_STRANGE && isStrangeShield)
+        ) return
+        val dmgMult = when {
+            forceShieldTimer > 0f -> 0.30f
+            isSpiderHero(eff) -> 0.55f // High resistance for ALL 4 Spider-Men!
+            eff == PlayableCharacter.SHURI && isShuriSurge -> 0.50f
+            else -> 1.0f
+        }
+        val finalDmg = if (fromCitizen) dmg.coerceAtLeast(1) else (dmg * dmgMult).toInt().coerceAtLeast(1)
         health = (health - finalDmg).coerceAtLeast(0)
         timeSinceHurt = 0f
         regenAccum = 0f
-        hitFlash = 1f; hurtInvuln = 0.85f; camShake = 0.45f; combo = 0
+        hitFlash = 1f; hurtInvuln = if (fromCitizen) 0.55f else 0.85f; camShake = if (fromCitizen) 0.16f else 0.45f; combo = 0
         squashY = 0.82f; squashVelY = -1.2f
-        velX += pushX * 9f; velZ += pushZ * 9f
+        velX += pushX * (if (fromCitizen) 3.5f else 9f); velZ += pushZ * (if (fromCitizen) 3.5f else 9f)
         audio.playHurt()
-        spawnBurst(playerX, playerY + 1.2f, playerZ, 0.96f, 0.22f, 0.26f, 10, 5.8f)
+        spawnBurst(playerX, playerY + 1.2f, playerZ, 0.96f, 0.22f, 0.26f, if (fromCitizen) 5 else 10, 5.8f)
         if (health <= 0) {
-            phase = GamePhase.DEFEAT
-            showBanner("DERROTA — INTÉNTALO DE NUEVO", 4.0f)
-            emitHud()
+            if (battleState == BattleMatchState.FIGHTING) {
+                battleState = BattleMatchState.DEFEAT
+                showBanner("DERROTA EN BATALLA", 4.0f)
+                emitHud()
+            } else if (phase == GamePhase.FREE_ROAM) {
+                health = maxHealth
+                showBanner("RECUPERADO", 2.0f)
+            } else {
+                phase = GamePhase.DEFEAT
+                showBanner("DERROTA — INTÉNTALO DE NUEVO", 4.0f)
+                emitHud()
+            }
         }
     }
 
@@ -4513,6 +5475,14 @@ class GameEngine(private val audio: GameAudio) {
             p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
             p.life -= dt
             if (p.life <= 0f || p.y < 0f) { p.active = false; continue }
+            if (p.isEnemy) {
+                if (Math3D.distSq(p.x, p.y, p.z, playerX, playerY + 1.1f, playerZ) < 1.85f * 1.85f) {
+                    p.active = false
+                    val l = sqrt(p.vx * p.vx + p.vz * p.vz).coerceAtLeast(1f)
+                    hurtPlayer(8, p.vx / l, p.vz / l)
+                }
+                continue
+            }
             if (!p.isEnemy && boss != null && Math3D.distSq(p.x, p.y, p.z, boss.x, boss.y + 1.2f, boss.z) < 2.3f * 2.3f) {
                 p.active = false
                 val l = sqrt(p.vx * p.vx + p.vz * p.vz).coerceAtLeast(1f)
@@ -4528,6 +5498,7 @@ class GameEngine(private val audio: GameAudio) {
                     9 -> Triple(9f, 1.15f, 10f)
                     10 -> Triple(34f, 0.85f, 18f) // Shang-Chi Ten Rings massive damage!
                     11 -> Triple(11f, 0.60f, 14f) // Namor hydro water blast
+                    12 -> Triple(24f, 0.45f, 12f) // Cyclops optic beam!
                     else -> Triple(5f, 0.65f, 2.5f)
                 }
                 boss.stunTimer = (boss.stunTimer + stun).coerceAtMost(1.8f)
@@ -4536,19 +5507,59 @@ class GameEngine(private val audio: GameAudio) {
                 spawnBurst(boss.x, boss.y + 1.2f, boss.z, 1.0f, 0.78f, 0.32f, 10, 6f)
                 continue
             }
-            // Earth-828 & Earth-616 street/flying car impact feedback (fireballs, bullets, force blasts, magnetic pulses!)
-            if (!p.isEnemy && (activeZone == GameZone.EARTH_828_CITY || activeZone == GameZone.EARTH_616_CITY) && p.kind != 0) {
-                for (c in activeTrafficCars()) {
-                    if (c.grabbed) continue
-                    if (Math3D.distSq(p.x, p.y, p.z, c.x, c.y, c.z) < 3.4f * 3.4f) {
+            // Hit Battle Mode opponents!
+            if (!p.isEnemy && battleState == BattleMatchState.FIGHTING) {
+                var hitBf = false
+                for (bf in battleFighters) {
+                    if (bf.defeated) continue
+                    if (Math3D.distSq(p.x, p.y, p.z, bf.x, bf.y + 1.2f, bf.z) < 2.25f * 2.25f) {
                         p.active = false
                         val l = sqrt(p.vx * p.vx + p.vz * p.vz).coerceAtLeast(1f)
-                        if (p.kind != 2) {
-                            c.thrownVx = (p.vx / l) * 18f
-                            c.thrownVy = 6.5f
-                            c.thrownVz = (p.vz / l) * 18f
-                            c.thrownTimer = 1.6f
+                        val dmg = when (p.kind) {
+                            10 -> 34f; 12 -> 24f; 8 -> 18f; 6 -> 15f; 7 -> 14f; 1 -> 13f; 5 -> 13f; 4 -> 12f; 11 -> 13f; 9 -> 11f; 2 -> 9f; 3 -> 10f; else -> 8f
                         }
+                        bf.stunTimer = (bf.stunTimer + 0.35f).coerceAtMost(1.5f)
+                        damageBattleFighter(bf, dmg, p.vx / l, p.vz / l, 9f)
+                        audio.playHit()
+                        spawnBurst(bf.x, bf.y + 1.2f, bf.z, 1.0f, 0.78f, 0.32f, 9, 6f)
+                        hitBf = true
+                        break
+                    }
+                }
+                if (hitBf) continue
+            }
+            // Hit free-roam LEGO citizen NPCs (30% retaliation chance)!
+            if (!p.isEnemy && citizens.isNotEmpty()) {
+                var hitNpc = false
+                for (npc in citizens) {
+                    if (npc.defeated) continue
+                    if (Math3D.distSq(p.x, p.y, p.z, npc.x, npc.y + 1.05f, npc.z) < 1.85f * 1.85f) {
+                        p.active = false
+                        val l = sqrt(p.vx * p.vx + p.vz * p.vz).coerceAtLeast(1f)
+                        val dmg = when (p.kind) {
+                            10 -> 32f; 12 -> 28f; 8 -> 20f; 6 -> 18f; 7 -> 16f; 1 -> 16f; 5 -> 15f; else -> 10f
+                        }
+                        damageCitizen(npc, dmg, p.vx / l, p.vz / l)
+                        audio.playHit()
+                        hitNpc = true
+                        break
+                    }
+                }
+                if (hitNpc) continue
+            }
+            // Earth-828 & Earth-616 street/flying car impact: powers damage & EXPLODE cars!
+            if (!p.isEnemy && (activeZone == GameZone.EARTH_828_CITY || activeZone == GameZone.EARTH_616_CITY) && p.kind != 0) {
+                for (c in activeTrafficCars()) {
+                    if (c.grabbed || c.exploded) continue
+                    if (Math3D.distSq(p.x, p.y, p.z, c.x, c.y, c.z) < 3.6f * 3.6f) {
+                        p.active = false
+                        val l = sqrt(p.vx * p.vx + p.vz * p.vz).coerceAtLeast(1f)
+                        val carDmg = when (p.kind) {
+                            10, 12, 8 -> 110f
+                            1, 4, 5, 6, 7 -> 65f
+                            else -> 42f
+                        }
+                        damageTrafficCar(c, carDmg, p.vx / l, p.vz / l, if (p.kind != 2) 20f else 6f)
                         spawnBurst(p.x, p.y, p.z, 1.0f, 0.68f, 0.22f, 8, 6.5f)
                         break
                     }
@@ -4637,6 +5648,14 @@ class GameEngine(private val audio: GameAudio) {
         if (planetViewActive) {
             camYaw = Math3D.lerpAngleDeg(camYaw, 188f, dt * 4.5f)
             camPitch = Math3D.damp(camPitch, -22f, 4.5f, dt)
+        } else if (lockOnKind != 0) {
+            val lt = resolveLockOnTarget()
+            if (lt != null && distPlayer(lt.x, lt.y, lt.z) < 58f) {
+                val desiredYaw = atan2(lt.x - playerX, lt.z - playerZ) * Math3D.RAD_TO_DEG
+                camYaw = Math3D.lerpAngleDeg(camYaw, desiredYaw, (dt * 4.2f).coerceAtMost(1f))
+            } else {
+                lockOnKind = 0; lockOnId = -1
+            }
         }
         val focusOffsetY = if (planetViewActive) 2.3f else (1.85f * camScale).coerceAtLeast(0.38f)
         val focusX = playerX; val focusY = playerY + focusOffsetY; val focusZ = playerZ
@@ -5215,7 +6234,648 @@ class GameEngine(private val audio: GameAudio) {
             travelPickerMode = travelPickerMode,
             isSwimming = isSwimming,
             battleworldDomain = currentBattleworldDomain,
-            cyclopsBeamActive = cyclopsBeamTimer > 0f
+            cyclopsBeamActive = cyclopsBeamTimer > 0f,
+            isHulk100 = isHulk100,
+            selectedInfinityStone = selectedInfinityStone,
+            isVenomSpeedBoost = isVenomSpeedBoost,
+            isLokiGolden = isLokiGolden,
+            isStrangeSupreme = isStrangeSupreme,
+            isStrangeShield = isStrangeShield,
+            isSpiderBoost = isSpiderBoost,
+            isShuriSurge = isShuriSurge,
+            mystiqueDisguise = mystiqueDisguise,
+            showPortalMenu = showPortalMenu,
+            showMystiqueMenu = showMystiqueMenu,
+            hasActivePortal = activePortal != null,
+            battleState = battleState,
+            battleSetupStep = battleSetupStep,
+            battlePlayerChar = battlePlayerChar,
+            battlePlayerSkin = battlePlayerSkin,
+            battleOpponentPool = battleOpponentPool,
+            battleOpponentCount = battleOpponentCount,
+            battleWorld = battleWorld,
+            battleAliveCount = battleFighters.count { !it.defeated },
+            battleTotalCount = battleFighters.size,
+            hasLockOnTarget = lockOnTargetResolved != null,
+            lockTargetName = lockOnTargetResolved?.name,
+            lockTargetHp = lockOnTargetResolved?.hp ?: 0f,
+            lockTargetMaxHp = lockOnTargetResolved?.maxHp ?: 100f,
+            activeCitizenCount = citizens.count { !it.defeated }
         )
+    }
+
+    // --- BATTLE MODE, LOCK-ON, CITIZEN NPCs & EXPLOSION SYSTEMS ---
+
+    data class LockTargetInfo(
+        val x: Float,
+        val y: Float,
+        val z: Float,
+        val name: String,
+        val hp: Float,
+        val maxHp: Float
+    )
+
+    private var lockOnTargetResolved: LockTargetInfo? = null
+
+    private fun isBigFigChar(c: PlayableCharacter): Boolean =
+        c == PlayableCharacter.HULK ||
+            c == PlayableCharacter.RED_HULK ||
+            c == PlayableCharacter.HULK_MAESTRO ||
+            c == PlayableCharacter.THANOS ||
+            c == PlayableCharacter.VENOM ||
+            c == PlayableCharacter.BEAST ||
+            c == PlayableCharacter.BEN_GRIMM
+
+    fun zoneGroundY(x: Float, z: Float): Float = when (activeZone) {
+        GameZone.LATVERIA_CITY -> LatveriaLayout.getExteriorFloorY(x, z)
+        GameZone.BATTLEWORLD_SURFACE -> maxOf(BattleworldLayout.getGroundHeight(x, z), BattleworldLayout.WATER_Y)
+        else -> 0f
+    }
+
+    private fun updateShowcasePose(yawDeg: Float) {
+        pose.x = playerX; pose.y = playerY; pose.z = playerZ
+        pose.yawDeg = yawDeg
+        val breathe = sin(timeSeconds * 2.4f)
+        pose.bodyPitchDeg = 3f + breathe * 1.4f; pose.bodyRollDeg = 0f
+        pose.headPitchDeg = -2f + breathe * 1.2f; pose.headYawDeg = sin(timeSeconds * 0.9f) * 12f
+        pose.leftArmPitch = -14f + breathe * 4f; pose.leftArmRoll = 16f
+        pose.rightArmPitch = -10f - breathe * 4f; pose.rightArmRoll = -16f
+        pose.leftLegPitch = -4f; pose.rightLegPitch = 4f
+        pose.leftKneePitch = 0f; pose.rightKneePitch = 0f
+        pose.squashY = 1f + breathe * 0.015f
+        pose.headBobY = breathe * 0.008f
+        pose.shadowY = playerY + 0.04f
+        pose.shadowScale = 1.0f
+    }
+
+    fun openBattleSetup() {
+        battlePrevWorld = activeWorld
+        battlePrevZone = activeZone
+        battlePrevChar = selectedCharacter
+        battlePrevSkin = selectedSkinIndex
+        characterSelectorOpen = false
+        vehicleSelectorOpen = false
+        travelPickerOpen = false
+        battleState = BattleMatchState.SETUP
+        battleSetupStep = BattleSetupStep.SELECT_PLAYER
+        battlePlayerChar = if (selectedCharacter == PlayableCharacter.CUSTOM_GLB) PlayableCharacter.SPIDER_MAN else selectedCharacter
+        battlePlayerSkin = selectedSkinIndex
+        if (battleOpponentPool.isEmpty()) battleOpponentPool = listOf(PlayableCharacter.DR_DOOM)
+        if (battleWorld == WorldId.BATTLEWORLD) battleWorld = WorldId.EARTH_616
+        selectedCharacter = battlePlayerChar
+        selectedSkinIndex = battlePlayerSkin
+        battleShowcaseAngle = 180f
+        emitHud()
+    }
+
+    fun closeBattleSetup() {
+        battleState = BattleMatchState.NONE
+        selectedCharacter = battlePrevChar
+        selectedSkinIndex = battlePrevSkin
+        emitHud()
+    }
+
+    fun setBattleSetupStep(step: BattleSetupStep) {
+        battleSetupStep = step
+        emitHud()
+    }
+
+    fun selectBattlePlayer(char: PlayableCharacter, skin: Int) {
+        if (char == PlayableCharacter.CUSTOM_GLB) return
+        battlePlayerChar = char
+        battlePlayerSkin = skin.coerceIn(0, char.skinLabels.lastIndex)
+        selectedCharacter = battlePlayerChar
+        selectedSkinIndex = battlePlayerSkin
+        emitHud()
+    }
+
+    fun toggleBattleOpponent(char: PlayableCharacter) {
+        if (char == PlayableCharacter.CUSTOM_GLB) return
+        val mutable = battleOpponentPool.toMutableList()
+        if (mutable.contains(char)) {
+            if (mutable.size > 1) mutable.remove(char)
+        } else {
+            if (mutable.size >= 6) mutable.removeAt(0)
+            mutable.add(char)
+        }
+        battleOpponentPool = mutable
+        emitHud()
+    }
+
+    fun setBattleOpponentCount(count: Int) {
+        battleOpponentCount = count.coerceIn(1, 6)
+        emitHud()
+    }
+
+    fun selectBattleWorld(world: WorldId) {
+        // Battle Mode currently supports ONLY the 4 Earths (no Battleworld)
+        if (world == WorldId.BATTLEWORLD) return
+        battleWorld = world
+        emitHud()
+    }
+
+    fun startBattleMatch() {
+        val world = if (battleWorld == WorldId.BATTLEWORLD) WorldId.EARTH_616 else battleWorld
+        activeWorld = world
+        activeZone = when (world) {
+            WorldId.EARTH_1127 -> GameZone.EARTH_1127_CITY
+            WorldId.EARTH_828 -> GameZone.EARTH_828_CITY
+            WorldId.EARTH_616 -> GameZone.EARTH_616_CITY
+            WorldId.EARTH_10005 -> GameZone.EARTH_10005_MANSION
+            else -> GameZone.EARTH_616_CITY
+        }
+        selectedCharacter = battlePlayerChar
+        selectedSkinIndex = battlePlayerSkin
+        battleState = BattleMatchState.FIGHTING
+        citizens.clear()
+        citizensZoneSpawned = null
+        resetWorld(GamePhase.FREE_ROAM)
+        battleFighters.clear()
+        val pool = battleOpponentPool.ifEmpty { listOf(PlayableCharacter.DR_DOOM) }
+        val count = battleOpponentCount.coerceIn(1, 6)
+        for (i in 0 until count) {
+            val ch = pool[i % pool.size]
+            val ang = (i.toFloat() / count.toFloat()) * 140f - 70f
+            val rad = (16f + (i % 2) * 5f)
+            val fx = playerX + Math3D.sinD(playerYaw + ang) * rad
+            val fz = playerZ + Math3D.cosD(playerYaw + ang) * rad
+            val fy = zoneGroundY(fx, fz)
+            val hp = when {
+                isBigFigChar(ch) -> 210f
+                ch == PlayableCharacter.DR_DOOM || ch == PlayableCharacter.MAGNETO || ch == PlayableCharacter.THOR -> 180f
+                else -> 150f
+            }
+            battleFighters.add(
+                BattleFighter(
+                    id = nextBattleFighterId++,
+                    character = ch,
+                    skinIndex = 0,
+                    x = fx,
+                    y = fy,
+                    z = fz,
+                    yaw = Math3D.yawFromDir(playerX - fx, playerZ - fz),
+                    maxHealth = hp,
+                    health = hp
+                )
+            )
+        }
+        // Automatically lock on to the first opponent so fighting feels instant!
+        battleFighters.firstOrNull()?.let {
+            lockOnKind = 2; lockOnId = it.id
+        }
+        showBanner("¡BATALLA EN ${world.title.uppercase()} • $count OPONENTE${if (count > 1) "S" else ""}!", 3.2f)
+        emitHud()
+    }
+
+    fun rematchBattle() {
+        startBattleMatch()
+    }
+
+    fun exitBattleMode() {
+        battleState = BattleMatchState.NONE
+        battleFighters.clear()
+        lockOnKind = 0; lockOnId = -1
+        activeWorld = battlePrevWorld
+        activeZone = battlePrevZone
+        selectedCharacter = battlePrevChar
+        selectedSkinIndex = battlePrevSkin
+        resetWorld(GamePhase.MENU)
+    }
+
+    fun toggleLockOnTarget() {
+        if (lockOnKind != 0) {
+            // Cycle to next valid target or unlock
+            val next = findNearestLockTarget(excludeKind = lockOnKind, excludeId = lockOnId)
+            if (next != null && (next.first != lockOnKind || next.second != lockOnId)) {
+                lockOnKind = next.first; lockOnId = next.second
+                emitHud()
+                return
+            }
+            lockOnKind = 0; lockOnId = -1
+            showBanner("ENFOQUE DESACTIVADO", 1.4f)
+            emitHud()
+            return
+        }
+        val best = findNearestLockTarget(excludeKind = -1, excludeId = -1)
+        if (best != null) {
+            lockOnKind = best.first; lockOnId = best.second
+            resolveLockOnTarget()?.let { showBanner("ENFOCADO: ${it.name.uppercase()}", 1.6f) }
+        } else {
+            showBanner("SIN OBJETIVO CERCA", 1.4f)
+        }
+        emitHud()
+    }
+
+    private fun findNearestLockTarget(excludeKind: Int, excludeId: Int): Pair<Int, Int>? {
+        var bestDist = 56f
+        var best: Pair<Int, Int>? = null
+        val boss = activeBoss()
+        if (boss != null && !(excludeKind == 1 && excludeId == 0)) {
+            val d = distPlayer(boss.x, boss.y + 1.1f, boss.z)
+            if (d < bestDist) { bestDist = d; best = 1 to 0 }
+        }
+        for (bf in battleFighters) {
+            if (bf.defeated || (excludeKind == 2 && excludeId == bf.id)) continue
+            val d = distPlayer(bf.x, bf.y + 1.1f, bf.z)
+            if (d < bestDist) { bestDist = d; best = 2 to bf.id }
+        }
+        if (battleState != BattleMatchState.FIGHTING) {
+            for (npc in citizens) {
+                if (npc.defeated || (excludeKind == 3 && excludeId == npc.id)) continue
+                val d = distPlayer(npc.x, npc.y + 1.0f, npc.z)
+                // Prefer hostile citizens slightly
+                val scoreDist = if (npc.hostile) d * 0.55f else d
+                if (scoreDist < bestDist && d < 40f) { bestDist = scoreDist; best = 3 to npc.id }
+            }
+        }
+        return best
+    }
+
+    fun resolveLockOnTarget(): LockTargetInfo? {
+        val info: LockTargetInfo? = when (lockOnKind) {
+            1 -> activeBoss()?.let { LockTargetInfo(it.x, it.y + 1.2f, it.z, it.kind.displayName, it.health, it.maxHealth) }
+            2 -> battleFighters.firstOrNull { it.id == lockOnId && !it.defeated }?.let {
+                LockTargetInfo(it.x, it.y + 1.25f, it.z, it.character.displayName, it.health, it.maxHealth)
+            }
+            3 -> citizens.firstOrNull { it.id == lockOnId && !it.defeated }?.let {
+                val nm = when (it.kind) {
+                    CitizenKind.RAGLAN_GUY -> "Ciudadano"
+                    CitizenKind.YELLOW_CAP_GIRL -> "Ciudadana"
+                    CitizenKind.POLICE_OFFICER -> "Policía"
+                }
+                LockTargetInfo(it.x, it.y + 1.1f, it.z, nm, it.health, it.maxHealth)
+            }
+            else -> null
+        }
+        lockOnTargetResolved = info
+        return info
+    }
+
+    private fun spawnCitizensForZone(zone: GameZone) {
+        if (citizensZoneSpawned == zone && citizens.isNotEmpty()) return
+        citizens.clear()
+        citizensZoneSpawned = zone
+        val kinds = CitizenKind.entries
+        when (zone) {
+            // Explicitly EXCLUDE Spider-Man (EARTH_1127) and X-Men (EARTH_10005 / SENTINEL_ZONE)
+            GameZone.EARTH_1127_CITY,
+            GameZone.EARTH_10005_MANSION,
+            GameZone.SENTINEL_ZONE,
+            GameZone.SPACE,
+            GameZone.BAXTER_PENTHOUSE,
+            GameZone.BAXTER_GARAGE,
+            GameZone.DOOM_CASTLE_INTERIOR,
+            GameZone.AVENGERS_INTERIOR,
+            GameZone.X_MANSION_INTERIOR,
+            GameZone.STEVE_HOUSE_INTERIOR,
+            GameZone.BIG_SHIP_INTERIOR -> return
+            GameZone.EARTH_828_CITY -> {
+                for (i in 0 until 18) {
+                    val ang = (i.toFloat() / 18f) * 6.283f
+                    val rad = 18f + (i % 4) * 18f
+                    val cx = cos(ang) * rad
+                    val cz = sin(ang) * rad
+                    citizens.add(createCitizen(kinds[i % kinds.size], cx, cz, 26f))
+                }
+            }
+            GameZone.EARTH_616_CITY -> {
+                for (i in 0 until 18) {
+                    val ang = (i.toFloat() / 18f) * 6.283f
+                    val rad = 18f + (i % 4) * 18f
+                    val cx = cos(ang) * rad
+                    val cz = sin(ang) * rad
+                    citizens.add(createCitizen(kinds[i % kinds.size], cx, cz, 26f))
+                }
+            }
+            GameZone.LATVERIA_CITY -> {
+                // Extra high density in Latveria as requested!
+                for (i in 0 until 32) {
+                    val row = i / 8
+                    val col = i % 8
+                    val cx = (col - 3.5f) * 14f + (rng.nextFloat() - 0.5f) * 5f
+                    val cz = 42f + row * 19f + (rng.nextFloat() - 0.5f) * 6f
+                    citizens.add(createCitizen(kinds[i % kinds.size], cx, cz, 22f))
+                }
+            }
+            GameZone.BATTLEWORLD_SURFACE -> {
+                // Spawn in Doomstadt, Manhattan & Technopolis city hubs!
+                val hubs = arrayOf(
+                    floatArrayOf(118f, -102f),
+                    floatArrayOf(125f, -155f),
+                    floatArrayOf(15f, -210f),
+                    floatArrayOf(145f, 45f),
+                    floatArrayOf(-55f, 275f),
+                    floatArrayOf(-700f, 20f)
+                )
+                for (i in 0 until 24) {
+                    val h = hubs[i % hubs.size]
+                    val ang = rng.nextFloat() * 6.283f
+                    val rad = 8f + rng.nextFloat() * 26f
+                    citizens.add(createCitizen(kinds[i % kinds.size], h[0] + cos(ang) * rad, h[1] + sin(ang) * rad, 24f))
+                }
+            }
+        }
+    }
+
+    private fun createCitizen(kind: CitizenKind, x: Float, z: Float, patrolR: Float): CitizenNpc {
+        val y = zoneGroundY(x, z)
+        return CitizenNpc(
+            id = nextCitizenId++,
+            kind = kind,
+            x = x,
+            y = y,
+            z = z,
+            yaw = rng.nextFloat() * 360f,
+            homeX = x,
+            homeZ = z,
+            patrolRadius = patrolR,
+            targetX = x + (rng.nextFloat() - 0.5f) * 18f,
+            targetZ = z + (rng.nextFloat() - 0.5f) * 18f,
+            speed = 2.6f + rng.nextFloat() * 1.1f,
+            walkPhase = rng.nextFloat() * 6.28f
+        )
+    }
+
+    private fun updateCitizens(dt: Float) {
+        for (npc in citizens) {
+            if (npc.defeated) {
+                npc.respawnTimer -= dt
+                if (npc.respawnTimer <= 0f) {
+                    npc.defeated = false
+                    npc.health = npc.maxHealth
+                    npc.hostile = false
+                    npc.x = npc.homeX; npc.z = npc.homeZ
+                    npc.y = zoneGroundY(npc.x, npc.z)
+                    npc.vx = 0f; npc.vz = 0f
+                }
+                continue
+            }
+            if (npc.hitFlash > 0f) npc.hitFlash = (npc.hitFlash - dt * 4f).coerceAtLeast(0f)
+            if (npc.attackCooldown > 0f) npc.attackCooldown = (npc.attackCooldown - dt).coerceAtLeast(0f)
+            if (npc.attackSwingAnim > 0f) npc.attackSwingAnim = (npc.attackSwingAnim - dt * 4.5f).coerceAtLeast(0f)
+
+            // Knockback decay
+            npc.x += npc.vx * dt; npc.z += npc.vz * dt
+            npc.vx *= (1f - (dt * 6f).coerceAtMost(0.85f))
+            npc.vz *= (1f - (dt * 6f).coerceAtMost(0.85f))
+
+            var moving = false
+            if (npc.hostile) {
+                val dx = playerX - npc.x; val dz = playerZ - npc.z
+                val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+                if (d > 42f) {
+                    npc.hostile = false
+                } else {
+                    npc.yaw = Math3D.lerpAngleDeg(npc.yaw, Math3D.yawFromDir(dx, dz), (dt * 8f).coerceAtMost(1f))
+                    if (d > 2.2f) {
+                        val sp = npc.speed * 1.45f
+                        npc.x += (dx / d) * sp * dt
+                        npc.z += (dz / d) * sp * dt
+                        moving = true
+                    } else if (npc.attackCooldown <= 0f) {
+                        npc.attackCooldown = 1.35f
+                        npc.attackSwingAnim = 1.0f
+                        // Small retaliation punch damage (2-3 HP)
+                        hurtPlayer(2 + rng.nextInt(2), dx / d, dz / d, fromCitizen = true)
+                    }
+                }
+            } else {
+                if (npc.waitTimer > 0f) {
+                    npc.waitTimer -= dt
+                } else {
+                    val dx = npc.targetX - npc.x; val dz = npc.targetZ - npc.z
+                    val d = sqrt(dx * dx + dz * dz)
+                    if (d < 1.2f) {
+                        npc.waitTimer = 1.0f + rng.nextFloat() * 2.2f
+                        val ang = rng.nextFloat() * 6.283f
+                        val rad = 6f + rng.nextFloat() * npc.patrolRadius
+                        npc.targetX = npc.homeX + cos(ang) * rad
+                        npc.targetZ = npc.homeZ + sin(ang) * rad
+                    } else {
+                        npc.yaw = Math3D.lerpAngleDeg(npc.yaw, Math3D.yawFromDir(dx, dz), (dt * 6f).coerceAtMost(1f))
+                        npc.x += (dx / d) * npc.speed * dt
+                        npc.z += (dz / d) * npc.speed * dt
+                        moving = true
+                    }
+                }
+            }
+            npc.y = zoneGroundY(npc.x, npc.z)
+
+            // Smooth programmed LEGO walking animation!
+            if (moving) {
+                npc.walkPhase += dt * (if (npc.hostile) 11f else 7.2f)
+                val sw = sin(npc.walkPhase)
+                npc.pose.leftLegPitch = sw * 30f
+                npc.pose.rightLegPitch = -sw * 30f
+                npc.pose.leftArmPitch = if (npc.attackSwingAnim > 0f) -95f else -sw * 24f
+                npc.pose.rightArmPitch = if (npc.attackSwingAnim > 0f) -105f * npc.attackSwingAnim else sw * 24f
+                npc.pose.headBobY = abs(sw) * 0.045f
+            } else {
+                npc.pose.leftLegPitch = Math3D.damp(npc.pose.leftLegPitch, 0f, 10f, dt)
+                npc.pose.rightLegPitch = Math3D.damp(npc.pose.rightLegPitch, 0f, 10f, dt)
+                npc.pose.leftArmPitch = Math3D.damp(npc.pose.leftArmPitch, -6f, 10f, dt)
+                npc.pose.rightArmPitch = Math3D.damp(
+                    npc.pose.rightArmPitch,
+                    if (npc.attackSwingAnim > 0f) -105f * npc.attackSwingAnim else -6f,
+                    12f,
+                    dt
+                )
+                npc.pose.headBobY = sin(timeSeconds * 2.5f + npc.id) * 0.01f
+            }
+            npc.pose.x = npc.x; npc.pose.y = npc.y; npc.pose.z = npc.z
+            npc.pose.yawDeg = npc.yaw
+            npc.pose.hitFlash = npc.hitFlash
+            npc.pose.shadowY = npc.y + 0.04f
+        }
+    }
+
+    private fun damageCitizen(npc: CitizenNpc, dmg: Float, dirX: Float, dirZ: Float) {
+        if (npc.defeated) return
+        npc.health = (npc.health - dmg).coerceAtLeast(0f)
+        npc.hitFlash = 1f
+        npc.vx += dirX * 9f; npc.vz += dirZ * 9f
+        spawnBurst(npc.x, npc.y + 1.1f, npc.z, 1.0f, 0.86f, 0.42f, 6, 5f)
+        // Exact 30/100% chance to retaliate with weak punches!
+        if (!npc.hostile && rng.nextFloat() < 0.30f) {
+            npc.hostile = true
+            npc.attackCooldown = 0.45f
+            showBanner("¡UN CIUDADANO SE DEFIENDE!", 1.5f)
+        }
+        if (npc.health <= 0f) {
+            npc.defeated = true
+            npc.hostile = false
+            npc.respawnTimer = 18f
+            score += 50
+            if (lockOnKind == 3 && lockOnId == npc.id) { lockOnKind = 0; lockOnId = -1 }
+            spawnBurst(npc.x, npc.y + 1.0f, npc.z, 0.92f, 0.92f, 0.96f, 12, 7f)
+        }
+    }
+
+    private fun updateBattleFighters(dt: Float) {
+        var aliveCount = 0
+        for (bf in battleFighters) {
+            if (bf.defeated) continue
+            aliveCount++
+            if (bf.hitFlash > 0f) bf.hitFlash = (bf.hitFlash - dt * 4f).coerceAtLeast(0f)
+            if (bf.stunTimer > 0f) bf.stunTimer = (bf.stunTimer - dt).coerceAtLeast(0f)
+            if (bf.attackCooldown > 0f) bf.attackCooldown = (bf.attackCooldown - dt).coerceAtLeast(0f)
+            if (bf.specialCooldown > 0f) bf.specialCooldown = (bf.specialCooldown - dt).coerceAtLeast(0f)
+            if (bf.attackSwingAnim > 0f) bf.attackSwingAnim = (bf.attackSwingAnim - dt * 4.5f).coerceAtLeast(0f)
+
+            val dx = playerX - bf.x; val dz = playerZ - bf.z
+            val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+            val nx = dx / d; val nz = dz / d
+
+            if (bf.stunTimer <= 0f) {
+                bf.yaw = Math3D.lerpAngleDeg(bf.yaw, Math3D.yawFromDir(dx, dz), (dt * 7.5f).coerceAtMost(1f))
+                val moveSpd = if (isBigFigChar(bf.character)) 7.2f else 9.0f
+                if (d > 3.2f) {
+                    bf.vx = Math3D.damp(bf.vx, nx * moveSpd, 4.5f, dt)
+                    bf.vz = Math3D.damp(bf.vz, nz * moveSpd, 4.5f, dt)
+                } else {
+                    bf.vx *= 0.85f; bf.vz *= 0.85f
+                    if (bf.attackCooldown <= 0f) {
+                        bf.attackCooldown = 1.15f + rng.nextFloat() * 0.45f
+                        bf.attackSwingAnim = 1.0f
+                        val punchDmg = if (isBigFigChar(bf.character)) 11 else 8
+                        hurtPlayer(punchDmg, nx, nz)
+                    }
+                }
+                // Ranged energy attack for medium distance!
+                if (d in 8f..32f && bf.specialCooldown <= 0f) {
+                    bf.specialCooldown = 2.6f + rng.nextFloat() * 1.4f
+                    val slot = projectiles.firstOrNull { !it.active }
+                    if (slot != null) {
+                        slot.x = bf.x; slot.y = bf.y + 1.4f; slot.z = bf.z
+                        val dy = (playerY + 1.2f) - slot.y
+                        val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.01f)
+                        slot.vx = (dx / len) * 34f; slot.vy = (dy / len) * 34f; slot.vz = (dz / len) * 34f
+                        slot.life = 1.6f; slot.isEnemy = true
+                        slot.kind = when (bf.character) {
+                            PlayableCharacter.DR_DOOM -> 5
+                            PlayableCharacter.MAGNETO -> 4
+                            PlayableCharacter.CYCLOPS -> 12
+                            PlayableCharacter.THOR -> 7
+                            PlayableCharacter.GHOST_RIDER, PlayableCharacter.JOHNNY_STORM -> 1
+                            else -> 3
+                        }
+                        slot.active = true
+                    }
+                }
+            } else {
+                bf.vx *= 0.90f; bf.vz *= 0.90f
+            }
+
+            bf.x += bf.vx * dt; bf.z += bf.vz * dt
+            val gy = zoneGroundY(bf.x, bf.z)
+            bf.y = gy
+
+            val spd = sqrt(bf.vx * bf.vx + bf.vz * bf.vz)
+            if (spd > 0.6f) {
+                bf.walkPhase += dt * (spd * 1.15f)
+                val sw = sin(bf.walkPhase)
+                bf.pose.leftLegPitch = sw * 32f
+                bf.pose.rightLegPitch = -sw * 32f
+                bf.pose.leftArmPitch = -sw * 28f
+                bf.pose.rightArmPitch = if (bf.attackSwingAnim > 0f) -105f * bf.attackSwingAnim else sw * 28f
+                bf.pose.headBobY = abs(sw) * 0.06f
+            } else {
+                bf.pose.leftLegPitch = Math3D.damp(bf.pose.leftLegPitch, 0f, 10f, dt)
+                bf.pose.rightLegPitch = Math3D.damp(bf.pose.rightLegPitch, 0f, 10f, dt)
+                bf.pose.leftArmPitch = -14f
+                bf.pose.rightArmPitch = if (bf.attackSwingAnim > 0f) -105f * bf.attackSwingAnim else -14f
+                bf.pose.headBobY = sin(timeSeconds * 2.5f + bf.id) * 0.015f
+            }
+            bf.pose.x = bf.x; bf.pose.y = bf.y; bf.pose.z = bf.z
+            bf.pose.yawDeg = bf.yaw
+            bf.pose.hitFlash = bf.hitFlash
+            bf.pose.shadowY = bf.y + 0.04f
+            bf.pose.squashY = bf.squashY
+        }
+        if (aliveCount == 0 && battleFighters.isNotEmpty() && battleState == BattleMatchState.FIGHTING) {
+            battleState = BattleMatchState.VICTORY
+            audio.playVictory()
+            showBanner("¡VICTORIA EN BATALLA!", 4.0f)
+            emitHud()
+        }
+    }
+
+    private fun damageBattleFighter(bf: BattleFighter, dmg: Float, dirX: Float, dirZ: Float, kb: Float) {
+        if (bf.defeated) return
+        bf.health = (bf.health - dmg).coerceAtLeast(0f)
+        bf.hitFlash = 1f
+        bf.vx += dirX * kb; bf.vz += dirZ * kb
+        combo++; comboTimer = 3.5f
+        score += (dmg * 12f).toInt()
+        if (bf.health <= 0f) {
+            bf.defeated = true
+            score += 600
+            camShake = 0.45f
+            audio.playBossDefeated()
+            spawnBurst(bf.x, bf.y + 1.3f, bf.z, 1.0f, 0.72f, 0.18f, 24, 12f)
+            if (lockOnKind == 2 && lockOnId == bf.id) {
+                val next = battleFighters.firstOrNull { !it.defeated }
+                if (next != null) { lockOnKind = 2; lockOnId = next.id } else { lockOnKind = 0; lockOnId = -1 }
+            }
+            showBanner("¡${bf.character.displayName.uppercase()} DERROTADO!", 2.2f)
+            emitHud()
+        }
+    }
+
+    private fun damageTrafficCar(car: TrafficCar, dmg: Float, dirX: Float, dirZ: Float, launchSpd: Float = 18f) {
+        if (car.exploded || car.grabbed) return
+        car.damage += dmg
+        if (launchSpd > 0.5f) {
+            car.thrownVx = dirX * launchSpd + (rng.nextFloat() - 0.5f) * 4f
+            car.thrownVy = (launchSpd * 0.35f).coerceIn(4f, 15f)
+            car.thrownVz = dirZ * launchSpd + (rng.nextFloat() - 0.5f) * 4f
+            car.thrownTimer = 1.6f
+        }
+        if (car.damage >= 40f) {
+            explodeTrafficCar(car)
+        }
+    }
+
+    private fun explodeTrafficCar(car: TrafficCar) {
+        if (car.exploded) return
+        car.exploded = true
+        car.respawnTimer = 14f
+        car.thrownTimer = 0f
+        car.grabbed = false
+        car.isPlayerParked = false
+        if (activeDrivenTrafficCar === car) activeDrivenTrafficCar = null
+        carExplosions.add(CarExplosionFx(car.x, car.y + 0.6f, car.z, 0.95f, 0.95f, 11.5f))
+        if (carExplosions.size > 14) carExplosions.removeAt(0)
+        spawnBurst(car.x, car.y + 1.1f, car.z, 1.0f, 0.52f, 0.10f, 28, 16f)
+        spawnBurst(car.x, car.y + 1.5f, car.z, 1.0f, 0.92f, 0.28f, 16, 11f)
+        camShake = 0.62f
+        audio.playBossDefeated()
+        score += 120
+        // Splash damage to nearby NPCs, BattleFighters, and Boss!
+        for (bf in battleFighters) {
+            if (bf.defeated) continue
+            val d = Math3D.dist(car.x, car.y, car.z, bf.x, bf.y, bf.z)
+            if (d < 11f && d > 0.05f) damageBattleFighter(bf, 32f, (bf.x - car.x) / d, (bf.z - car.z) / d, 18f)
+        }
+        for (npc in citizens) {
+            if (npc.defeated) continue
+            val d = Math3D.dist(car.x, car.y, car.z, npc.x, npc.y, npc.z)
+            if (d < 10f && d > 0.05f) damageCitizen(npc, 45f, (npc.x - car.x) / d, (npc.z - car.z) / d)
+        }
+    }
+
+    private fun updateExplosionsAndVoidFx(dt: Float) {
+        val eit = carExplosions.iterator()
+        while (eit.hasNext()) {
+            val e = eit.next()
+            e.life -= dt
+            if (e.life <= 0f) eit.remove()
+        }
+        val vit = voidDissolves.iterator()
+        while (vit.hasNext()) {
+            val v = vit.next()
+            v.life -= dt
+            if (v.life <= 0f) vit.remove()
+        }
     }
 }

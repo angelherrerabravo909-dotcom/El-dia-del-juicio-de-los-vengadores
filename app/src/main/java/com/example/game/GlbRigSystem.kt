@@ -490,12 +490,11 @@ class GlbAnimator {
         tRootOffsetY = 0f
         tRootOffsetZ = 0f
 
-        val isRigidParts = rig.mode == GlbRigMode.PARTS
+        // LEGO-only rigid animation mode: NEVER bend knees, ankles, elbows, waist, or torso!
+        // Only swing solid legs/feet from hips, solid arms from shoulders, and gently turn the head.
         val moving = moveAmt > 0.07f
         val runBlend = ((moveAmt - 0.28f) / 0.72f).coerceIn(0f, 1f)
         val stride = sin(runCycle)
-        val strideCos = cos(runCycle)
-        val breath = sin(timeSeconds * 2.4f)
         val punchActive = punchTimer > 0f
         val punchProg = if (punchActive) sin((punchTimer / 0.24f).coerceIn(0f, 1f) * PI.toFloat()) else 0f
         val punchSide = if (punchStep % 2 == 0) 1f else -1f
@@ -516,168 +515,118 @@ class GlbAnimator {
         val rRSh = GlbBoneRole.RIGHT_SHIN.ordinal
         val rRFt = GlbBoneRole.RIGHT_FOOT.ordinal
 
-        // Conservative sub-joint bend factors so skinned meshes never pinch or fold awkwardly
-        val elbowMul = if (isRigidParts) 0f else 1f
-        val kneeMul = if (isRigidParts) 0f else 1f
-
         when {
             isSwimming -> {
-                val stroke = timeSeconds * 6.0f
-                val kick = sin(timeSeconds * 10.5f)
-                tRotX[rHips] = 66f
-                tRotZ[rHips] = sin(stroke) * 10f
-                tRotY[rChest] = -sin(stroke) * 10f
-                tRotX[rHead] = -42f + sin(stroke) * 5f
+                val stroke = timeSeconds * 5.8f
+                val kick = sin(timeSeconds * 9.5f)
+                // Whole rigid LEGO figure tilts horizontally in water (no waist bending)
+                tRotX[rHips] = 68f
+                tRotX[rHead] = -36f + sin(stroke) * 4f
                 tRotX[rLUA] = -(stroke * 57.2958f) % 360f
-                tRotX[rLFA] = -14f * elbowMul
                 tRotX[rRUA] = -((stroke + PI.toFloat()) * 57.2958f) % 360f
-                tRotX[rRFA] = -14f * elbowMul
-                tRotZ[rLUA] = -12f
-                tRotZ[rRUA] = 12f
-                tRotX[rLTh] = kick * 26f
-                tRotX[rLSh] = (10f + max(0f, kick) * 14f) * kneeMul
-                tRotX[rLFt] = 14f * kneeMul
-                tRotX[rRTh] = -kick * 26f
-                tRotX[rRSh] = (10f + max(0f, -kick) * 14f) * kneeMul
-                tRotX[rRFt] = 14f * kneeMul
-                tRootOffsetY = 0.06f * sin(stroke * 0.5f)
+                tRotZ[rLUA] = -10f
+                tRotZ[rRUA] = 10f
+                tRotX[rLTh] = kick * 28f
+                tRotX[rRTh] = -kick * 28f
+                tRootOffsetY = 0.05f * sin(stroke * 0.5f)
             }
             isFlight -> {
-                val hover = sin(timeSeconds * 2.8f)
-                tRotX[rHips] = (14f + moveAmt * 34f).coerceIn(14f, 48f)
-                tRotZ[rHips] = hover * 3.5f
-                tRotX[rHead] = -14f - moveAmt * 18f
-                tRotX[rLUA] = -24f - moveAmt * 105f
-                tRotZ[rLUA] = -12f
-                tRotX[rRUA] = -24f - moveAmt * 105f
-                tRotZ[rRUA] = 12f
-                tRotX[rLFA] = -10f * elbowMul
-                tRotX[rRFA] = -10f * elbowMul
-                tRotX[rLTh] = -10f + hover * 4f
-                tRotX[rLSh] = 18f * kneeMul
-                tRotX[rRTh] = 12f - hover * 4f
-                tRotX[rRSh] = 10f * kneeMul
-                tRootOffsetY = hover * 0.06f
+                val hover = sin(timeSeconds * 2.6f)
+                // Rigid heroic lean for flight (no torso/knee bending)
+                tRotX[rHips] = (18f + moveAmt * 32f).coerceIn(18f, 50f)
+                tRotX[rHead] = -12f - moveAmt * 18f
+                tRotX[rLUA] = -28f - moveAmt * 110f
+                tRotZ[rLUA] = -10f
+                tRotX[rRUA] = -28f - moveAmt * 110f
+                tRotZ[rRUA] = 10f
+                tRotX[rLTh] = -6f + hover * 3f
+                tRotX[rRTh] = 10f - hover * 3f
+                tRootOffsetY = hover * 0.05f
             }
             isSwinging -> {
-                tRotX[rHips] = 18f
-                tRotX[rHead] = -20f
+                tRotX[rHips] = 16f
+                tRotX[rHead] = -16f
                 tRotX[rRUA] = -132f
-                tRotZ[rRUA] = 10f
-                tRotX[rLUA] = 20f
-                tRotZ[rLUA] = -14f
-                tRotX[rLTh] = -28f
-                tRotX[rLSh] = 28f * kneeMul
+                tRotZ[rRUA] = 8f
+                tRotX[rLUA] = 18f
+                tRotZ[rLUA] = -10f
+                tRotX[rLTh] = -24f
                 tRotX[rRTh] = 18f
-                tRotX[rRSh] = 22f * kneeMul
             }
             isAirborne -> {
+                // Classic rigid LEGO jump / fall pose: straight legs scissor slightly, straight arms up
                 val rising = velY > 0.4f
+                tRotX[rHead] = if (rising) -6f else -8f
                 if (rising) {
-                    // Clean heroic jump pose
-                    tRotX[rSpine] = 4f
-                    tRotX[rHead] = -8f
-                    tRotX[rLUA] = -42f; tRotZ[rLUA] = -14f; tRotX[rLFA] = -16f * elbowMul
-                    tRotX[rRUA] = -78f; tRotZ[rRUA] = 12f; tRotX[rRFA] = -14f * elbowMul
-                    tRotX[rLTh] = -32f; tRotX[rLSh] = 28f * kneeMul
-                    tRotX[rRTh] = 20f; tRotX[rRSh] = 16f * kneeMul
+                    tRotX[rLUA] = -38f; tRotZ[rLUA] = -10f
+                    tRotX[rRUA] = -82f; tRotZ[rRUA] = 10f
+                    tRotX[rLTh] = -30f
+                    tRotX[rRTh] = 22f
                 } else {
-                    // Balanced falling landing brace
-                    tRotX[rSpine] = 8f
-                    tRotX[rHead] = -10f
-                    tRotX[rLUA] = -24f; tRotZ[rLUA] = -26f; tRotX[rLFA] = -14f * elbowMul
-                    tRotX[rRUA] = -24f; tRotZ[rRUA] = 26f; tRotX[rRFA] = -14f * elbowMul
-                    tRotX[rLTh] = -20f; tRotX[rLSh] = 22f * kneeMul
-                    tRotX[rRTh] = 8f; tRotX[rRSh] = 14f * kneeMul
+                    tRotX[rLUA] = -26f; tRotZ[rLUA] = -22f
+                    tRotX[rRUA] = -26f; tRotZ[rRUA] = 22f
+                    tRotX[rLTh] = -18f
+                    tRotX[rRTh] = 14f
                 }
             }
             moving -> {
-                // Clean, grounded, unmistakable full-body walk -> run cycle!
-                // Forward lean lives on SPINE/CHEST (NOT hips!), so legs pivot upright and feet NEVER sink!
-                val legAmp = 34f + runBlend * 16f
-                val armAmp = 38f + runBlend * 18f
-                val twistAmp = 5.5f + runBlend * 5.0f
+                // Crisp, authentic LEGO walk/run: ONLY solid legs/feet, solid arms & gentle head turn!
+                // Torso, waist, hips, knees, ankles, and elbows stay 100% locked upright.
+                val legAmp = 34f + runBlend * 14f
+                val armAmp = 36f + runBlend * 16f
 
-                tRotX[rHips] = 0f
-                tRotY[rHips] = -stride * twistAmp * 0.6f
-                tRotZ[rHips] = stride * 2.2f
-
-                tRotX[rSpine] = 4f + runBlend * 6f
-                tRotY[rSpine] = stride * twistAmp * 0.55f
-                tRotX[rChest] = 2f + runBlend * 3f + breath * 1.0f
-                tRotY[rChest] = stride * twistAmp * 0.7f
-
-                tRotX[rNeck] = -(3f + runBlend * 4f)
-                tRotY[rHead] = -stride * 4.5f + headYawDeg.coerceIn(-25f, 25f) * 0.4f
-                tRotX[rHead] = -(3f + runBlend * 4f) + headPitchDeg.coerceIn(-18f, 18f) * 0.35f
-
-                // Arms swing smoothly opposite legs with subtle outward clearance & gentle elbow bend
-                tRotX[rLUA] = stride * armAmp
-                tRotZ[rLUA] = -6f
-                tRotX[rLFA] = -(12f + runBlend * 16f + max(0f, -stride) * 12f) * elbowMul
-
-                tRotX[rRUA] = -stride * armAmp
-                tRotZ[rRUA] = 6f
-                tRotX[rRFA] = -(12f + runBlend * 16f + max(0f, stride) * 12f) * elbowMul
-
-                // Legs & feet swing smoothly forward/back from hip sockets
                 tRotX[rLTh] = -stride * legAmp
-                tRotX[rLSh] = (max(0f, strideCos) * (16f + runBlend * 14f) + 4f) * kneeMul
-                tRotX[rLFt] = (max(0f, stride) * 10f - max(0f, -stride) * 8f) * kneeMul
-
                 tRotX[rRTh] = stride * legAmp
-                tRotX[rRSh] = (max(0f, -strideCos) * (16f + runBlend * 14f) + 4f) * kneeMul
-                tRotX[rRFt] = (max(0f, -stride) * 10f - max(0f, stride) * 8f) * kneeMul
+                tRotX[rLUA] = stride * armAmp
+                tRotZ[rLUA] = -4f
+                tRotX[rRUA] = -stride * armAmp
+                tRotZ[rRUA] = 4f
 
-                // Slight positive lift keeps swinging heels clearly above ground!
-                tRootOffsetY = abs(stride) * (0.04f + runBlend * 0.055f)
+                tRotY[rHead] = -stride * 3.5f + headYawDeg.coerceIn(-22f, 22f) * 0.35f
+                tRotX[rHead] = headPitchDeg.coerceIn(-12f, 12f) * 0.25f
+
+                // Tiny positive bounce keeps flat LEGO feet above ground on stride apex
+                tRootOffsetY = abs(stride) * (0.03f + runBlend * 0.04f)
             }
             else -> {
-                // Alive, solid, upright idle stance: feet planted flat, natural breathing, gentle arm & head motion
-                tRotX[rHips] = 0f
-                tRotZ[rHips] = sin(timeSeconds * 1.2f) * 0.8f
-                tRotX[rSpine] = breath * 1.4f
-                tRotX[rChest] = breath * 1.8f
-                tRotY[rChest] = sin(timeSeconds * 0.85f) * 2.2f
-                tRotX[rHead] = -breath * 1.5f + headPitchDeg.coerceIn(-16f, 16f) * 0.4f
-                tRotY[rHead] = sin(timeSeconds * 0.72f) * 7.5f + headYawDeg.coerceIn(-28f, 28f) * 0.45f
-
-                tRotZ[rLUA] = -4.5f - breath * 1.2f
-                tRotX[rLUA] = sin(timeSeconds * 1.4f) * 3.5f
-                tRotX[rLFA] = -6f * elbowMul
-
-                tRotZ[rRUA] = 4.5f + breath * 1.2f
-                tRotX[rRUA] = -sin(timeSeconds * 1.4f) * 3.5f
-                tRotX[rRFA] = -6f * elbowMul
-
-                tRootOffsetY = breath * 0.012f
+                // Clean upright LEGO idle: feet firmly flat, gentle arm sway & head look
+                tRotX[rLUA] = sin(timeSeconds * 1.3f) * 3.0f
+                tRotZ[rLUA] = -3.5f
+                tRotX[rRUA] = -sin(timeSeconds * 1.3f) * 3.0f
+                tRotZ[rRUA] = 3.5f
+                tRotY[rHead] = sin(timeSeconds * 0.75f) * 7.5f + headYawDeg.coerceIn(-26f, 26f) * 0.45f
+                tRotX[rHead] = headPitchDeg.coerceIn(-12f, 12f) * 0.30f
             }
         }
 
-        // Layer crisp full-body attack punch whip on top of any stance!
+        // Rigid LEGO punch swing: arm swings forward cleanly, torso stays rock-solid upright
         if (punchActive) {
-            tRotY[rSpine] += 16f * punchSide * punchProg
-            tRotY[rChest] += 22f * punchSide * punchProg
-            tRotX[rChest] += 8f * punchProg
-            tRotY[rHead] -= 18f * punchSide * punchProg
             if (punchSide >= 0f) {
-                tRotX[rRUA] = -92f * punchProg
-                tRotX[rRFA] = -8f * punchProg * elbowMul
+                tRotX[rRUA] = -96f * punchProg
                 tRotX[rLUA] = 22f * punchProg
-                tRotX[rLFA] = -24f * punchProg * elbowMul
             } else {
-                tRotX[rLUA] = -92f * punchProg
-                tRotX[rLFA] = -8f * punchProg * elbowMul
+                tRotX[rLUA] = -96f * punchProg
                 tRotX[rRUA] = 22f * punchProg
-                tRotX[rRFA] = -24f * punchProg * elbowMul
             }
-            tRotX[rLTh] -= 18f * punchSide * punchProg
-            tRotX[rRTh] += 18f * punchSide * punchProg
-            tRootOffsetZ += 0.12f * punchProg
+            tRotX[rLTh] -= 14f * punchSide * punchProg
+            tRotX[rRTh] += 14f * punchSide * punchProg
+            tRotY[rHead] -= 10f * punchSide * punchProg
         }
 
-        // Smooth exponential damping across ALL bones for buttery fluid transitions!
-        val blendRate = if (punchActive) 22f else 13f
+        // Explicitly guarantee knees, ankles, elbows, waist & spine remain strictly zero!
+        tRotX[rSpine] = 0f; tRotY[rSpine] = 0f; tRotZ[rSpine] = 0f
+        tRotX[rChest] = 0f; tRotY[rChest] = 0f; tRotZ[rChest] = 0f
+        tRotX[rNeck] = 0f; tRotY[rNeck] = 0f; tRotZ[rNeck] = 0f
+        tRotY[rHips] = 0f; tRotZ[rHips] = 0f
+        tRotX[rLFA] = 0f; tRotY[rLFA] = 0f; tRotZ[rLFA] = 0f
+        tRotX[rRFA] = 0f; tRotY[rRFA] = 0f; tRotZ[rRFA] = 0f
+        tRotX[rLSh] = 0f; tRotY[rLSh] = 0f; tRotZ[rLSh] = 0f
+        tRotX[rRSh] = 0f; tRotY[rRSh] = 0f; tRotZ[rRSh] = 0f
+        tRotX[rLFt] = 0f; tRotY[rLFt] = 0f; tRotZ[rLFt] = 0f
+        tRotX[rRFt] = 0f; tRotY[rRFt] = 0f; tRotZ[rRFt] = 0f
+
+        // Smooth exponential damping for crisp LEGO-style movement without jitters
+        val blendRate = if (punchActive) 24f else 15f
         val k = if (firstSolve) 1f else (1f - kotlin.math.exp(-blendRate * dt))
         for (b in 0 until GlbBoneRole.COUNT) {
             rotX[b] = dampAngle(rotX[b], tRotX[b], k)
@@ -685,7 +634,7 @@ class GlbAnimator {
             rotZ[b] = dampAngle(rotZ[b], tRotZ[b], k)
         }
         rootOffsetY += (tRootOffsetY - rootOffsetY) * k
-        rootOffsetZ += (tRootOffsetZ - rootOffsetZ) * k
+        rootOffsetZ = 0f
 
         // Build hierarchical global transforms for all 15 bones
         for (b in 0 until GlbBoneRole.COUNT) {
